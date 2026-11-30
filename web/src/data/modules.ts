@@ -98,6 +98,7 @@ export const modules: Module[] = [
           { key: 'boyahane-renk-kartlari', label: 'Boyahane Renk Kartları', isForm: true },
           { key: 'marka-kartlari', label: 'Marka Kartları', isForm: true },
           { key: 'grup-kartlari', label: 'Grup Kartları', isForm: true },
+          { key: 'maliyet-grup-kartlari', label: 'Maliyet Grup Kartları', isForm: true },
           { key: 'beden-tanimlari', label: 'Beden Tanımları', isForm: true },
           { key: 'gtip-tanimlari', label: 'GTİP Tanımları', isForm: true },
           { key: 'islem-kartlari', label: 'İşlem Kartları', isForm: true },
@@ -115,6 +116,7 @@ export const modules: Module[] = [
         title: 'Hareketler',
         items: [
           { key: 'siparis-girisi', label: 'Sipariş Girişi', isForm: true },
+          { key: 'model-maliyet-calismalari', label: 'Model Maliyet Çalışmaları', isForm: true },
           { key: 'fason-hareket', label: 'Fason Hareket Fişleri', isForm: true },
           { key: 'uretim-hareket', label: 'Üretim Hareket Fişleri', isForm: true },
         ],

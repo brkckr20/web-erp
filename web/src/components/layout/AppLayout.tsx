@@ -72,6 +72,8 @@ import MarkaKarti from '@/components/pages/MarkaKarti'
 import MarkaListesi from '@/components/pages/MarkaListesi'
 import GrupKarti from '@/components/pages/GrupKarti'
 import GrupListesi from '@/components/pages/GrupListesi'
+import MaliyetGrupKarti from '@/components/pages/MaliyetGrupKarti'
+import MaliyetGrupListesi from '@/components/pages/MaliyetGrupListesi'
 import BedenKarti from '@/components/pages/BedenKarti'
 import BedenListesi from '@/components/pages/BedenListesi'
 import GtipListesi from '@/components/pages/GtipListesi'
@@ -83,6 +85,8 @@ import AksesuarKarti from '@/components/pages/AksesuarKarti'
 import DovizListesi from '@/components/pages/DovizListesi'
 import DovizKarti from '@/components/pages/DovizKarti'
 import DovizKurlari from '@/components/pages/DovizKurlari'
+import ModelMaliyetCalismaListesi from '@/components/pages/ModelMaliyetCalismaListesi'
+import ModelMaliyetCalismaKarti from '@/components/pages/ModelMaliyetCalismaKarti'
 import SiparisGirisi from '@/components/pages/SiparisGirisi'
 import SiparisKarti from '@/components/pages/SiparisKarti'
 import TedarikEkrani from '@/components/pages/TedarikEkrani'
@@ -695,7 +699,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const handleMalzemeYonetimFisiDeleted = useCallback((irsaliyeTipi: string) => {
     const currentKey = activeTab
-    setKirli(currentKey, false)
+    if (currentKey) setKirli(currentKey, false)
     setTabs((prev) => prev.filter((t) => t.key !== currentKey))
     openYeniMalzemeYonetimFisi(irsaliyeTipi)
   }, [activeTab, openYeniMalzemeYonetimFisi])
@@ -1085,6 +1089,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setActiveTab(key)
   }, [])
 
+  const openModelMaliyetCalisma = useCallback((id: number, no: string) => {
+    const key = `model-maliyet-calisma-${id}`
+    setTabs((prev) => {
+      const tab: Tab = { key, label: `Maliyet Çalışması - ${no}`, moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniModelMaliyetCalisma = useCallback(() => {
+    const key = 'model-maliyet-calisma-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni Maliyet Çalışması', moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
   const openMarkaKarti = useCallback((kod: string) => {
     const key = 'marka-karti-' + kod
     setTabs((prev) => {
@@ -1122,6 +1148,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const key = 'grup-karti-yeni'
     setTabs((prev) => {
       const tab: Tab = { key, label: 'Yeni Grup Kartı', moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openMaliyetGrupKarti = useCallback((kod: string) => {
+    const key = 'maliyet-grup-karti-' + kod
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Maliyet Grup Kartı - ' + kod, moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniMaliyetGrup = useCallback(() => {
+    const key = 'maliyet-grup-karti-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni Maliyet Grup Kartı', moduleKey: 'siparis', isForm: true }
       const exists = prev.find((t) => t.key === key)
       if (!exists) return [...prev, tab]
       return prev
@@ -1713,6 +1761,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (tab.key === 'doviz-kurlari') {
       return <DovizKurlari />
     }
+    if (tab.key === 'model-maliyet-calismalari') {
+      return <ModelMaliyetCalismaListesi onSelect={openModelMaliyetCalisma} onNew={openYeniModelMaliyetCalisma} />
+    }
+    if (tab.key === 'model-maliyet-calisma-yeni') {
+      return <ModelMaliyetCalismaKarti onClose={() => handleTabClose(tab.key)} onKaydet={(yeniId) => { handleTabClose(tab.key); openModelMaliyetCalisma(yeniId, String(yeniId).padStart(8, '0')) }} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('model-maliyet-calisma-')) {
+      const id = Number(tab.key.replace('model-maliyet-calisma-', ''))
+      return <ModelMaliyetCalismaKarti id={id} onClose={() => handleTabClose(tab.key)} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
     if (tab.key === 'boyahane-renk-kartlari') {
       return <BoyahaneRenkListesi onSelect={openBoyahaneRenkKarti} onNew={openYeniBoyahaneRenk} />
     }
@@ -1748,6 +1806,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key.startsWith('grup-karti-')) {
       return <GrupKarti kod={tab.key.replace('grup-karti-', '')} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key === 'maliyet-grup-kartlari') {
+      return <MaliyetGrupListesi onSelect={openMaliyetGrupKarti} onNew={openYeniMaliyetGrup} />
+    }
+    if (tab.key === 'maliyet-grup-karti-yeni') {
+      return <MaliyetGrupKarti isNew onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('maliyet-grup-karti-')) {
+      return <MaliyetGrupKarti kod={tab.key.replace('maliyet-grup-karti-', '')} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'beden-tanimlari') {
       return <BedenListesi onSelect={openBedenKarti} onNew={openYeniBeden} />

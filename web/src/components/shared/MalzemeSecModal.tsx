@@ -34,22 +34,28 @@ interface MalzemeSecModalProps {
   onClose: () => void
   onSelect: (kod: string, record: Malzeme) => void
   tip?: number
+  tipler?: number[]
 }
 
-export default function MalzemeSecModal({ open, onClose, onSelect, tip }: MalzemeSecModalProps) {
+export default function MalzemeSecModal({ open, onClose, onSelect, tip, tipler }: MalzemeSecModalProps) {
   const [rows, setRows] = useState<Malzeme[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
+  const tipKey = tipler ? tipler.join(',') : ''
 
   useEffect(() => {
     if (!open) return
     setLoading(true)
     malzemeApi
-      .list(tip)
-      .then((list) => setRows(list))
+      .list(tipler?.length ? undefined : tip)
+      .then((list) => {
+        if (!tipKey) return setRows(list)
+        const tipSet = new Set(tipKey.split(',').map(Number))
+        setRows(list.filter((r) => tipSet.has(r.tip)))
+      })
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
-  }, [open, tip])
+  }, [open, tip, tipKey, tipler])
 
   useEffect(() => {
     if (!open) setSearch('')

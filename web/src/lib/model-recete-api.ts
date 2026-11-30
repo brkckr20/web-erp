@@ -31,7 +31,7 @@ export interface ReceteKalem {
   tedarikHesaplanmayacak: boolean | null
   kullanimYeri: string | null
   miktarBolen: boolean | null
-  malzeme?: { id: number; kod: string; ad: string; tip: number }
+  malzeme?: { id: number; kod: string; ad: string; tip: number; hesapBirimi?: string | null }
   olculer: ReceteOlcu[]
 }
 
@@ -40,6 +40,20 @@ export interface ModelRecete {
   malzemeId: number
   aciklama: string | null
   kalemler: ReceteKalem[]
+}
+
+export interface ReceteKullanim {
+  kalemId: number
+  receteId: number
+  modelId: number | null
+  modelKod: string
+  modelAd: string
+  tip: number | null
+  islem: string | null
+  aciklama: string | null
+  kullanimYeri: string | null
+  miktar: number | null
+  olcuSayisi: number
 }
 
 export interface CreateKalem {
@@ -72,6 +86,7 @@ export interface CreateOlcu {
 export const modelReceteApi = {
   getByMalzeme: (malzemeId: number) => api.get<ModelRecete>(`/model-recete?malzemeId=${malzemeId}`),
   get: (id: number) => api.get<ModelRecete>(`/model-recete/${id}`),
+  getKullanim: (malzemeId: number) => api.get<ReceteKullanim[]>(`/model-recete/kullanim/${malzemeId}`),
   createKalem: (data: CreateKalem) => api.post<ReceteKalem>('/model-recete/kalem', data),
   updateKalem: (id: number, data: Partial<CreateKalem>) => api.put<ReceteKalem>(`/model-recete/kalem/${id}`, data),
   deleteKalem: (id: number) => api.delete<void>(`/model-recete/kalem/${id}`),

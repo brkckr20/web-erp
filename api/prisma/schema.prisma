@@ -346,6 +346,8 @@ model Malzeme {
   irsaliyeKalemler  IrsaliyeKalem[] @relation("IrsaliyeKalemMalzeme")
   faturaKalemler    FaturaKalem[] @relation("FaturaKalemMalzeme")
   siparisKalemler   SiparisKalem[] @relation("SiparisKalemMalzeme")
+  maliyetCalismalari ModelMaliyetCalisma[] @relation("ModelMaliyetCalisma")
+  maliyetHamMaddeKalemleri ModelMaliyetHamMadde[] @relation("MaliyetHamMaddeMalzeme")
 
   @@index([createdAt])
   @@index([ozelKod])
@@ -383,6 +385,20 @@ model Grup {
   malzemeler        Malzeme[] @relation("MalzemeGrup")
 
   @@map("grup")
+}
+
+model MaliyetGrup {
+  id                Int      @id @default(autoincrement())
+  kod               String   @unique @db.VarChar(50)
+  ad                String   @db.VarChar(200)
+  tur               String   @default("diger") @db.VarChar(20)
+  kullanimda        Boolean  @default(true)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([tur])
+  @@map("maliyet_grup")
 }
 
 model Numarator {
@@ -510,6 +526,7 @@ model CariHesap {
   cariHareketler    CariHesapHareket[] @relation("CariHesapHareketler")
   bankaFisHareketler BankaFisHareket[] @relation("BankaFisHareketler")
   muhasebeFisSatirlari MuhasebeFisSatir[] @relation("CariMuhasebeFisSatir")
+  maliyetCalismalari ModelMaliyetCalisma[] @relation("CariMaliyetCalisma")
 
   @@index([vergiNo])
   @@index([createdAt])
@@ -2188,4 +2205,101 @@ model KullaniciRol {
 
   @@id([kullaniciId, rolId])
   @@map("kullanici_rol")
+}
+
+model ModelMaliyetCalisma {
+  id               Int       @id @default(autoincrement())
+  maliyetNo        String    @unique @map("maliyet_no") @db.VarChar(20)
+  tarih            DateTime  @db.Date
+  modelId          Int       @map("model_id")
+  model            Malzeme   @relation("ModelMaliyetCalisma", fields: [modelId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  cariHesapId      Int?      @map("cari_hesap_id")
+  cariHesap        CariHesap? @relation("CariMaliyetCalisma", fields: [cariHesapId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  dovizCinsi       String    @default("TRY") @map("doviz_cinsi") @db.VarChar(10)
+  dovizKuru        Decimal   @default(1) @map("doviz_kuru") @db.Decimal(18, 6)
+  verilenFiyat     Decimal   @default(0) @map("verilen_fiyat") @db.Decimal(18, 4)
+  verilenFiyatTL   Decimal   @default(0) @map("verilen_fiyat_tl") @db.Decimal(18, 2)
+  ozelKod          String?   @map("ozel_kod") @db.VarChar(50)
+  erisimKodu       String?   @map("erisim_kodu") @db.VarChar(50)
+  aciklama         String?   @db.NVarChar(1000)
+  urunGrami        Decimal?  @map("urun_grami") @db.Decimal(18, 4)
+  uretimSuresi     Decimal?  @map("uretim_suresi") @db.Decimal(18, 4)
+  uretimMaliyeti   Decimal?  @map("uretim_maliyeti") @db.Decimal(18, 2)
+
+  hamMaddeler      ModelMaliyetHamMadde[]
+  iscilikler       ModelMaliyetIscilik[]
+  genelGiderler    ModelMaliyetGenelGider[]
+
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([modelId])
+  @@index([cariHesapId])
+  @@index([tarih])
+  @@map("model_maliyet_calisma")
+}
+
+model ModelMaliyetHamMadde {
+  id             Int                 @id @default(autoincrement())
+  calismaId      Int                 @map("calisma_id")
+  calisma        ModelMaliyetCalisma @relation(fields: [calismaId], references: [id], onDelete: Cascade)
+  grupKodu       String?             @map("grup_kodu") @db.VarChar(50)
+  grupAdi        String?             @map("grup_adi") @db.VarChar(200)
+  malzemeId      Int?                @map("malzeme_id")
+  malzeme        Malzeme?            @relation("MaliyetHamMaddeMalzeme", fields: [malzemeId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  malzemeKodu    String?             @map("malzeme_kodu") @db.VarChar(50)
+  malzemeAdi     String?             @map("malzeme_adi") @db.VarChar(200)
+  tur            String?             @db.VarChar(20)
+  kg             Decimal?            @db.Decimal(18, 4)
+  mt             Decimal?            @db.Decimal(18, 4)
+  adet           Decimal?            @db.Decimal(18, 4)
+  hesapBirimi    String?             @map("hesap_birimi") @db.VarChar(10)
+  birimFiyat     Decimal             @default(0) @map("birim_fiyat") @db.Decimal(18, 4)
+  dovizCinsi     String              @default("TRY") @map("doviz_cinsi") @db.VarChar(10)
+  dovizKuru      Decimal             @default(1) @map("doviz_kuru") @db.Decimal(18, 6)
+  miktarBolenAktif Boolean           @default(false) @map("miktar_bolen_aktif")
+  miktarBolen    Decimal             @default(1) @map("miktar_bolen") @db.Decimal(18, 4)
+  satirTutari    Decimal             @default(0) @map("satir_tutari") @db.Decimal(18, 2)
+  sira           Int                 @default(0)
+
+  @@index([calismaId])
+  @@index([malzemeId])
+  @@map("model_maliyet_ham_madde")
+}
+
+model ModelMaliyetIscilik {
+  id          Int                 @id @default(autoincrement())
+  calismaId   Int                 @map("calisma_id")
+  calisma     ModelMaliyetCalisma @relation(fields: [calismaId], references: [id], onDelete: Cascade)
+  grupKodu    String?             @map("grup_kodu") @db.VarChar(50)
+  grupAdi     String?             @map("grup_adi") @db.VarChar(200)
+  aciklama    String?             @db.NVarChar(500)
+  adet        Decimal             @default(1) @db.Decimal(18, 4)
+  birimFiyat  Decimal             @default(0) @map("birim_fiyat") @db.Decimal(18, 4)
+  dovizCinsi  String              @default("TRY") @map("doviz_cinsi") @db.VarChar(10)
+  dovizKuru   Decimal             @default(1) @map("doviz_kuru") @db.Decimal(18, 6)
+  satirTutari Decimal             @default(0) @map("satir_tutari") @db.Decimal(18, 2)
+  suslemeKodu String?             @map("susleme_kodu") @db.VarChar(50)
+  sira        Int                 @default(0)
+
+  @@index([calismaId])
+  @@map("model_maliyet_iscilik")
+}
+
+model ModelMaliyetGenelGider {
+  id          Int                 @id @default(autoincrement())
+  calismaId   Int                 @map("calisma_id")
+  calisma     ModelMaliyetCalisma @relation(fields: [calismaId], references: [id], onDelete: Cascade)
+  grupKodu    String?             @map("grup_kodu") @db.VarChar(50)
+  grupAdi     String?             @map("grup_adi") @db.VarChar(200)
+  aciklama    String?             @db.NVarChar(500)
+  miktar      Decimal             @default(0) @db.Decimal(18, 4)
+  birimFiyat  Decimal             @default(0) @map("birim_fiyat") @db.Decimal(18, 4)
+  dovizCinsi  String              @default("TRY") @map("doviz_cinsi") @db.VarChar(10)
+  dovizKuru   Decimal             @default(1) @map("doviz_kuru") @db.Decimal(18, 6)
+  satirTutari Decimal             @default(0) @map("satir_tutari") @db.Decimal(18, 2)
+  sira        Int                 @default(0)
+
+  @@index([calismaId])
+  @@map("model_maliyet_genel_gider")
 }

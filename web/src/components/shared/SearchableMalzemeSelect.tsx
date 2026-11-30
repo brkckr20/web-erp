@@ -13,19 +13,25 @@ interface SearchableMalzemeSelectProps {
   widthClass?: string
   filterKodlar?: string[]
   tip?: number
+  tipler?: number[]
 }
 
 export default function SearchableMalzemeSelect(props: SearchableMalzemeSelectProps) {
   const [modalOpen, setModalOpen] = useState(false)
-  const { filterKodlar, tip } = props
+  const { filterKodlar, tip, tipler } = props
   const filterKey = filterKodlar ? filterKodlar.join(',') : ''
+  const tipKey = tipler ? tipler.join(',') : ''
 
   const fetchList = useCallback(async () => {
-    const list = await malzemeApi.list(tip)
+    let list = await malzemeApi.list(tipler?.length ? undefined : tip)
+    if (tipKey) {
+      const tipSet = new Set(tipKey.split(',').map(Number))
+      list = list.filter((d) => tipSet.has(d.tip))
+    }
     if (!filterKey) return list
     const kodSet = new Set(filterKey.split(','))
     return list.filter((d) => kodSet.has(d.kod))
-  }, [tip, filterKey])
+  }, [tip, tipKey, filterKey, tipler])
 
   return (
     <>
@@ -41,6 +47,7 @@ export default function SearchableMalzemeSelect(props: SearchableMalzemeSelectPr
         onClose={() => setModalOpen(false)}
         onSelect={(kod, rec) => props.onChange?.(kod, rec)}
         tip={tip}
+        tipler={tipler}
       />
     </>
   )

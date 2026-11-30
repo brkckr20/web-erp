@@ -341,8 +341,8 @@ export default function MalzemeKarti({ isNew, kod, onKirliChange }: MalzemeKarti
   const tipOptions = [
     { value: 1, label: 'Genel' },
     { value: 2, label: 'Kumaş' },
-    { value: 3, label: 'Aksesuar' },
-    { value: 4, label: 'İplik' },
+    { value: 3, label: 'İplik' },
+    { value: 4, label: 'Aksesuar' },
     { value: 5, label: 'Model' },
     { value: 6, label: 'Hizmet' },
   ]
