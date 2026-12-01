@@ -9,6 +9,7 @@ import { antGridTheme } from '@/lib/ag-grid-theme'
 import { agGridLocaleTR } from '@/lib/ag-grid-locale'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import SearchableMarkaSelect from '@/components/shared/SearchableMarkaSelect'
+import SearchableMaliyetGrupSelect from '@/components/shared/SearchableMaliyetGrupSelect'
 import OzellikKodlamaModal from '@/components/shared/OzellikKodlamaModal'
 import type { Marka } from '@/lib/marka-api'
 import type { OzellikKodlama } from '@/lib/ozellik-kodlama-api'
@@ -227,6 +228,7 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
           kapak: (data as any).kapak ?? null,
           micron: (data as any).micron ?? null,
           model: (data as any).model ?? null,
+          maliyetGrupKodu: data.maliyetGrupKodu ?? null,
         })
         temizle()
       let ekData: MalzemeEk[] = []
@@ -567,6 +569,10 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
           </div>
         </div>
         {fields.map((f) => alanSatirlari[f]).filter(Boolean)}
+        <div className="!flex !items-center !gap-2">
+          <label className="!text-[10px] !font-semibold !uppercase !w-20">Maliyet Grubu</label>
+          <SearchableMaliyetGrupSelect tur="aksesuar" value={form.maliyetGrupKodu} onChange={(kod) => set('maliyetGrupKodu', kod || null)} className="!max-w-xs" />
+        </div>
       </div>
     </div>
   )

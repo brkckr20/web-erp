@@ -89,11 +89,11 @@ export default function NumaratorListesi({ onSelect, onNew }: NumaratorListesiPr
       dataIndex: 'tip',
       key: 'tip',
       width: 100,
-      render: (val: string) => (
-        <Tag color={val === 'siparis' ? 'blue' : 'orange'} className="!text-[10px]">
-          {val === 'siparis' ? 'Sipariş' : 'Kumaş'}
-        </Tag>
-      ),
+      render: (val: string) => {
+        const label = val === 'siparis' ? 'Sipariş' : val === 'maliyet' ? 'Maliyet' : 'Kumaş'
+        const color = val === 'siparis' ? 'blue' : val === 'maliyet' ? 'purple' : 'orange'
+        return <Tag color={color} className="!text-[10px]">{label}</Tag>
+      },
     },
     {
       title: 'Son No',

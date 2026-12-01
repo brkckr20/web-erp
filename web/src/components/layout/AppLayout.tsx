@@ -140,6 +140,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [selectedModule, setSelectedModule] = useState<Module | null>(null)
   const [tabs, setTabs] = useState<Tab[]>([])
   const [activeTab, setActiveTab] = useState<string | null>(null)
+  const [maliyetListeV, setMaliyetListeV] = useState(0)
   const [yeniSiparisKey, setYeniSiparisKey] = useState(0)
   const [satinalmaBaslangicKalemler, setSatinalmaBaslangicKalemler] = useState<IrsaliyeBaslangicKalem[]>([])
   const [baslangicTalimatId, setBaslangicTalimatId] = useState<number | null>(null)
@@ -1762,14 +1763,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       return <DovizKurlari />
     }
     if (tab.key === 'model-maliyet-calismalari') {
-      return <ModelMaliyetCalismaListesi onSelect={openModelMaliyetCalisma} onNew={openYeniModelMaliyetCalisma} />
+      return <ModelMaliyetCalismaListesi key={maliyetListeV} onSelect={openModelMaliyetCalisma} onNew={openYeniModelMaliyetCalisma} />
     }
     if (tab.key === 'model-maliyet-calisma-yeni') {
-      return <ModelMaliyetCalismaKarti onClose={() => handleTabClose(tab.key)} onKaydet={(yeniId) => { handleTabClose(tab.key); openModelMaliyetCalisma(yeniId, String(yeniId).padStart(8, '0')) }} onKirliChange={(b) => setKirli(tab.key, b)} />
+      return <ModelMaliyetCalismaKarti onClose={() => handleTabClose(tab.key)} onKaydet={(yeniId, kayit) => { const key = `model-maliyet-calisma-${yeniId}`; setTabs((prev) => { const filtered = prev.filter((t) => t.key !== tab.key); if (filtered.find((t) => t.key === key)) return filtered; return [...filtered, { key, label: 'Maliyet Çalışması', moduleKey: 'siparis', isForm: true, initialData: kayit }] }); setKirli(tab.key, false); setMaliyetListeV((v) => v + 1); setActiveTab(key) }} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key.startsWith('model-maliyet-calisma-')) {
       const id = Number(tab.key.replace('model-maliyet-calisma-', ''))
-      return <ModelMaliyetCalismaKarti id={id} onClose={() => handleTabClose(tab.key)} onKirliChange={(b) => setKirli(tab.key, b)} />
+      return <ModelMaliyetCalismaKarti id={id} initialData={tab.initialData} onClose={() => handleTabClose(tab.key)} onKaydet={() => setMaliyetListeV((v) => v + 1)} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'boyahane-renk-kartlari') {
       return <BoyahaneRenkListesi onSelect={openBoyahaneRenkKarti} onNew={openYeniBoyahaneRenk} />

@@ -9,7 +9,8 @@ const prisma = new PrismaClient();
 function parseXml(xml) {
   const tarihMatch = xml.match(/Tarih="(\d{2})\.(\d{2})\.(\d{4})"/);
   if (!tarihMatch) throw new Error("Tarih parse edilemedi");
-  const tarih = new Date(Number(tarihMatch[3]), Number(tarihMatch[2]) - 1, Number(tarihMatch[1]));
+  // @db.Date kolonuna yazarken timezone kaymasi olmamasi icin UTC gece yarisi kullanilir
+  const tarih = new Date(Date.UTC(Number(tarihMatch[3]), Number(tarihMatch[2]) - 1, Number(tarihMatch[1])));
 
   const kurlar = [];
   const currencyRegex = /<Currency[^>]*Kod="([^"]+)"[^>]*>([\s\S]*?)<\/Currency>/g;

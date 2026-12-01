@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { depoApi } from '@/lib/depo-api'
 import { dovizApi, getMerkezKurTipi, kurDegeri, type DovizKuruSatir, type KurTipi } from '@/lib/doviz-api'
 import { irsaliyeApi, type Irsaliye } from '@/lib/irsaliye-api'
+import { siparisApi } from '@/lib/siparis-api'
 
 interface SonHareket {
   key: string
@@ -40,6 +41,7 @@ const formatTarihKisa = (d: string | null) => {
 
 export default function Home() {
   const [aktifDepo, setAktifDepo] = useState<number | null>(null)
+  const [aktifSiparis, setAktifSiparis] = useState<number | null>(null)
   const [sonHareketler, setSonHareketler] = useState<SonHareket[]>([])
   const [hareketYukleniyor, setHareketYukleniyor] = useState(true)
   const [buAyGiris, setBuAyGiris] = useState<number | null>(null)
@@ -54,6 +56,9 @@ export default function Home() {
       .catch(() => setAktifDepo(null))
     dovizApi.getSonKurlar().then(setKurlar).catch(() => setKurlar([]))
     getMerkezKurTipi().then(setKurTipi).catch(() => {})
+    siparisApi.list()
+      .then((liste) => setAktifSiparis(liste.filter((s) => !s.tamamlandi && s.durum !== 'kapatildi' && s.durum !== 'iptal').length))
+      .catch(() => setAktifSiparis(null))
   }, [])
 
   useEffect(() => {
@@ -113,6 +118,7 @@ export default function Home() {
     const altTip: KurTipi = kurTipi === 'alis' ? 'satis' : 'alis'
     const altLabel = altTip === 'alis' ? 'Alış' : 'Satış'
     return [
+      { label: 'Aktif Sipariş', value: aktifSiparis === null ? '—' : String(aktifSiparis), color: '#0ea5e9' },
       { label: 'Bu Ay Giriş', value: buAyGiris === null ? '—' : String(buAyGiris), color: '#10b981' },
       { label: 'Bu Ay Çıkış', value: buAyCikis === null ? '—' : String(buAyCikis), color: '#ef4444' },
       { label: 'Aktif Depo', value: aktifDepo === null ? '—' : String(aktifDepo), color: '#3b82f6' },
@@ -129,12 +135,12 @@ export default function Home() {
         color: '#f59e0b',
       },
     ]
-  }, [aktifDepo, buAyGiris, buAyCikis, kurlar, kurTipi])
+  }, [aktifDepo, aktifSiparis, buAyGiris, buAyCikis, kurlar, kurTipi])
 
   return (
     <div className="!p-3">
       <div className="!text-xs !font-semibold !text-[#6b7280] !uppercase !tracking-wider !mb-3">
-        Dashboard
+        Yönetim Paneli
       </div>
 
       <Row gutter={[8, 8]}>

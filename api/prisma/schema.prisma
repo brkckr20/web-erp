@@ -292,6 +292,9 @@ model Malzeme {
   grupId            Int?     @map("grup_id")
   grup              Grup?    @relation("MalzemeGrup", fields: [grupId], references: [id])
 
+  maliyetGrupKodu   String?  @map("maliyet_grup_kodu") @db.NVarChar(50)
+  maliyetGrup       MaliyetGrup? @relation("MalzemeMaliyetGrup", fields: [maliyetGrupKodu], references: [kod], onDelete: SetNull, onUpdate: NoAction)
+
   kumasTuruId       Int?     @map("kumas_turu_id")
   kumasTuru         OzellikKodlama? @relation("KumasTuru", fields: [kumasTuruId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   numaratorId       Int?     @map("numarator_id")
@@ -351,6 +354,7 @@ model Malzeme {
 
   @@index([createdAt])
   @@index([ozelKod])
+  @@index([maliyetGrupKodu])
   @@map("malzeme")
 }
 
@@ -393,6 +397,8 @@ model MaliyetGrup {
   ad                String   @db.VarChar(200)
   tur               String   @default("diger") @db.VarChar(20)
   kullanimda        Boolean  @default(true)
+
+  malzemeler        Malzeme[] @relation("MalzemeMaliyetGrup")
 
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
@@ -2225,6 +2231,7 @@ model ModelMaliyetCalisma {
   urunGrami        Decimal?  @map("urun_grami") @db.Decimal(18, 4)
   uretimSuresi     Decimal?  @map("uretim_suresi") @db.Decimal(18, 4)
   uretimMaliyeti   Decimal?  @map("uretim_maliyeti") @db.Decimal(18, 2)
+  bedenMaliyetOzeti String?  @map("beden_maliyet_ozeti") @db.Text
 
   hamMaddeler      ModelMaliyetHamMadde[]
   iscilikler       ModelMaliyetIscilik[]

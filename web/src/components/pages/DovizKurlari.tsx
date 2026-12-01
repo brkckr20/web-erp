@@ -16,6 +16,7 @@ interface KurRow {
   satisKuru: number | null
   efektifAlis: number | null
   efektifSatis: number | null
+  tarih: string | null
 }
 
 const formatKur = (v: number | null) => {
@@ -41,6 +42,7 @@ export default function DovizKurlari() {
           satisKuru: r.satisKuru,
           efektifAlis: r.efektifAlis,
           efektifSatis: r.efektifSatis,
+          tarih: r.tarih,
         })),
       )
     } catch {
@@ -67,6 +69,7 @@ export default function DovizKurlari() {
       { headerName: 'Satış', field: 'satisKuru', width: 110, type: 'rightAligned', valueFormatter: (p) => formatKur(p.value) },
       { headerName: 'Efektif Alış', field: 'efektifAlis', width: 120, type: 'rightAligned', valueFormatter: (p) => formatKur(p.value) },
       { headerName: 'Efektif Satış', field: 'efektifSatis', width: 120, type: 'rightAligned', valueFormatter: (p) => formatKur(p.value) },
+      { headerName: 'Kur Tarihi', field: 'tarih', width: 110, valueFormatter: (p) => (p.value ? dayjs(p.value).format('DD.MM.YYYY') : '-') },
     ],
     [],
   )

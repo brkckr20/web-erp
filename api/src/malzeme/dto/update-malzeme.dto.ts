@@ -33,6 +33,7 @@ export class UpdateMalzemeDto {
   webSayfasi?: string
   kampanyaGrubu?: string
   grupId?: number
+  maliyetGrupKodu?: string | null
   fiyatGrubu?: string
   operasyonKodu?: string
   kumasTuruId?: number

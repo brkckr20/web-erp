@@ -31,7 +31,7 @@ export interface ReceteKalem {
   tedarikHesaplanmayacak: boolean | null
   kullanimYeri: string | null
   miktarBolen: boolean | null
-  malzeme?: { id: number; kod: string; ad: string; tip: number; hesapBirimi?: string | null }
+  malzeme?: { id: number; kod: string; ad: string; tip: number; hesapBirimi?: string | null; maliyetGrupKodu?: string | null; maliyetGrup?: { kod: string; ad: string; tur: string } | null }
   olculer: ReceteOlcu[]
 }
 

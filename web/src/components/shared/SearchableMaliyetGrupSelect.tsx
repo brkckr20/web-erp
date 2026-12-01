@@ -12,6 +12,7 @@ interface SearchableMaliyetGrupSelectProps {
   placeholder?: string
   className?: string
   widthClass?: string
+  sadeceKod?: boolean
 }
 
 export default function SearchableMaliyetGrupSelect({
@@ -21,6 +22,7 @@ export default function SearchableMaliyetGrupSelect({
   placeholder = 'Grup ara...',
   className,
   widthClass = '!w-full',
+  sadeceKod = false,
 }: SearchableMaliyetGrupSelectProps) {
   const [options, setOptions] = useState<MaliyetGrup[]>([])
   const [loading, setLoading] = useState(false)
@@ -53,6 +55,7 @@ export default function SearchableMaliyetGrupSelect({
       suffixIcon={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />}
       className={`${className ?? ''} ${widthClass} !text-[11px]`}
       popupMatchSelectWidth={false}
+      labelRender={sadeceKod ? ((p: any) => String(p?.value ?? '')) : undefined}
       onOpenChange={(open) => { if (open) load() }}
       options={options.map((g) => ({
         label: `${g.kod} - ${g.ad}`,

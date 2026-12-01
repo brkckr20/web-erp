@@ -9,6 +9,7 @@ import { antGridTheme } from '@/lib/ag-grid-theme'
 import { agGridLocaleTR } from '@/lib/ag-grid-locale'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import OzellikKodlamaModal from '@/components/shared/OzellikKodlamaModal'
+import SearchableMaliyetGrupSelect from '@/components/shared/SearchableMaliyetGrupSelect'
 import { malzemeApi, type MalzemeFormData } from '@/lib/malzeme-api'
 import { malzemeEkApi, type MalzemeEk } from '@/lib/malzeme-ek-api'
 import { useKirli } from '@/lib/kirli'
@@ -220,6 +221,7 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
         webSayfasi: data.webSayfasi ?? '',
         kampanyaGrubu: data.kampanyaGrubu ?? '',
         fiyatGrubu: data.fiyatGrubu ?? '',
+        maliyetGrupKodu: data.maliyetGrupKodu ?? '',
         operasyonKodu: data.operasyonKodu ?? '',
         grupId: data.grupId ?? null,
         kumasTuruId: data.kumasTuruId ?? null,
@@ -458,6 +460,9 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
         </FormField>
         <FormField label="Kumaş Üretim Tipi">
           <Select size="small" value={form.kumasUretimTipi || null} onChange={(v) => set('kumasUretimTipi', v ?? '')} className="!w-[100px] !text-[11px]" options={kumasUretimTipiOptions} allowClear />
+        </FormField>
+        <FormField label="Maliyet Grubu">
+          <SearchableMaliyetGrupSelect tur="kumas" value={form.maliyetGrupKodu} onChange={(kod) => set('maliyetGrupKodu', kod || null)} />
         </FormField>
       </div>
     </div>

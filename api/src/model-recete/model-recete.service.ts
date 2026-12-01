@@ -17,7 +17,7 @@ export class ModelReceteService {
       include: {
         kalemler: {
           include: {
-            malzeme: true,
+            malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } },
             olculer: {
               include: { beden: true },
               orderBy: { beden: { sira: 'asc' } },
@@ -30,11 +30,35 @@ export class ModelReceteService {
     if (!recete) {
       const created = await this.prisma.modelRecete.create({
         data: { malzemeId },
-        include: { kalemler: { include: { malzeme: true, olculer: { include: { beden: true } } } } },
+        include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, olculer: { include: { beden: true } } } } },
       })
       return created
     }
     return recete
+  }
+
+  async findKullanimByMalzeme(malzemeId: number) {
+    const kalemler = await this.prisma.receteKalem.findMany({
+      where: { malzemeId },
+      include: {
+        recete: { include: { malzeme: { select: { id: true, kod: true, ad: true } } } },
+        olculer: { select: { miktar: true } },
+      },
+      orderBy: [{ recete: { malzeme: { kod: 'asc' } } }, { sira: 'asc' }],
+    })
+    return kalemler.map((k) => ({
+      kalemId: k.id,
+      receteId: k.receteId,
+      modelId: k.recete?.malzeme?.id ?? null,
+      modelKod: k.recete?.malzeme?.kod ?? '',
+      modelAd: k.recete?.malzeme?.ad ?? '',
+      tip: k.tip,
+      islem: k.islem,
+      aciklama: k.aciklama,
+      kullanimYeri: k.kullanimYeri,
+      miktar: k.olculer.length ? k.olculer.reduce((s, o) => s + Number(o.miktar ?? 0), 0) : null,
+      olcuSayisi: k.olculer.length,
+    }))
   }
 
   async findOne(id: number) {

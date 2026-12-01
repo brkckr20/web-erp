@@ -86,17 +86,28 @@ function genelGiderSatir(s: GenelGiderSatirDto, sira: number) {
 export class ModelMaliyetCalismaService {
   constructor(private prisma: PrismaService) {}
 
+  // Önizleme numara yakmaz: DB'deki mevcut en büyük maliyetNo'dan hesaplanır,
+  // numarator.sonNo yalnızca create'te güncellenir (sipariş deseni, mantik.md)
+  private async aktifNumarator() {
+    return this.prisma.numarator.findFirst({ where: { tip: 'maliyet', kullanimda: true }, orderBy: { id: 'asc' } })
+  }
+
+  private seriNo(maliyetNo: string | null | undefined): number | null {
+    const m = String(maliyetNo ?? '').match(/(\d+)\s*$/)
+    return m ? parseInt(m[1], 10) : null
+  }
+
   async nextNo() {
-    const num = await this.prisma.numarator.findFirst({ where: { tip: 'maliyet', kullanimda: true }, orderBy: { id: 'asc' } })
-    if (num) {
-      const yeniNo = num.sonNo + 1
-      await this.prisma.numarator.update({ where: { id: num.id }, data: { sonNo: yeniNo } })
-      return `${num.onEk}${String(yeniNo).padStart(8, '0')}`
-    }
-    const son = await this.prisma.modelMaliyetCalisma.findFirst({ orderBy: { id: 'desc' }, select: { maliyetNo: true } })
-    const n = parseInt(String(son?.maliyetNo ?? '').replace(/\D/g, ''), 10)
-    const next = (Number.isFinite(n) ? n : 0) + 1
-    return String(next).padStart(8, '0')
+    const num = await this.aktifNumarator()
+    const onEk = num?.onEk ?? ''
+    const son = await this.prisma.modelMaliyetCalisma.findFirst({
+      where: onEk ? { maliyetNo: { startsWith: onEk } } : undefined,
+      orderBy: { maliyetNo: 'desc' },
+      select: { maliyetNo: true },
+    })
+    // Bu ön ekte kayıt yoksa 1'den başla (sonNo'ya bakma; hepsi silinmişse baştan başlar)
+    const yeniNo = (this.seriNo(son?.maliyetNo) ?? 0) + 1
+    return `${onEk}${String(yeniNo).padStart(8, '0')}`
   }
 
   findAll() {
@@ -126,7 +137,7 @@ export class ModelMaliyetCalismaService {
     await this.validate(dto)
     const maliyetNo = (dto.maliyetNo || await this.nextNo()).trim()
     return this.prisma.$transaction(async (tx) => {
-      return tx.modelMaliyetCalisma.create({
+      const row = await tx.modelMaliyetCalisma.create({
         data: {
           maliyetNo,
           tarih: new Date(dto.tarih),
@@ -142,12 +153,19 @@ export class ModelMaliyetCalismaService {
           urunGrami: decNull(dto.urunGrami),
           uretimSuresi: decNull(dto.uretimSuresi),
           uretimMaliyeti: decNull(dto.uretimMaliyeti),
+          bedenMaliyetOzeti: dto.bedenMaliyetOzeti ?? null,
           hamMaddeler: { create: (dto.hamMaddeler ?? []).map((s, i) => hamMaddeSatir(s, i)) },
           iscilikler: { create: (dto.iscilikler ?? []).map((s, i) => iscilikSatir(s, i)) },
           genelGiderler: { create: (dto.genelGiderler ?? []).map((s, i) => genelGiderSatir(s, i)) },
         },
         include: INCLUDE,
       })
+      const num = await tx.numarator.findFirst({ where: { tip: 'maliyet', kullanimda: true }, orderBy: { id: 'asc' } })
+      const kullanilan = this.seriNo(maliyetNo)
+      if (num && kullanilan !== null && kullanilan > num.sonNo) {
+        await tx.numarator.update({ where: { id: num.id }, data: { sonNo: kullanilan } })
+      }
+      return row
     })
   }
 
@@ -175,6 +193,7 @@ export class ModelMaliyetCalismaService {
           urunGrami: decNull(dto.urunGrami),
           uretimSuresi: decNull(dto.uretimSuresi),
           uretimMaliyeti: decNull(dto.uretimMaliyeti),
+          bedenMaliyetOzeti: dto.bedenMaliyetOzeti,
           hamMaddeler: { create: (dto.hamMaddeler ?? []).map((s, i) => hamMaddeSatir(s, i)) },
           iscilikler: { create: (dto.iscilikler ?? []).map((s, i) => iscilikSatir(s, i)) },
           genelGiderler: { create: (dto.genelGiderler ?? []).map((s, i) => genelGiderSatir(s, i)) },

@@ -58,6 +58,7 @@ export class CreateModelMaliyetCalismaDto {
   urunGrami?: number | null
   uretimSuresi?: number | null
   uretimMaliyeti?: number | null
+  bedenMaliyetOzeti?: string | null
   hamMaddeler?: HamMaddeSatirDto[]
   iscilikler?: IscilikSatirDto[]
   genelGiderler?: GenelGiderSatirDto[]

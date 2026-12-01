@@ -86,9 +86,13 @@ export class MalzemeService {
     delete data.iplikCinsiRef
     delete data.iplikKompozisyonRef
     delete data.aksesuarTipi
+    delete data.maliyetGrup
     // boş string FK patlatır → null yap (alan zorunlu değil)
     if (data.ureticiFirmaKodu != null && String(data.ureticiFirmaKodu).trim() === '') {
       data.ureticiFirmaKodu = null
+    }
+    if (data.maliyetGrupKodu != null && String(data.maliyetGrupKodu).trim() === '') {
+      data.maliyetGrupKodu = null
     }
     return data
   }
@@ -101,9 +105,22 @@ export class MalzemeService {
     }
   }
 
+  private async maliyetGrupKoduKontrol(kod: string | null | undefined) {
+    if (kod == null) return
+    const grup = await this.prisma.maliyetGrup.findUnique({ where: { kod }, select: { id: true } })
+    if (!grup) {
+      throw new BadRequestException(`"${kod}" maliyet grup kodu bulunamadı. Önce maliyet grubu tanımlayın veya alanı boş bırakın.`)
+    }
+  }
+
   async create(dto: CreateMalzemeDto) {
     const data = this.prepareData(dto as any)
     await this.ureticiKoduKontrol(data.ureticiFirmaKodu)
+    await this.maliyetGrupKoduKontrol(data.maliyetGrupKodu)
+    if (!data.maliyetGrupKodu && Number(data.tip) === 2) {
+      const kumasGrubu = await this.prisma.maliyetGrup.findFirst({ where: { tur: 'kumas', kullanimda: true }, orderBy: { kod: 'asc' }, select: { kod: true } })
+      if (kumasGrubu) data.maliyetGrupKodu = kumasGrubu.kod
+    }
     return this.prisma.malzeme.create({
       data: { ...data, kayitYapan: (dto as any).kayitYapan || null },
     })
@@ -113,6 +130,7 @@ export class MalzemeService {
     await this.findOne(id)
     const data = this.prepareData(dto as any)
     await this.ureticiKoduKontrol(data.ureticiFirmaKodu)
+    await this.maliyetGrupKoduKontrol(data.maliyetGrupKodu)
     return this.prisma.malzeme.update({ where: { id }, data })
   }
 

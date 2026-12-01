@@ -18,6 +18,7 @@ import SearchableGtipSelect from '@/components/shared/SearchableGtipSelect'
 import SearchableBedenSelect from '@/components/shared/SearchableBedenSelect'
 import { extractApiMessage } from '@/lib/error-message'
 import SearchableKumasGrupSelect from '@/components/shared/SearchableKumasGrupSelect'
+import SearchableIslemSelect from '@/components/shared/SearchableIslemSelect'
 import SearchableRotaSelect from '@/components/shared/SearchableRotaSelect'
 import { malzemeApi } from '@/lib/malzeme-api'
 import type { Malzeme } from '@/lib/malzeme-api'
@@ -190,9 +191,14 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [kopyaLoading, setKopyaLoading] = useState(false)
   // Reçete alt satırlarının alan düzenlemeleri anında DB'ye yazılıyor; yalnızca
   // henüz backendId'si olmayan (yeni eklenmiş) satırlar kaydedilmemiş sayılır.
+  // Beden listesi, varyant grupları ve reçete başlığı (auto-persist alt satırların
+  // üst bilgi referansı) da kirlilik sayılır.
   const { kirli, temizle } = useKirli([
     model,
     dosyalar,
+    bedenler,
+    kumasGruplari,
+    recete,
     kumasKalemler.filter((k) => !k.backendId),
     iplikKalemler.filter((k) => !k.backendId),
     aksesuarKalemler.filter((k) => !k.backendId),
@@ -668,7 +674,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       }
       setBedenModalVisible(false)
       setBedenModalRowKey(null)
-      temizle()
     } catch (err: unknown) {
       message.error(err instanceof Error ? err.message : 'Beden miktarları kaydedilirken hata oluştu')
     }
@@ -1224,9 +1229,22 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         ) : null,
     },
     { headerName: 'Kesilecek', field: 'kesilecek', width: 100, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.kesilecek === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { kesilecek: checked ? 'true' : 'false' }); persistKalemField(p.data.backendId, 'kesilecek', checked ? 'true' : 'false') }} /> : null },
-    { headerName: 'Ana Kumaş', field: 'anaKumas', width: 100, editable: true, cellEditor: 'agTextCellEditor' },
     { headerName: 'Tedarik Hesaplanmayacak', field: 'tedarikHesaplanmayacak', width: 130, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.tedarikHesaplanmayacak === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { tedarikHesaplanmayacak: checked ? 'true' : 'false' }); persistKalemField(p.data.backendId, 'tedarikHesaplanmayacak', checked ? 'true' : 'false') }} /> : null },
-    { headerName: 'Kullanım Yeri', field: 'kullanimYeri', width: 120, editable: true, cellEditor: 'agTextCellEditor' },
+    { headerName: 'Kullanım Yeri', field: 'kullanimYeri', width: 140,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <SearchableIslemSelect
+            tip={1}
+            placeholder="Kullanım yeri"
+            value={p.data.kullanimYeri}
+            className="!w-full !h-full !text-[11px]"
+            onChange={(kod, rec) => {
+              updateKumasKalem(p.data.key, { kullanimYeri: kod ?? '' })
+              persistKalemField(p.data.backendId, 'kullanimYeri', kod ?? '')
+            }}
+          />
+        ) : null,
+    },
   ], [kumasGruplari, kumasKalemler])
 
   const iplikColDefs = useMemo<ColDef<IplikRow>[]>(() => [

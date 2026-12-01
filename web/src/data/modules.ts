@@ -43,6 +43,7 @@ export interface Tab {
   baslangicIrsaliyeIds?: number[]
   baslangicStokKalemleri?: StokFisiBaslangicKalem[]
   depoKod?: string | null
+  initialData?: any
 }
 
 export const modules: Module[] = [

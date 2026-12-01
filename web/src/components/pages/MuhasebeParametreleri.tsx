@@ -21,7 +21,10 @@ const KUR_TIPI_SECENEKLERI = [
   { value: 'efektifAlis', label: 'Efektif Alış' },
 ]
 
-const KUR_KAYNAK_SECENEKLERI = [{ value: 'tcmb', label: 'TCMB' }]
+const KUR_KAYNAK_SECENEKLERI = [
+  { value: 'tcmb', label: 'TCMB' },
+  { value: 'manuel', label: 'Manuel' },
+]
 
 const KONTROL_SECENEKLERI = [
   { value: 'izin', label: 'İzin Ver' },

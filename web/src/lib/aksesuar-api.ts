@@ -31,6 +31,7 @@ export type AksesuarFormData = {
   kapak: string | null
   micron: string | null
   model: string | null
+  maliyetGrupKodu?: string | null
 }
 
 export const aksesuarApi = {

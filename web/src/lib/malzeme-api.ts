@@ -39,6 +39,7 @@ export interface Malzeme {
   webSayfasi: string | null
   kampanyaGrubu: string | null
   grupId: number | null
+  maliyetGrupKodu?: string | null
   fiyatGrubu: string | null
   operasyonKodu: string | null
   kumasTuruId: number | null

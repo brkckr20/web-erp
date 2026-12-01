@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Put, Delete, Param, Body, ParseIntPipe, Res, UseInterceptors, UploadedFile } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import type { Response } from 'express'
+import { Public } from '../auth/public.decorator'
 import { HizmetTalepService } from './hizmet-talep.service'
 import {
   CreateHizmetTalepDto,
@@ -58,10 +59,15 @@ export class HizmetTalepController {
     return this.service.uploadDosya(file, hizmetTalepId, notId)
   }
 
+  @Public()
   @Get('dosya/:id')
   async getDosya(@Param('id', ParseIntPipe) id: number, @Res() res: Response) {
     const row = await this.service.getDosya(id)
-    res.set({ 'Content-Type': row.mimetype ?? 'application/octet-stream', 'Content-Disposition': `inline; filename="${row.dosyaAdi}"` })
+    const ad = encodeURIComponent(row.dosyaAdi)
+    res.set({
+      'Content-Type': row.mimetype ?? 'application/octet-stream',
+      'Content-Disposition': `inline; filename="${ad}"; filename*=UTF-8''${ad}`,
+    })
     res.send(row.dosya)
   }
 

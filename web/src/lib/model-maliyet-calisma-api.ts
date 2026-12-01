@@ -70,6 +70,7 @@ export interface ModelMaliyetCalisma {
   urunGrami?: number | string | null
   uretimSuresi?: number | string | null
   uretimMaliyeti?: number | string | null
+  bedenMaliyetOzeti?: string | null
   hamMaddeler?: ModelMaliyetHamMadde[]
   iscilikler?: ModelMaliyetIscilik[]
   genelGiderler?: ModelMaliyetGenelGider[]

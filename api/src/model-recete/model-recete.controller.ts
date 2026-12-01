@@ -13,6 +13,11 @@ export class ModelReceteController {
     return this.service.findByMalzeme(Number(malzemeId))
   }
 
+  @Get('kullanim/:malzemeId')
+  findKullanim(@Param('malzemeId', ParseIntPipe) malzemeId: number) {
+    return this.service.findKullanimByMalzeme(malzemeId)
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id)

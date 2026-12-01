@@ -1538,7 +1538,12 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     <div className="!h-full !flex !flex-col">
       <div className="!bg-white !border !border-gray-200 !rounded-sm !flex-1 !flex !flex-col !overflow-hidden">
         <CardToolbar buttons={toolbarButtons} />
-        <Spin spinning={loading} classNames={{ root: "!flex-1 !flex !flex-col !min-h-0" }}>
+        <Spin
+          spinning={loading}
+          classNames={{
+            root: "!flex-1 !flex !flex-col !min-h-0 [&_.ant-spin-nested-loading]:!flex-1 [&_.ant-spin-nested-loading]:!flex [&_.ant-spin-nested-loading]:!flex-col [&_.ant-spin-nested-loading]:!min-h-0 [&_.ant-spin-container]:!flex-1 [&_.ant-spin-container]:!flex [&_.ant-spin-container]:!flex-col [&_.ant-spin-container]:!min-h-0",
+          }}
+        >
           {/* Üst tab grubu – Genel / Detay, içeriği kadar yer kaplar */}
           <Tabs
             defaultActiveKey="genel"
@@ -1680,8 +1685,9 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                           domLayout="normal"
                           enableColumnChooser={false}
                           enableExcelExport={false}
-                          height={200}
+                          height={140}
                           rowHeight={27}
+                          wrapperClassName="!flex-shrink-0"
                           onCellValueChanged={handleCellValueChanged}
                           rowSelection="single"
                           suppressCellFocus={false}
@@ -1783,7 +1789,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
             defaultActiveKey="renkBeden"
             size="small"
             tabBarGutter={2}
-            className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 [&_.ant-tabs-content-holder]:!flex [&_.ant-tabs-content-holder]:!flex-col [&_.ant-tabs-content-holder]:!flex-1 [&_.ant-tabs-content-holder]:!min-h-0 [&_.ant-tabs-content]:!flex-1 [&_.ant-tabs-content]:!min-h-0 [&_.ant-tabs-tabpane]:!h-full [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
+            className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 [&_.ant-tabs-content-holder]:!flex [&_.ant-tabs-content-holder]:!flex-col [&_.ant-tabs-content-holder]:!flex-1 [&_.ant-tabs-content-holder]:!min-h-0 [&_.ant-tabs-content]:!flex [&_.ant-tabs-content]:!flex-col [&_.ant-tabs-content]:!flex-1 [&_.ant-tabs-content]:!min-h-0 [.ant-tabs-body]:!h-full [.ant-tabs-body]:!flex [.ant-tabs-body]:!flex-col [.ant-tabs-body-top]:!h-full [&_[role=tabpanel]]:!h-full [&_[role=tabpanel]]:!flex [&_[role=tabpanel]]:!flex-col [&_.ant-tabs-tabpane]:!h-full [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
             items={[
               {
                 key: 'renkBeden',
@@ -1818,8 +1824,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                           domLayout="normal"
                           enableColumnChooser={false}
                           enableExcelExport={false}
-                          height={260}
-                          wrapperClassName="!min-h-[260px]"
+                          wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
                           onCellValueChanged={handleRenkBedenCellValueChanged}
                         />
                       ) : (
@@ -1851,8 +1856,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
               domLayout="normal"
               enableColumnChooser={false}
               enableExcelExport={false}
-              height={260}
-              wrapperClassName="!min-h-[260px]"
+              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
               onCellValueChanged={handleFiyatCellValueChanged}
             />
           ) : (
@@ -1881,8 +1885,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
               domLayout="normal"
               enableColumnChooser={false}
               enableExcelExport={false}
-              height={260}
-              wrapperClassName="!min-h-[260px]"
+              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
               onCellValueChanged={handleAciklamaCellValueChanged}
             />
           ) : (
@@ -1911,8 +1914,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
               domLayout="normal"
               enableColumnChooser={false}
               enableExcelExport={false}
-              height={260}
-              wrapperClassName="!min-h-[260px]"
+              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
               onCellValueChanged={handleBarkodCellValueChanged}
             />
           ) : (
@@ -1942,8 +1944,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
               domLayout="normal"
               enableColumnChooser={false}
               enableExcelExport={false}
-              height={260}
-              wrapperClassName="!min-h-[260px]"
+              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
               onCellDoubleClicked={handleStickerCellDoubleClicked}
             />
           ) : (

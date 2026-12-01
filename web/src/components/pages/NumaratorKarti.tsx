@@ -28,6 +28,7 @@ const emptyData: FormData = {
 const TIP_OPTIONS = [
   { value: 'kumas', label: 'Kumaş' },
   { value: 'siparis', label: 'Sipariş' },
+  { value: 'maliyet', label: 'Maliyet' },
 ]
 
 interface NumaratorKartiProps {

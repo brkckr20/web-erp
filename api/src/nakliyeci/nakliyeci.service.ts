@@ -54,7 +54,7 @@ export class NakliyeciService {
     await this.findOne(id)
     const { plakalar, ...data } = dto
     return this.prisma.$transaction(async (tx) => {
-      await tx.nakliyeci.update({ where: { id }, data })
+      await tx.nakliyeci.update({ where: { id }, data: data as any })
       // Plaka listesi gönderildiğinde bütünüyle yenilenir; gönderilmezse dokunulmaz.
       if (plakalar !== undefined) {
         await tx.nakliyeciPlaka.deleteMany({ where: { nakliyeciId: id } })

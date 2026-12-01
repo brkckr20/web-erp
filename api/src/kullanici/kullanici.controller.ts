@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Put, Delete, Param, Body, ParseIntPipe } from '@nestjs/common'
 import { KullaniciService } from './kullanici.service'
 import { CreateKullaniciDto } from './dto/create-kullanici.dto'
-import { UpdateKullaniciDto } from './dto/update-kullanici.dto'
+import type { UpdateKullaniciDto } from './dto/update-kullanici.dto'
 import { Izin } from '../auth/izin.decorator'
 
 @Controller('kullanici')
