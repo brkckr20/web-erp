@@ -4,6 +4,8 @@ import { Tabs, Select, App } from 'antd'
 import { useState, useEffect } from 'react'
 import CardToolbar from '@/components/shared/CardToolbar'
 import { parametreApi } from '@/lib/parametre-api'
+import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
+import { kasaBankaHesapApi } from '@/lib/kasa-banka-hesap-api'
 
 const tabClass =
   '!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 ' +
@@ -38,6 +40,9 @@ export default function MuhasebeParametreleri() {
   const [kurKaynak, setKurKaynak] = useState('tcmb')
   const [riskLimitKontrol, setRiskLimitKontrol] = useState('uyar')
   const [vadeKontrol, setVadeKontrol] = useState('uyar')
+  const [posKasaKodu, setPosKasaKodu] = useState<string | undefined>(undefined)
+  const [posVarsayilanCari, setPosVarsayilanCari] = useState('')
+  const [kasaSecenekleri, setKasaSecenekleri] = useState<{ value: string; label: string }[]>([])
   const [yukluyor, setYukluyor] = useState(true)
   const [kaydediyor, setKaydediyor] = useState(false)
 
@@ -47,12 +52,18 @@ export default function MuhasebeParametreleri() {
       parametreApi.get('doviz', 'kurKaynak').then((p) => p?.deger || 'tcmb').catch(() => 'tcmb'),
       parametreApi.get('cari', 'riskLimitKontrol').then((p) => p?.deger || 'uyar').catch(() => 'uyar'),
       parametreApi.get('cari', 'vadeKontrol').then((p) => p?.deger || 'uyar').catch(() => 'uyar'),
+      parametreApi.get('pos', 'kasaKodu').then((p) => p?.deger || undefined).catch(() => undefined),
+      parametreApi.get('pos', 'varsayilanCari').then((p) => p?.deger || '').catch(() => ''),
+      kasaBankaHesapApi.list('kasa').catch(() => []),
     ])
-      .then(([tip, kaynak, risk, vade]) => {
+      .then(([tip, kaynak, risk, vade, kasaKodu, varsCari, kasalar]) => {
         setKurTipi(tip)
         setKurKaynak(kaynak)
         setRiskLimitKontrol(risk)
         setVadeKontrol(vade)
+        setPosKasaKodu(kasaKodu)
+        setPosVarsayilanCari(varsCari)
+        setKasaSecenekleri(kasalar.map((k) => ({ value: k.kod, label: `${k.kod} - ${k.ad}` })))
       })
       .finally(() => setYukluyor(false))
   }, [])
@@ -65,6 +76,8 @@ export default function MuhasebeParametreleri() {
         parametreApi.set('doviz', 'kurKaynak', kurKaynak),
         parametreApi.set('cari', 'riskLimitKontrol', riskLimitKontrol),
         parametreApi.set('cari', 'vadeKontrol', vadeKontrol),
+        parametreApi.set('pos', 'kasaKodu', posKasaKodu ?? ''),
+        parametreApi.set('pos', 'varsayilanCari', posVarsayilanCari),
       ])
       message.success('Parametreler kaydedildi')
     } catch {
@@ -117,6 +130,41 @@ export default function MuhasebeParametreleri() {
                     <label className="!text-[10px] !font-semibold !uppercase !w-72 !text-right !shrink-0">Vadesi geçmiş borç</label>
                     <Select size="small" value={vadeKontrol} onChange={setVadeKontrol} disabled={yukluyor} options={KONTROL_SECENEKLERI} className="!w-48 !text-[11px]" />
                     <span className="!text-[11px] !text-gray-500">Vadesi geçmiş açık borcu olan caride</span>
+                  </div>
+                </div></div></div>
+              ),
+            },
+            {
+              key: 'pos',
+              label: 'POS',
+              children: (
+                <div className="!p-4"><div className="!w-full"><div className="!border !border-gray-200 !rounded-sm !p-2">
+                  <div className="!flex !items-center !gap-2">
+                    <label className="!text-[10px] !font-semibold !uppercase !w-72 !text-right !shrink-0">POS Kasa Kodu</label>
+                    <Select
+                      size="small"
+                      showSearch
+                      value={posKasaKodu}
+                      onChange={setPosKasaKodu}
+                      disabled={yukluyor}
+                      options={kasaSecenekleri}
+                      optionFilterProp="label"
+                      placeholder="Kasa kartı seçin"
+                      allowClear
+                      className="!w-72 !text-[11px]"
+                    />
+                    <span className="!text-[11px] !text-gray-500">Nakit ve kasa tipi ödeme şekilleri bu kasaya yazılır</span>
+                  </div>
+                  <div className="!h-[2px]" />
+                  <div className="!flex !items-center !gap-2">
+                    <label className="!text-[10px] !font-semibold !uppercase !w-72 !text-right !shrink-0">POS Varsayılan Cari</label>
+                    <SearchableCariSelect
+                      value={posVarsayilanCari}
+                      onChange={(kod) => setPosVarsayilanCari(kod)}
+                      widthClass="!w-72"
+                      placeholder="Cari seçin"
+                    />
+                    <span className="!text-[11px] !text-gray-500">Müşteri seçilmeden yapılan satışlar bu cariye işlenir</span>
                   </div>
                 </div></div></div>
               ),

@@ -70,7 +70,6 @@ export class MalzemeService {
     delete data.updatedAt
     delete data.cariAdi
     delete data.ureticiFirma
-    delete data.barkod
     delete data.kalemler
     delete data.isEmriKalemler
     delete data.kkKalemler

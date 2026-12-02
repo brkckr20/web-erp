@@ -488,4 +488,304 @@ export class RaporService {
       })),
     }));
   }
+
+  /** Mizan: dönem açılışı + dönem içi borç/alacak + kapanış (derinlik: hesap kodu kesim seviyesi). */
+  async mizan(params: { baslangic?: string; bitis?: string; derinlik?: string }) {
+    const baslangic = params.baslangic ? new Date(params.baslangic) : null;
+    if (baslangic) baslangic.setHours(0, 0, 0, 0);
+    const bitis = params.bitis ? new Date(params.bitis) : null;
+    if (bitis) bitis.setHours(23, 59, 59, 999);
+
+    const araTarih = (ops: { lt?: Date; gte?: Date; lte?: Date }) => ({ fis: { fisTarihi: ops } });
+    const [acilis, donem] = await Promise.all([
+      baslangic
+        ? this.prisma.muhasebeFisSatir.groupBy({
+            by: ['hesapKodu'],
+            where: araTarih({ lt: baslangic }),
+            _sum: { borc: true, alacak: true },
+          })
+        : Promise.resolve([]),
+      this.prisma.muhasebeFisSatir.groupBy({
+        by: ['hesapKodu'],
+        where:
+          baslangic || bitis
+            ? araTarih({ ...(baslangic ? { gte: baslangic } : {}), ...(bitis ? { lte: bitis } : {}) })
+            : {},
+        _sum: { borc: true, alacak: true },
+      }),
+    ]);
+
+    const derinlik = Math.min(Math.max(Number(params.derinlik) || 4, 1), 4);
+    const kes = (kod: string) => kod.split('-').slice(0, derinlik).join('-');
+
+    const kar = new Map<string, { acB: number; acA: number; b: number; a: number }>();
+    const ekle = (kod: string, alan: 'acB' | 'acA' | 'b' | 'a', v: number) => {
+      const k = kes(kod);
+      const s = kar.get(k) ?? { acB: 0, acA: 0, b: 0, a: 0 };
+      s[alan] += v;
+      kar.set(k, s);
+    };
+    const yu = (v: unknown) => Math.round((Number(v ?? 0) + Number.EPSILON) * 100) / 100;
+    for (const r of acilis) {
+      const net = yu(r._sum.borc) - yu(r._sum.alacak);
+      if (net >= 0) ekle(r.hesapKodu, 'acB', net);
+      else ekle(r.hesapKodu, 'acA', -net);
+    }
+    for (const r of donem) {
+      ekle(r.hesapKodu, 'b', yu(r._sum.borc));
+      ekle(r.hesapKodu, 'a', yu(r._sum.alacak));
+    }
+
+    const hesaplar = await this.prisma.muhasebeHesap.findMany({ select: { kod: true, ad: true } });
+    const adMap = new Map(hesaplar.map((h) => [h.kod, h.ad]));
+
+    const satirlar = [...kar.entries()]
+      .sort(([x], [y]) => x.localeCompare(y, 'tr'))
+      .map(([kod, s]) => {
+        const b = yu(s.b);
+        const a = yu(s.a);
+        const acB = yu(s.acB);
+        const acA = yu(s.acA);
+        const kapanisNet = yu(acB - acA + b - a);
+        return {
+          hesapKodu: kod,
+          hesapAdi: adMap.get(kod) ?? kod,
+          acilisBorc: acB,
+          acilisAlacak: acA,
+          borc: b,
+          alacak: a,
+          kapanisBorc: kapanisNet > 0 ? kapanisNet : 0,
+          kapanisAlacak: kapanisNet < 0 ? -kapanisNet : 0,
+        };
+      })
+      .filter((s) => s.acilisBorc || s.acilisAlacak || s.borc || s.alacak);
+
+    const toplam = satirlar.reduce(
+      (t, s) => ({
+        acilisBorc: t.acilisBorc + s.acilisBorc,
+        acilisAlacak: t.acilisAlacak + s.acilisAlacak,
+        borc: t.borc + s.borc,
+        alacak: t.alacak + s.alacak,
+        kapanisBorc: t.kapanisBorc + s.kapanisBorc,
+        kapanisAlacak: t.kapanisAlacak + s.kapanisAlacak,
+      }),
+      { acilisBorc: 0, acilisAlacak: 0, borc: 0, alacak: 0, kapanisBorc: 0, kapanisAlacak: 0 },
+    );
+    return { satirlar, toplam };
+  }
+
+  /** Muavin defteri: tek hesabın açılış dahil hareket dökümü ve yürüyen bakiyesi. */
+  async muavin(params: { hesapKodu?: string; baslangic?: string; bitis?: string }) {
+    const hesapKodu = (params.hesapKodu ?? '').trim();
+    if (!hesapKodu) throw new Error('Hesap kodu zorunludur');
+    const hesap = await this.prisma.muhasebeHesap.findUnique({
+      where: { kod: hesapKodu },
+      select: { kod: true, ad: true },
+    });
+    if (!hesap) throw new Error(`Hesap planında bulunamadı: ${hesapKodu}`);
+
+    const baslangic = params.baslangic ? new Date(params.baslangic) : null;
+    if (baslangic) baslangic.setHours(0, 0, 0, 0);
+    const bitis = params.bitis ? new Date(params.bitis) : null;
+    if (bitis) bitis.setHours(23, 59, 59, 999);
+
+    const yu = (v: unknown) => Math.round((Number(v ?? 0) + Number.EPSILON) * 100) / 100;
+    const [devirAgg, kayitlar] = await Promise.all([
+      baslangic
+        ? this.prisma.muhasebeFisSatir.aggregate({
+            where: { hesapKodu, fis: { fisTarihi: { lt: baslangic } } },
+            _sum: { borc: true, alacak: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.muhasebeFisSatir.findMany({
+        where: {
+          hesapKodu,
+          ...(baslangic || bitis
+            ? { fis: { fisTarihi: { ...(baslangic ? { gte: baslangic } : {}), ...(bitis ? { lte: bitis } : {}) } } }
+            : {}),
+        },
+        include: {
+          fis: { select: { id: true, fisTipi: true, fisNo: true, fisTarihi: true, belgeNo: true } },
+          cariHesap: { select: { kod: true, ad: true } },
+        },
+        orderBy: [{ fis: { fisTarihi: 'asc' } }, { fis: { fisNo: 'asc' } }, { id: 'asc' }],
+      }),
+    ]);
+
+    // Karşı taraf: cari varsa adı, yoksa aynı fişteki zıt yönlü satır(lar)ın hesap adı.
+    const fisIdler = [...new Set(kayitlar.map((s) => s.fis.id))];
+    const kardesler = fisIdler.length
+      ? await this.prisma.muhasebeFisSatir.findMany({
+          where: { fisId: { in: fisIdler }, hesapKodu: { not: hesapKodu } },
+          select: { fisId: true, hesapAdi: true, hesapKodu: true, borc: true, alacak: true },
+        })
+      : [];
+    const karsiMap = new Map<number, string>();
+    for (const s of kayitlar) {
+      if (s.cariHesap?.ad) {
+        karsiMap.set(s.id, s.cariHesap.ad);
+        continue;
+      }
+      const karsit = s.borc?.toNumber() ? 'alacak' : 'borc';
+      const adlar = kardesler
+        .filter((k) => k.fisId === s.fis.id && (karsit === 'alacak' ? Number(k.alacak) > 0 : Number(k.borc) > 0))
+        .map((k) => k.hesapAdi || k.hesapKodu);
+      karsiMap.set(s.id, [...new Set(adlar)].join(', '));
+    }
+
+    const devirB = yu(devirAgg?._sum.borc);
+    const devirA = yu(devirAgg?._sum.alacak);
+    let bakiyeKur = Math.round((devirB - devirA) * 100);
+
+    const satirlar: Record<string, unknown>[] = [];
+    if (baslangic && (devirB || devirA)) {
+      satirlar.push({
+        id: -1,
+        tarih: baslangic,
+        fisTipi: null,
+        fisNo: null,
+        aciklama: 'Açılış / Devir',
+        karsi: '',
+        borc: devirB,
+        alacak: devirA,
+        bakiye: bakiyeKur / 100,
+      });
+    }
+    let tb = 0;
+    let ta = 0;
+    for (const s of kayitlar) {
+      const b = yu(s.borc);
+      const a = yu(s.alacak);
+      tb += b;
+      ta += a;
+      bakiyeKur += Math.round(b * 100) - Math.round(a * 100);
+      satirlar.push({
+        id: s.id,
+        fisId: s.fis.id,
+        tarih: s.fis.fisTarihi,
+        fisTipi: s.fis.fisTipi,
+        fisNo: s.fis.fisNo,
+        belgeNo: s.belgeNo ?? s.fis.belgeNo,
+        aciklama: s.aciklama ?? '',
+        karsi: karsiMap.get(s.id) ?? '',
+        borc: b,
+        alacak: a,
+        bakiye: bakiyeKur / 100,
+      });
+    }
+    return {
+      hesap,
+      devir: { borc: devirB, alacak: devirA },
+      satirlar,
+      toplam: { borc: yu(tb), alacak: yu(ta) },
+      bakiye: bakiyeKur / 100,
+    };
+  }
+
+  /** Günlük kasa raporu: seçilen gün için her kasa/banka kartında açılış/giriş/çıkış/virman/kapanış. */
+  async gunlukKasa(params: { tarih?: string }) {
+    const gun = params.tarih ? new Date(params.tarih) : new Date();
+    if (isNaN(gun.getTime())) throw new Error('Tarih geçersiz');
+    const bas = new Date(gun);
+    bas.setHours(0, 0, 0, 0);
+    const bit = new Date(gun);
+    bit.setHours(23, 59, 59, 999);
+    const yu = (v: unknown) => Math.round((Number(v ?? 0) + Number.EPSILON) * 100) / 100;
+
+    const kartlar = await this.prisma.kasaBankaHesap.findMany({
+      where: { kullanimda: true, muhasebeHesapKodu: { not: null } },
+      orderBy: { kod: 'asc' },
+    });
+    const kodlar = kartlar.map((k) => k.muhasebeHesapKodu!.trim());
+
+    const [acilisAgg, gunluk] = await Promise.all([
+      this.prisma.muhasebeFisSatir.groupBy({
+        by: ['hesapKodu'],
+        where: { hesapKodu: { in: kodlar }, fis: { fisTarihi: { lt: bas } } },
+        _sum: { borc: true, alacak: true },
+      }),
+      this.prisma.muhasebeFisSatir.findMany({
+        where: { hesapKodu: { in: kodlar }, fis: { fisTarihi: { gte: bas, lte: bit } } },
+        include: { fis: { select: { kaynakTuru: true, kaynakId: true } } },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+
+    // Virman satırlarını ayırmak için cari hesap fişi tipleri.
+    const cariFisIds = [
+      ...new Set(
+        gunluk
+          .filter((s) => s.fis.kaynakTuru === 'CARI_HESAP_FIS' && s.fis.kaynakId != null)
+          .map((s) => s.fis.kaynakId as number),
+      ),
+    ];
+    const virmanIds = new Set(
+      cariFisIds.length
+        ? (
+            await this.prisma.cariHesapFis.findMany({
+              where: { id: { in: cariFisIds }, fisTipi: '5' },
+              select: { id: true },
+            })
+          ).map((f) => f.id)
+        : [],
+    );
+
+    const grupla = () => ({ acilisB: 0, acilisA: 0, giris: 0, cikis: 0, virmanGiris: 0, virmanCikis: 0 });
+    const harita = new Map<string, ReturnType<typeof grupla>>();
+    for (const kod of kodlar) harita.set(kod, grupla());
+
+    for (const r of acilisAgg) {
+      const g = harita.get(r.hesapKodu);
+      if (!g) continue;
+      g.acilisB += yu(r._sum.borc);
+      g.acilisA += yu(r._sum.alacak);
+    }
+    for (const s of gunluk) {
+      const g = harita.get(s.hesapKodu);
+      if (!g) continue;
+      const virman = s.fis.kaynakTuru === 'CARI_HESAP_FIS' && s.fis.kaynakId != null && virmanIds.has(s.fis.kaynakId);
+      const b = yu(s.borc);
+      const a = yu(s.alacak);
+      if (virman) {
+        g.virmanGiris += b;
+        g.virmanCikis += a;
+      } else {
+        g.giris += b;
+        g.cikis += a;
+      }
+    }
+
+    const satirlar = kartlar.map((k) => {
+      const kod = k.muhasebeHesapKodu!.trim();
+      const g = harita.get(kod) ?? grupla();
+      const acilis = yu(g.acilisB - g.acilisA);
+      const kapanis = yu(acilis + g.giris - g.cikis + g.virmanGiris - g.virmanCikis);
+      return {
+        kartId: k.id,
+        kod: k.kod,
+        ad: k.ad,
+        tip: k.tip,
+        muhasebeHesapKodu: kod,
+        acilis,
+        giris: yu(g.giris),
+        cikis: yu(g.cikis),
+        virmanGiris: yu(g.virmanGiris),
+        virmanCikis: yu(g.virmanCikis),
+        kapanis,
+      };
+    });
+
+    const toplamSatir = {
+      kod: '',
+      ad: 'GENEL TOPLAM',
+      tip: '',
+      acilis: yu(satirlar.reduce((a, s) => a + s.acilis, 0)),
+      giris: yu(satirlar.reduce((a, s) => a + s.giris, 0)),
+      cikis: yu(satirlar.reduce((a, s) => a + s.cikis, 0)),
+      virmanGiris: yu(satirlar.reduce((a, s) => a + s.virmanGiris, 0)),
+      virmanCikis: yu(satirlar.reduce((a, s) => a + s.virmanCikis, 0)),
+      kapanis: yu(satirlar.reduce((a,s) => a + s.kapanis, 0)),
+    };
+    return { tarih: bas, satirlar, toplam: toplamSatir };
+  }
 }

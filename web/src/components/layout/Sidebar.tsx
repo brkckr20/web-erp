@@ -19,6 +19,7 @@ const iconMap: Record<string, React.ReactNode> = {
   '⚙️': <span className="!text-sm">⚙️</span>,
   '🛒': <span className="!text-sm">🛒</span>,
   '🚚': <span className="!text-sm">🚚</span>,
+  '🧾': <span className="!text-sm">🧾</span>,
   '💰': <span className="!text-sm">💰</span>,
 }
 

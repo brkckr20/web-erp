@@ -115,8 +115,32 @@ async function onayIzniniDevral(): Promise<number> {
   return roller.length
 }
 
+// Menüden kaldırılan ekranların izinlerini temizler: tanımda olmayan
+// ekran.* izinleri ve bunların rol atamaları silinir. Tekrar çalıştırılabilir.
+async function eskiEkranIzinleriniTemizle(): Promise<number> {
+  const gecerli = new Set<string>()
+  for (const modul of EKRAN_TANIMLARI) {
+    for (const ekran of modul.ekranlar) {
+      for (const islem of EKRAN_ISLEMLERI) gecerli.add(ekranIzinKodu(modul.modul, ekran.key, islem))
+      for (const ek of ekran.ekIslemler ?? []) gecerli.add(ekranIzinKodu(modul.modul, ekran.key, ek.key))
+    }
+  }
+  const tum = await prisma.izin.findMany({
+    where: { kod: { startsWith: 'ekran.' } },
+    select: { id: true, kod: true },
+  })
+  const silinecek = tum.filter((i) => !gecerli.has(i.kod))
+  if (silinecek.length === 0) return 0
+  const ids = silinecek.map((i) => i.id)
+  await prisma.rolIzin.deleteMany({ where: { izinId: { in: ids } } })
+  await prisma.izin.deleteMany({ where: { id: { in: ids } } })
+  return silinecek.length
+}
+
 async function main() {
+  const temizlenen = await eskiEkranIzinleriniTemizle()
   const yazilan = await ekranIzinleriniYaz()
+  if (temizlenen > 0) console.log(`Kaldırılan ekran izinleri temizlendi: ${temizlenen}`)
   const onayRolSayisi = await onayIzniniDevral()
   if (onayRolSayisi > 0) console.log(`Onay izni ${onayRolSayisi} role verildi`)
   const rolSonuc = await rolGecisiniUygula()

@@ -65,6 +65,7 @@ export type CariHesapAdresFormData = Omit<CariHesapAdres, 'id' | 'cariHesapId' |
 
 export interface CariHesapEkstreSatir {
   id: number
+  fisId: number
   tarih: string
   fisTipi: string
   fisNo: number
@@ -79,6 +80,9 @@ export interface CariHesapEkstreSatir {
   alacak: number
   bakiye: number
   kaynakTuru: string | null
+  kaynakId: number | null
+  kaynakBelgeNo: string | null
+  kaynakFaturaTipi: string | null
 }
 
 export interface CariHesapEkstre {

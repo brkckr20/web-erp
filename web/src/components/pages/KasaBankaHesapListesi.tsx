@@ -15,8 +15,13 @@ interface HesapRow {
   kod: string
   ad: string
   bankaAdi: string | null
+  muhasebeHesapKodu: string | null
+  bakiye: number | null
   kullanimda: boolean
 }
+
+const para = (v: unknown) =>
+  Number(v ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 interface KasaBankaHesapListesiProps {
   tip: KasaBankaTipi
@@ -41,6 +46,8 @@ export default function KasaBankaHesapListesi({ tip, onSelect, onNew }: KasaBank
           kod: d.kod,
           ad: d.ad,
           bankaAdi: d.bankaAdi,
+          muhasebeHesapKodu: d.muhasebeHesapKodu,
+          bakiye: d.bakiye ?? null,
           kullanimda: d.kullanimda,
         })),
       )
@@ -75,6 +82,22 @@ export default function KasaBankaHesapListesi({ tip, onSelect, onNew }: KasaBank
         { headerName: 'Banka', field: 'bankaAdi', flex: 1, minWidth: 140, valueFormatter: (p) => p.value ?? '-' },
       )
     }
+    cols.push(
+      {
+        headerName: 'Muh. Hesap',
+        field: 'muhasebeHesapKodu',
+        width: 120,
+        valueFormatter: (p) => p.value ?? '-',
+      },
+      {
+        headerName: 'Bakiye',
+        field: 'bakiye',
+        width: 130,
+        type: 'rightAligned',
+        valueFormatter: (p) => (p.value == null ? '-' : para(p.value)),
+        cellStyle: (p) => (Number(p.value ?? 0) < 0 ? { color: '#dc2626' } : undefined),
+      },
+    )
     cols.push({
       headerName: 'Durum',
       field: 'kullanimda',

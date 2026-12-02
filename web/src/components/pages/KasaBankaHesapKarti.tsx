@@ -1,17 +1,34 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Input, Checkbox, Row, Col, Select, App, Spin } from 'antd'
-import { SearchOutlined } from '@ant-design/icons'
+import { Input, Checkbox, Row, Col, Select, App, Spin, AutoComplete, DatePicker, Button } from 'antd'
+import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import type { ColDef } from 'ag-grid-community'
+import dayjs, { type Dayjs } from 'dayjs'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
+import DataGrid from '@/components/shared/DataGrid'
 import { useKirli } from '@/lib/kirli'
 import { kasaBankaHesapApi } from '@/lib/kasa-banka-hesap-api'
-import type { CreateKasaBankaHesap, KasaBankaTipi } from '@/lib/kasa-banka-hesap-api'
+import type { CreateKasaBankaHesap, KasaBankaHareketSatir, KasaBankaTipi } from '@/lib/kasa-banka-hesap-api'
 import { dovizApi } from '@/lib/doviz-api'
 import { masrafYeriApi, type MasrafYeri } from '@/lib/masraf-yeri-api'
+import { muhasebeHesapApi } from '@/lib/muhasebe-hesap-api'
 import { BANKALAR } from '@/data/bankalar'
 
 const { TextArea } = Input
+
+const fmtMoney = (v?: number | null) => {
+  const n = Number(v ?? 0)
+  if (!n) return ''
+  return n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+const fmtDate = (v?: string | null) => {
+  if (!v) return '-'
+  const d = new Date(v)
+  if (isNaN(d.getTime())) return '-'
+  return d.toLocaleDateString('tr-TR')
+}
 
 const emptyData = (tip: KasaBankaTipi): CreateKasaBankaHesap => ({
   kod: '',
@@ -19,6 +36,7 @@ const emptyData = (tip: KasaBankaTipi): CreateKasaBankaHesap => ({
   tip,
   dovizKodu: 'TRY',
   isYeriKodu: '',
+  muhasebeHesapKodu: '',
   masrafYeriKodu: '',
   bankaAdi: '',
   anaBankaKodu: '',
@@ -48,10 +66,20 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
     { value: 'TRY', label: 'TRY' },
   ])
   const [masrafYerleri, setMasrafYerleri] = useState<MasrafYeri[]>([])
+  const [hesaplar, setHesaplar] = useState<{ kod: string; ad: string }[]>([])
+  const [hesapArama, setHesapArama] = useState('')
+  const [bakiye, setBakiye] = useState<number | null>(null)
   const masrafYeriSecenekleri = useMemo(
     () => masrafYerleri.filter((m) => m.kullanimda).map((m) => ({ value: m.kod, label: `${m.kod} - ${m.ad}` })),
     [masrafYerleri],
   )
+  const muhasebeHesapSecenekleri = useMemo(() => {
+    const q = hesapArama.trim().toLocaleUpperCase('tr-TR')
+    return hesaplar
+      .filter((h) => !q || h.kod.toLocaleUpperCase('tr-TR').includes(q) || h.ad.toLocaleUpperCase('tr-TR').includes(q))
+      .slice(0, 30)
+      .map((h) => ({ value: h.kod, label: `${h.kod} - ${h.ad}` }))
+  }, [hesaplar, hesapArama])
   const { kirli, temizle } = useKirli([form])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
 
@@ -65,6 +93,10 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
       })
       .catch(() => {})
     masrafYeriApi.list().then(setMasrafYerleri).catch(() => setMasrafYerleri([]))
+    muhasebeHesapApi
+      .list()
+      .then((list) => setHesaplar(list.map((h) => ({ kod: h.kod, ad: h.ad }))))
+      .catch(() => setHesaplar([]))
   }, [])
 
   useEffect(() => {
@@ -88,6 +120,7 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
           return
         }
         setId(data.id)
+        setBakiye(data.bakiye ?? null)
         setForm({
           kod: data.kod,
           ad: data.ad,
@@ -105,6 +138,7 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
           ozelKod: data.ozelKod ?? '',
           kullanimda: data.kullanimda,
           aciklama: data.aciklama ?? '',
+          muhasebeHesapKodu: data.muhasebeHesapKodu ?? '',
         })
       } catch {
         message.warning('Kod bulunamadı')
@@ -139,6 +173,7 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
 
   const handleYeni = () => {
     setId(null)
+    setBakiye(null)
     setForm(emptyData(tip))
     temizle()
   }
@@ -156,6 +191,7 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
     try {
       if (id) {
         await kasaBankaHesapApi.update(id, form)
+        setBakiye((await kasaBankaHesapApi.getById(id)).bakiye ?? null)
         message.success('Kaydedildi')
       } else {
         const created = await kasaBankaHesapApi.create(form)
@@ -356,6 +392,28 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
                         </FormField>
                       </>
                     )}
+                    <FormField label="Muh. Hesap">
+                      <AutoComplete
+                        size="small"
+                        allowClear
+                        value={form.muhasebeHesapKodu || undefined}
+                        onSearch={setHesapArama}
+                        onChange={(v) => set('muhasebeHesapKodu', (v as string) ?? '')}
+                        options={muhasebeHesapSecenekleri}
+                        placeholder="Hesap planı kodu (100/102...)"
+                        className="!w-full !text-[11px]"
+                        popupMatchSelectWidth={380}
+                      />
+                    </FormField>
+                    {id != null && (
+                      <FormField label="Güncel Bakiye">
+                        <span className="!text-[12px] !font-semibold !text-[#111]">
+                          {form.muhasebeHesapKodu?.trim() ? fmtMoney(bakiye) || '0,00' : '—'}
+                          {form.dovizKodu ? ` ${form.dovizKodu}` : ''}
+                        </span>
+                        <span className="!text-[10px] !text-gray-400">(bağlı muhasebe hesabının fiş hareketlerinden)</span>
+                      </FormField>
+                    )}
                     <FormField label="Açıklama">
                       <TextArea
                         size="small"
@@ -369,9 +427,99 @@ export default function KasaBankaHesapKarti({ tip, kod, onKirliChange }: KasaBan
                 </div>
               </Col>
             </Row>
+
+            <KasaBankaHesapHareketleri id={id} muhasebeHesapKodu={form.muhasebeHesapKodu?.trim() ?? ''} />
           </div>
         </Spin>
       </div>
+    </div>
+  )
+}
+
+function KasaBankaHesapHareketleri({ id, muhasebeHesapKodu }: { id: number | null; muhasebeHesapKodu: string }) {
+  const { message } = App.useApp()
+  const [baslangic, setBaslangic] = useState<Dayjs | null>(dayjs().startOf('year'))
+  const [bitis, setBitis] = useState<Dayjs | null>(dayjs())
+  const [rows, setRows] = useState<KasaBankaHareketSatir[]>([])
+  const [veriBakiye, setVeriBakiye] = useState<number>(0)
+  const [loading, setLoading] = useState(false)
+
+  const yukle = useCallback(async () => {
+    if (!id || !muhasebeHesapKodu) {
+      setRows([])
+      setVeriBakiye(0)
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await kasaBankaHesapApi.hareketler(
+        id,
+        baslangic ? baslangic.format('YYYY-MM-DD') : undefined,
+        bitis ? bitis.format('YYYY-MM-DD') : undefined,
+      )
+      setRows(res.satirlar)
+      setVeriBakiye(res.bakiye)
+    } catch {
+      message.error('Hareketler yüklenemedi')
+      setRows([])
+    } finally {
+      setLoading(false)
+    }
+  }, [id, muhasebeHesapKodu, baslangic, bitis, message])
+
+  useEffect(() => {
+    yukle()
+  }, [yukle])
+
+  const kolonlar = useMemo<ColDef<KasaBankaHareketSatir>[]>(
+    () => [
+      { headerName: 'Tarih', field: 'tarih', width: 100, valueFormatter: (p) => fmtDate(p.value) },
+      {
+        headerName: 'Fiş',
+        field: 'fisTipi',
+        width: 110,
+        valueFormatter: (p) => (p.data ? `${p.data.fisTipi}/${String(p.data.fisNo).padStart(8, '0')}` : ''),
+      },
+      { headerName: 'Kaynak', field: 'kaynakEtiketi', width: 150 },
+      { headerName: 'Açıklama', field: 'aciklama', flex: 1, minWidth: 180, valueFormatter: (p) => p.value ?? '' },
+      { headerName: 'Borç', field: 'borc', width: 110, type: 'rightAligned', valueFormatter: (p) => fmtMoney(p.value) },
+      { headerName: 'Alacak', field: 'alacak', width: 110, type: 'rightAligned', valueFormatter: (p) => fmtMoney(p.value) },
+      { headerName: 'Bakiye', field: 'bakiye', width: 120, type: 'rightAligned', valueFormatter: (p) => fmtMoney(p.value) },
+    ],
+    [],
+  )
+
+  if (!id) return null
+
+  return (
+    <div className="!border !border-gray-200 !rounded-sm !p-3 !mt-3">
+      <div className="!flex !items-center !justify-between !gap-2 !flex-wrap !mb-2">
+        <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Hesap Hareketleri</div>
+        <div className="!flex !items-center !gap-2 !flex-wrap">
+          <span className="!text-[11px] !text-gray-600">
+            Bakiye: <b>{fmtMoney(veriBakiye) || '0,00'}</b>
+          </span>
+          <DatePicker size="small" value={baslangic} onChange={setBaslangic} format="DD.MM.YYYY" placeholder="Başlangıç" allowClear />
+          <DatePicker size="small" value={bitis} onChange={setBitis} format="DD.MM.YYYY" placeholder="Bitiş" allowClear />
+          <Button size="small" icon={<ReloadOutlined />} onClick={yukle} loading={loading} disabled={!muhasebeHesapKodu}>
+            Yenile
+          </Button>
+        </div>
+      </div>
+      {muhasebeHesapKodu ? (
+        <DataGrid<KasaBankaHareketSatir>
+          rowData={rows}
+          columnDefs={kolonlar}
+          height={240}
+          exportFileName="kasa-banka-hareketleri"
+          storageKey={`kasaBankaHesapHareketleri-${id}`}
+        />
+      ) : (
+        <div className="!text-[11px] !text-[#9ca3af] !py-3 !text-center">
+          Hareketleri ve gerçek bakiyeyi görmek için önce "Muh. Hesap" alanına bu hesabın hesap planı kodunu bağlayın
+          (ör. 100-01-01-001 / 102-01-02-001).
+        </div>
+      )}
     </div>
   )
 }

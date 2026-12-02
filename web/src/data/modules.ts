@@ -43,6 +43,7 @@ export interface Tab {
   baslangicIrsaliyeIds?: number[]
   baslangicStokKalemleri?: StokFisiBaslangicKalem[]
   depoKod?: string | null
+  hesapKodu?: string
   initialData?: any
 }
 
@@ -155,16 +156,6 @@ export const modules: Module[] = [
         title: 'Planlama',
         items: [
           { key: 'is-emri-tanimlari', label: 'İş Emri Tanımları', isForm: true },
-          { key: 'uretim-plani', label: 'Üretim Planı', isForm: true },
-          { key: 'is-emri', label: 'İş Emirleri', isForm: true },
-          { key: 'kapasite-plan', label: 'Kapasite Planlama' },
-        ],
-      },
-      {
-        title: 'Kalite Kontrol',
-        items: [
-          { key: 'kk-formu', label: 'Kalite Kontrol Formu', isForm: true },
-          { key: 'fire-takip', label: 'Fire Takibi' },
         ],
       },
     ],
@@ -185,8 +176,6 @@ export const modules: Module[] = [
         items: [
           { key: 'satinalma-siparis', label: 'Satın Alma Siparişi', isForm: true },
           { key: 'satinalma-fiyat-teklifleri', label: 'Satın Alma Fiyat Teklifleri' },
-          { key: 'teslimat-takip', label: 'Teslimat Takibi' },
-          { key: 'tedarikci-degerlendirme', label: 'Tedarikçi Değerlendirme' },
         ],
       },
       {
@@ -238,12 +227,17 @@ export const modules: Module[] = [
           { key: 'satis-faturalari', label: 'Satış Faturaları', isForm: true },
         ],
       },
+    ],
+  },
+  {
+    key: 'pos',
+    label: 'POS',
+    icon: '🧾',
+    categories: [
       {
-        title: 'İşlemler',
+        title: 'Satış',
         items: [
-          { key: 'musteri-siparis', label: 'Müşteri Siparişi', isForm: true },
-          { key: 'sevkiyat', label: 'Sevkiyat Planlama', isForm: true },
-          { key: 'irsaliye', label: 'İrsaliye', isForm: true },
+          { key: 'pos-satis', label: 'POS Satış', isForm: true },
         ],
       },
     ],
@@ -260,6 +254,7 @@ export const modules: Module[] = [
           { key: 'banka-hesaplari', label: 'Banka Hesapları', isForm: true },
           { key: 'doviz-tanimlari', label: 'Döviz Tanımları', isForm: true },
           { key: 'odeme-planlari', label: 'Ödeme Planları', isForm: true },
+          { key: 'odeme-sekilleri', label: 'Ödeme Şekilleri', isForm: true },
           { key: 'masraf-yerleri', label: 'Masraf Yerleri', isForm: true },
           { key: 'hesap-plani', label: 'Hesap Planı', isForm: true },
           { key: 'muhasebe-entegrasyon-tanimlari', label: 'Muhasebe Entegrasyon Tanımları', isForm: true },
@@ -277,6 +272,9 @@ export const modules: Module[] = [
         title: 'Raporlar',
         items: [
           { key: 'yevmiye-defteri', label: 'Yevmiye Defteri' },
+          { key: 'mizan', label: 'Mizan' },
+          { key: 'muavin-defteri', label: 'Muavin Defteri' },
+          { key: 'gunluk-kasa', label: 'Günlük Kasa Raporu' },
           { key: 'cari-hesap-ekstresi', label: 'Cari Hesap Ekstresi' },
         ],
       },
@@ -284,9 +282,6 @@ export const modules: Module[] = [
         title: 'İşlemler',
         items: [
           { key: 'doviz-kurlari', label: 'Döviz Kurları' },
-          { key: 'odeme-takip', label: 'Ödeme Takibi' },
-          { key: 'banka-islem', label: 'Banka İşlemleri' },
-          { key: 'maliyet-analiz', label: 'Maliyet Analizi' },
         ],
       },
     ],
@@ -316,10 +311,8 @@ export const modules: Module[] = [
           { key: 'rol-yonetimi', label: 'Rol Yönetimi' },
           { key: 'sirket-tanimlari', label: 'Şirket Tanımları', isForm: true },
           { key: 'log-takibi', label: 'Log Takibi' },
-          { key: 'genel-ayarlar', label: 'Genel Ayarlar', isForm: true },
           { key: 'logo-yonetimi', label: 'Logo Yönetimi' },
           { key: 'rapor-tasarimi', label: 'Rapor Tasarımı' },
-          { key: 'veritabani-yedek', label: 'Veritabanı Yedek' },
         ],
       },
       {

@@ -17,9 +17,15 @@ import {
 import { dovizApi, getMerkezKurTipi, kurDegeri, type Doviz, type KurTipi } from '@/lib/doviz-api'
 import { masrafYeriApi, type MasrafYeri } from '@/lib/masraf-yeri-api'
 import { muhasebeHesapApi } from '@/lib/muhasebe-hesap-api'
-import { fisTipiEtiketi } from '@/data/cari-hesap-fis-tipleri'
+import { kasaBankaHesapApi, type KasaBankaHesap } from '@/lib/kasa-banka-hesap-api'
+import { cariYonu, fisTipiEtiketi } from '@/data/cari-hesap-fis-tipleri'
 
 const { TextArea } = Input
+
+/** Fiş karşı hesabı kasa/banka kartının GL'sinden gelen tipler. */
+const NAKIT_FIS_TIPLERI = new Set(['1', '2'])
+/** Virman: cari hesap yok; satırlar doğrudan kasa/banka GL hesaplarına yazılır. */
+const VIRMAN_FIS_TIPLERI = new Set(['5'])
 
 const formatTR = (v: number) =>
   new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0)
@@ -43,10 +49,12 @@ function TurkishNumberInput({
   value,
   onChange,
   className,
+  disabled,
 }: {
   value: number
   onChange: (v: number) => void
   className?: string
+  disabled?: boolean
 }) {
   const [focused, setFocused] = useState(false)
   const [draft, setDraft] = useState('')
@@ -55,6 +63,7 @@ function TurkishNumberInput({
   return (
     <Input
       size="small"
+      disabled={disabled}
       value={display}
       onFocus={() => {
         setFocused(true)
@@ -148,6 +157,8 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
   const [dovizler, setDovizler] = useState<Doviz[]>([])
   const [masrafYerleri, setMasrafYerleri] = useState<MasrafYeri[]>([])
   const [hesaplar, setHesaplar] = useState<{ kod: string; ad: string }[]>([])
+  const [kasaBankaHesaplar, setKasaBankaHesaplar] = useState<KasaBankaHesap[]>([])
+  const [kasaHesapKodu, setKasaHesapKodu] = useState('')
   const [kurTipi, setKurTipi] = useState<KurTipi>('satis')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -168,6 +179,10 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
       .list()
       .then((list) => setHesaplar(list.map((h) => ({ kod: h.kod, ad: h.ad }))))
       .catch(() => setHesaplar([]))
+    kasaBankaHesapApi
+      .list()
+      .then((list) => setKasaBankaHesaplar(list.filter((k) => k.kullanimda)))
+      .catch(() => setKasaBankaHesaplar([]))
     getMerkezKurTipi().then(setKurTipi).catch(() => {})
   }, [])
 
@@ -187,6 +202,50 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
     () => hesaplar.map((h) => ({ value: h.kod, label: `${h.kod} - ${h.ad}` })),
     [hesaplar],
   )
+
+  const nakitMu = NAKIT_FIS_TIPLERI.has(fisTipi)
+  const virmanMu = VIRMAN_FIS_TIPLERI.has(fisTipi)
+  // Nakit ödemede cari borçlanır (borcumuz azalır), tahsilatta alacaklanır (alacağımız kapanır).
+  const nakitYon = nakitMu ? cariYonu(fisTipi) : undefined
+  const glKasaHaritasi = useMemo(
+    () =>
+      new Map(
+        kasaBankaHesaplar
+          .filter((k) => k.muhasebeHesapKodu)
+          .map((k) => [k.muhasebeHesapKodu as string, k] as const),
+      ),
+    [kasaBankaHesaplar],
+  )
+  const kasaSecenekleri = useMemo(
+    () =>
+      kasaBankaHesaplar.map((k) => ({
+        value: k.kod,
+        label: `${k.kod} - ${k.ad}${k.muhasebeHesapKodu ? ` (${k.muhasebeHesapKodu})` : ' — GL bağlı değil'}`,
+        disabled: !k.muhasebeHesapKodu,
+      })),
+    [kasaBankaHesaplar],
+  )
+  const seciliKasa = useMemo(() => {
+    const kartaGore = kasaBankaHesaplar.find((k) => k.kod === kasaHesapKodu)
+    if (kartaGore?.muhasebeHesapKodu) return kartaGore
+    const satirdanGl = satirlar.map((s) => s.hesapKodu.trim()).find((kod) => kod && glKasaHaritasi.has(kod))
+    return satirdanGl ? glKasaHaritasi.get(satirdanGl) ?? null : null
+  }, [kasaBankaHesaplar, kasaHesapKodu, satirlar, glKasaHaritasi])
+
+  const kasaUygula = useCallback((kod: string) => {
+    setKasaHesapKodu(kod)
+    const kart = kod ? kasaBankaHesaplar.find((k) => k.kod === kod) : null
+    const gl = kart?.muhasebeHesapKodu ?? ''
+    const glAdi = gl ? hesaplar.find((h) => h.kod === gl)?.ad ?? '' : ''
+    setSatirlar((prev) => {
+      const oncekiGl = kasaHesapKodu ? kasaBankaHesaplar.find((k) => k.kod === kasaHesapKodu)?.muhasebeHesapKodu ?? '' : ''
+      return prev.map((s) => {
+        const mevcut = s.hesapKodu.trim()
+        if (mevcut && mevcut !== oncekiGl && mevcut !== gl) return s
+        return { ...s, hesapKodu: gl, hesapAdi: glAdi }
+      })
+    })
+  }, [kasaBankaHesaplar, kasaHesapKodu, hesaplar])
 
   const satirlaraKurUygula = useCallback((doviz: string, kur: number) => {
     setSatirlar((prev) =>
@@ -237,6 +296,7 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
   const doldur = useCallback((f: CariHesapFis) => {
     const dt = dayjs(f.fisTarihi)
     setId(f.id)
+    setKasaHesapKodu('')
     setFisTipi(f.fisTipi)
     setFisNo(f.fisNo)
     setFisTarihi(dt)
@@ -254,7 +314,7 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
     setSatirlar(
       (f.hareketler ?? []).map((h) => ({
         key: String(h.id ?? yeniSatirKey()),
-        cariHesapId: h.cariHesapId,
+        cariHesapId: h.cariHesapId ?? 0,
         cariKod: h.cariHesap?.kod ?? '',
         cariAd: h.cariHesap?.ad ?? '',
         ozelKod: h.ozelKod ?? '',
@@ -294,6 +354,7 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
   const yeni = useCallback(() => {
     setId(null)
     setFisNo(null)
+    setKasaHesapKodu('')
     setFisTarihi(dayjs())
     setSaat('00:00:00')
     setBelgeNo('')
@@ -335,7 +396,12 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
 
   const satirEkle = () => {
     const kur = dovizKuru ?? 0
-    setSatirlar((prev) => [...prev, bosSatir(dovizCinsi, kur)])
+    const yeni = bosSatir(dovizCinsi, kur)
+    if (nakitMu && seciliKasa?.muhasebeHesapKodu) {
+      yeni.hesapKodu = seciliKasa.muhasebeHesapKodu
+      yeni.hesapAdi = hesapAdMap.get(seciliKasa.muhasebeHesapKodu) ?? ''
+    }
+    setSatirlar((prev) => [...prev, yeni])
   }
 
   const satirSil = (key: string) => setSatirlar((prev) => prev.filter((s) => s.key !== key))
@@ -353,8 +419,28 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
   }, [satirlar])
 
   const handleKaydet = async () => {
-    const gecerli = satirlar.filter((s) => s.cariHesapId > 0)
-    if (!gecerli.length) {
+    const gecerli = virmanMu ? satirlar.filter((s) => s.hesapKodu.trim()) : satirlar.filter((s) => s.cariHesapId > 0)
+    if (virmanMu) {
+      const kodlar = new Set(gecerli.map((s) => s.hesapKodu.trim()))
+      if (kodlar.size < 2) {
+        message.warning('Virman için farklı kaynak ve hedef hesap satırı girin (kaynak alacak, hedef borç)')
+        return
+      }
+      if (gecerli.every((s) => s.alacak > 0) || gecerli.every((s) => s.borc > 0)) {
+        message.warning('Virmanda bir satır alacak (kaynak), bir satır borç (hedef) olmalıdır')
+        return
+      }
+      if (gecerli.length < 2) {
+        message.warning('Virman fişinde en az iki satır olmalıdır (kaynak hesap alacak, hedef hesap borç)')
+        return
+      }
+      const vBorc = yuvarla(gecerli.reduce((a, s) => a + s.borc, 0))
+      const vAlacak = yuvarla(gecerli.reduce((a, s) => a + s.alacak, 0))
+      if (vBorc !== vAlacak || vBorc === 0) {
+        message.warning(`Virman fişi dengelenmiyor: borç ${formatTR(vBorc)}, alacak ${formatTR(vAlacak)}`)
+        return
+      }
+    } else if (!gecerli.length) {
       message.warning('En az bir cari hesap satırı girilmelidir')
       return
     }
@@ -370,6 +456,14 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
       const kod = s.hesapKodu.trim()
       if (kod && hesaplar.length && !hesapAdMap.has(kod)) {
         message.warning(`Hesap planında bulunamadı: ${kod}`)
+        return
+      }
+      if (nakitMu && !kod) {
+        message.warning('Nakit fişlerinde her satır için kasa/banka karşı hesabı seçilmelidir (fiş başlığındaki Kasa/Banka alanı)')
+        return
+      }
+      if (virmanMu && !kod) {
+        message.warning('Virman fişinde her satır için kasa/banka hesabı seçilmelidir')
         return
       }
     }
@@ -393,7 +487,7 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
         masrafYeriId,
         aciklama: aciklama.trim() || null,
         hareketler: gecerli.map((s) => ({
-          cariHesapId: s.cariHesapId,
+          cariHesapId: virmanMu ? null : s.cariHesapId,
           ozelKod: s.ozelKod.trim() || null,
           hesapKodu: s.hesapKodu.trim() || null,
           hesapAdi: hesapAdMap.get(s.hesapKodu.trim()) ?? (s.hesapAdi.trim() || null),
@@ -479,8 +573,8 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
     { save: { accent: kirli } },
   )
 
-  const columns = useMemo<ColDef<FisSatir>[]>(
-    () => [
+  const columns = useMemo<ColDef<FisSatir>[]>(() => {
+    const cols: ColDef<FisSatir>[] = [
       {
         headerName: 'Hesap Kodu',
         field: 'hesapKodu',
@@ -492,7 +586,8 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
             variant="borderless"
             value={p.data.hesapKodu}
             options={hesapSecenekleri}
-            placeholder="Hesap ara..."
+            placeholder={nakitMu ? 'Kasa/Banka hesabından gelir' : 'Hesap ara...'}
+            disabled={nakitMu}
             popupMatchSelectWidth={420}
             filterOption={(input: string, option: any) =>
               String(option?.label ?? option?.value ?? '')
@@ -617,6 +712,7 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
         cellRenderer: (p: { data: FisSatir }) => (
           <TurkishNumberInput
             value={p.data.borc}
+            disabled={nakitYon === 'alacak'}
             onChange={(v) => updateSatir(p.data.key, { borc: v, alacak: 0 })}
             className="!w-full !h-full !text-[12px] !text-right"
           />
@@ -631,6 +727,7 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
         cellRenderer: (p: { data: FisSatir }) => (
           <TurkishNumberInput
             value={p.data.alacak}
+            disabled={nakitYon === 'borc'}
             onChange={(v) => updateSatir(p.data.key, { alacak: v, borc: 0 })}
             className="!w-full !h-full !text-[12px] !text-right"
           />
@@ -684,9 +781,9 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
           </Popconfirm>
         ),
       },
-    ],
-    [updateSatir, hesapSecenekleri, hesapAdMap],
-  )
+    ]
+    return virmanMu ? cols.filter((c) => c.field !== 'cariKod' && c.field !== 'cariAd') : cols
+  }, [updateSatir, hesapSecenekleri, hesapAdMap, nakitMu, nakitYon, virmanMu])
 
   return (
     <div className="!h-full !flex !flex-col">
@@ -699,6 +796,27 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
                 <label className="!text-[10px] !font-semibold !uppercase !w-24 !shrink-0 !text-[#333]">Fiş Tipi</label>
                 <Input size="small" readOnly value={`${fisTipi}-${fisTipiEtiketi(fisTipi)}`} className="!w-48 !text-[11px]" />
               </div>
+              {nakitMu && (
+                <div className="!flex !items-center !gap-1.5">
+                  <label className="!text-[10px] !font-semibold !uppercase !w-24 !shrink-0 !text-[#333]">Kasa/Banka</label>
+                  <Select
+                    size="small"
+                    showSearch
+                    allowClear
+                    optionFilterProp="label"
+                    value={seciliKasa?.kod}
+                    onChange={(v) => kasaUygula(v ?? '')}
+                    options={kasaSecenekleri}
+                    placeholder="Kasa veya banka hesabı seçin"
+                    className="!w-72 !text-[11px]"
+                  />
+                  <span className="!text-[10px] !text-[#9ca3af]">
+                    {seciliKasa?.muhasebeHesapKodu
+                      ? `Karşı hesap: ${seciliKasa.muhasebeHesapKodu}`
+                      : 'Seçilen kartın GL kodu tüm satırlara karşı hesap olarak yazılır'}
+                  </span>
+                </div>
+              )}
               <div className="!flex !items-center !gap-1.5">
                 <label className="!text-[10px] !font-semibold !uppercase !w-24 !shrink-0 !text-[#333]">Fiş No</label>
                 <Input
@@ -799,7 +917,22 @@ export default function CariHesapFisKarti({ id: propId, fisTipi: propFisTipi, on
 
           <div className="!flex-1 !min-h-0 !flex !flex-col !p-3">
             <div className="!flex !items-center !justify-between !mb-1.5 !flex-shrink-0">
-              <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Fiş Kalemleri</div>
+              <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">
+                Fiş Kalemleri
+                {virmanMu && (
+                  <span className="!ml-2 !font-normal !normal-case !text-[#6b7280]">
+                    Virman: para çıkacak kasayı alacak, gireceği kasayı borç satırına yazın (hesap koduna hesap adı yazarak
+                    arayabilirsiniz, örn. "Nakosan"); toplamlar eşit olmalıdır.
+                  </span>
+                )}
+                {nakitYon && (
+                  <span className="!ml-2 !font-normal !normal-case !text-[#6b7280]">
+                    {nakitYon === 'borc'
+                      ? 'Nakit ödemede tutar cari borcuna yazılır (borcumuz azalır); karşı hesap seçilen kasa/bankadır.'
+                      : 'Nakit tahsilatta tutar cari alacağına yazılır (alacağımız kapanır); para seçilen kasa/bankaya girer.'}
+                  </span>
+                )}
+              </div>
               <Button size="small" type="dashed" icon={<PlusOutlined />} onClick={satirEkle} className="!text-[12px]">
                 Satır Ekle
               </Button>

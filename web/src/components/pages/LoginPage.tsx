@@ -8,6 +8,8 @@ import { useAuth } from '@/context/AuthContext'
 
 const { Title, Text } = Typography
 
+const HATIRLA_ANAHTARI = 'girisKullanici'
+
 export default function LoginPage() {
   const { login } = useAuth()
   const { message } = App.useApp()
@@ -21,14 +23,34 @@ export default function LoginPage() {
       .then((list) => {
         setKullanicilar(list)
         setKullaniciHata(false)
+        try {
+          const kayit = localStorage.getItem(HATIRLA_ANAHTARI)
+          if (kayit) {
+            const { kod, sifre } = JSON.parse(kayit) as { kod?: string; sifre?: string }
+            if (kod && list.some((k) => (k.girisKodu || k.kod) === kod)) {
+              form.setFieldValue('kullaniciAdi', kod)
+              if (sifre) form.setFieldValue('sifre', sifre)
+              form.setFieldValue('beniHatirlat', true)
+            }
+          }
+        } catch {
+          // bozuk kayıt yok sayılır
+        }
       })
       .catch(() => setKullaniciHata(true))
-  }, [])
+  }, [form])
 
   const handleSubmit = async (values: { kullaniciAdi: string; sifre: string; beniHatirlat?: boolean }) => {
+    const kod = values.kullaniciAdi
+    const secili = kullanicilar.find((k) => (k.girisKodu || k.kod) === kod)
+    if (values.beniHatirlat) {
+      localStorage.setItem(HATIRLA_ANAHTARI, JSON.stringify({ kod, ad: secili?.ad ?? '', sifre: values.sifre }))
+    } else {
+      localStorage.removeItem(HATIRLA_ANAHTARI)
+    }
     setLoading(true)
     try {
-      await login(values.kullaniciAdi, values.sifre, values.beniHatirlat)
+      await login(kod, values.sifre, false)
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Giriş başarısız'
       message.error(msg)
@@ -78,7 +100,7 @@ export default function LoginPage() {
           </Form.Item>
 
           <Form.Item name="beniHatirlat" valuePropName="checked">
-            <Checkbox className="!text-[11px] !text-[#6b7280]">Beni Hatırlat</Checkbox>
+            <Checkbox className="!text-[11px] !text-[#6b7280]">Beni Hatırlar</Checkbox>
           </Form.Item>
 
           <div className="!flex !gap-2">

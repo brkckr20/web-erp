@@ -2,7 +2,7 @@ import { api } from './api'
 
 export interface CariHesapFisHareket {
   id?: number
-  cariHesapId: number
+  cariHesapId: number | null
   cariHesap?: { kod: string; ad: string }
   ozelKod: string | null
   hesapKodu: string | null
@@ -40,7 +40,7 @@ export interface CariHesapFis {
 }
 
 export interface CariHesapFisHareketFormData {
-  cariHesapId: number
+  cariHesapId?: number | null
   ozelKod?: string | null
   hesapKodu?: string | null
   hesapAdi?: string | null

@@ -132,8 +132,15 @@ const eIrsaliyeDurumRengi = (durum: string | null) => {
   return 'default'
 }
 
+type IrsaliyeKategori = 'kumas' | 'iplik' | 'aksesuar'
+
+/** Malzeme.tip → kategori (2=kumaş, 3=iplik, 4=aksesuar). */
+const KATEGORI_TIP: Record<IrsaliyeKategori, number> = { kumas: 2, iplik: 3, aksesuar: 4 }
+
 interface IrsaliyeListesiProps {
   mod?: 'satis' | 'satinalma' | 'satinalma-siparis' | 'fason-hareket'
+  /** Verilirse yalnız o malzeme türünü içeren irsaliyeler listelenir. */
+  kategori?: IrsaliyeKategori
   onNew?: (irsaliyeTipi: string, fasonTipiId?: number | null) => void
   onSelect?: (info: { id: number; irsaliyeTipi: string; irsaliyeNo: string; ekranAdi?: string }) => void
   onCreateFatura?: (info: { faturaTipi: string; irsaliyeIds: number[]; ekranAdi?: string }) => void
@@ -148,14 +155,16 @@ const fasonFisTipleri = {
   'fason-hareket': ['202'],
 }
 
-export default function IrsaliyeListesi({ mod = 'satis', onNew, onSelect, onCreateFatura }: IrsaliyeListesiProps) {
+export default function IrsaliyeListesi({ mod = 'satis', kategori, onNew, onSelect, onCreateFatura }: IrsaliyeListesiProps) {
   const yeniIzinli = useYeniYetkisi().izinli
   const { kullanici } = useAuth()
   // Onay, kaydet izninden ayrı ekran iznine bağlıdır.
   const onayIzinli = ekranYetkisi(kullanici?.izinler, 'satinalma', 'satinalma-siparis', 'onayla')
   const gorselTipler = mod === 'satinalma' ? satinalmaTipleri : mod === 'satinalma-siparis' ? satinalmaSiparisTipleri : mod === 'fason-hareket' ? fasonHareketTipleri : satisTipleri
   const irsaliyeTipiOptions = gorselTipler.map((value) => ({ value, label: irsaliyeTipiMap[value] }))
-  const baslik = mod === 'satinalma' ? 'Satın Alma İrsaliyeleri' : mod === 'satinalma-siparis' ? 'Satın Alma Siparişleri' : mod === 'fason-hareket' ? 'Fason Hareket Fişleri' : 'Satış İrsaliyeleri'
+  const kategoriAd = kategori === 'kumas' ? 'Kumaş' : kategori === 'iplik' ? 'İplik' : kategori === 'aksesuar' ? 'Aksesuar' : ''
+  const temelBaslik = mod === 'satinalma' ? 'Satın Alma İrsaliyeleri' : mod === 'satinalma-siparis' ? 'Satın Alma Siparişleri' : mod === 'fason-hareket' ? 'Fason Hareket Fişleri' : 'Satış İrsaliyeleri'
+  const baslik = kategori ? `${temelBaslik} — ${kategoriAd}` : temelBaslik
   const ekranAdi = mod === 'satinalma' ? 'satinalma-irsaliyeleri' : mod === 'satinalma-siparis' ? 'satinalma-siparis' : mod === 'fason-hareket' ? 'fason-hareket' : 'satis-irsaliyeleri'
   const [data, setData] = useState<IrsaliyeRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -223,9 +232,11 @@ export default function IrsaliyeListesi({ mod = 'satis', onNew, onSelect, onCrea
           belgeNoById.set(f.id, f.sevkNo)
           belgeNoByNo.set(`${f.faturaTipi}|${f.faturaNo}`, f.sevkNo)
         }
+        const kategoriTip = kategori ? KATEGORI_TIP[kategori] : null
         setData(
           res
             .filter((i) => tipler.has(String(i.irsaliyeTipi)))
+            .filter((i) => kategoriTip == null || (i.kalemler ?? []).some((k) => k.malzeme?.tip === kategoriTip))
             .map(mapIrsaliye)
             .map((r) => {
               if (!r.faturaNo) return r

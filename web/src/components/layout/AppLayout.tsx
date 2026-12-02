@@ -26,6 +26,9 @@ import BankaFisKarti from '@/components/pages/BankaFisKarti'
 import CariHesapEkstre from '@/components/pages/CariHesapEkstre'
 import MasrafYeriKarti from '@/components/pages/MasrafYeriKarti'
 import MasrafYeriListesi from '@/components/pages/MasrafYeriListesi'
+import OdemeSekilleriListesi from '@/components/pages/OdemeSekilleriListesi'
+import OdemeSekliKarti from '@/components/pages/OdemeSekliKarti'
+import PosEkran from '@/components/pages/PosEkran'
 import HesapPlaniListesi from '@/components/pages/HesapPlaniListesi'
 import HesapPlaniKarti from '@/components/pages/HesapPlaniKarti'
 import MuhasebeHesapTransferi from '@/components/pages/MuhasebeHesapTransferi'
@@ -116,6 +119,9 @@ import SablonListesi from '@/components/pages/SablonListesi'
 import SablonEditori from '@/components/pages/SablonEditori'
 import MalzemeStokEkstresi from '@/components/pages/MalzemeStokEkstresi'
 import YevmiyeDefteri from '@/components/pages/YevmiyeDefteri'
+import MizanRaporu from '@/components/pages/MizanRaporu'
+import MuavinDefteri from '@/components/pages/MuavinDefteri'
+import GunlukKasaRaporu from '@/components/pages/GunlukKasaRaporu'
 import HizmetTalepListesi from '@/components/pages/HizmetTalepListesi'
 import HizmetTalepKarti from '@/components/pages/HizmetTalepKarti'
 import SatinalmaFiyatTeklifListesi from '@/components/pages/SatinalmaFiyatTeklifListesi'
@@ -192,6 +198,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const handleTabChange = (key: string) => {
     setActiveTab(key)
   }
+
+  const openMuavinDefteri = useCallback((hesapKodu: string) => {
+    const key = 'muavin-defteri-' + hesapKodu
+    setTabs((prev) => {
+      const tab: Tab = {
+        key,
+        label: `Muavin Defteri - ${hesapKodu}`,
+        moduleKey: 'muhasebe',
+        hesapKodu,
+      }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
 
   const openDepoKarti = useCallback((kod: string) => {
     const key = 'depo-karti-' + kod
@@ -296,6 +318,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const key = 'masraf-yeri-karti-yeni'
     setTabs((prev) => {
       const tab: Tab = { key, label: 'Yeni Masraf Yeri', moduleKey: 'muhasebe', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openOdemeSekliKarti = useCallback((id: number) => {
+    const key = 'odeme-sekli-karti-' + id
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Ödeme Şekli - ' + id, moduleKey: 'muhasebe', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniOdemeSekli = useCallback(() => {
+    const key = 'odeme-sekli-karti-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni Ödeme Şekli', moduleKey: 'muhasebe', isForm: true }
       const exists = prev.find((t) => t.key === key)
       if (!exists) return [...prev, tab]
       return prev
@@ -1374,6 +1418,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       const masrafYeriId = Number(tab.key.replace('masraf-yeri-karti-', ''))
       if (!isNaN(masrafYeriId)) return <MasrafYeriKarti id={masrafYeriId} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
+    if (tab.key === 'odeme-sekilleri') {
+      return <OdemeSekilleriListesi onSelect={openOdemeSekliKarti} onNew={openYeniOdemeSekli} />
+    }
+    if (tab.key === 'odeme-sekli-karti-yeni') {
+      return <OdemeSekliKarti onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('odeme-sekli-karti-')) {
+      const odemeSekliId = Number(tab.key.replace('odeme-sekli-karti-', ''))
+      if (!isNaN(odemeSekliId)) return <OdemeSekliKarti id={odemeSekliId} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key === 'pos-satis') {
+      return <PosEkran onOpenCariKarti={openCariHesapKarti} onNewCari={openYeniCariHesap} />
+    }
     if (tab.key === 'hesap-plani') {
       return <HesapPlaniListesi onSelect={openHesapPlaniKarti} onNew={openYeniHesapPlani} />
     }
@@ -1388,7 +1445,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       if (!isNaN(hesapId)) return <HesapPlaniKarti id={hesapId} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'cari-hesap-ekstresi') {
-      return <CariHesapEkstre />
+      return (
+        <CariHesapEkstre
+          onAcFatura={openFaturaKarti}
+          onAcBankaFisi={openBankaFisKarti}
+          onAcCariHesapFisi={openCariHesapFisKarti}
+          onAcMuhasebeFisi={openMuhasebeFisKarti}
+        />
+      )
     }
     if (tab.key === 'cari-hesap-fisleri') {
       return <CariHesapFisleriListesi onSelect={openCariHesapFisKarti} onNew={openYeniCariHesapFisi} />
@@ -1649,6 +1713,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'yevmiye-defteri') {
       return <YevmiyeDefteri />
+    }
+    if (tab.key === 'mizan') {
+      return <MizanRaporu onAcMuavin={openMuavinDefteri} />
+    }
+    if (tab.key === 'muavin-defteri') {
+      return <MuavinDefteri />
+    }
+    if (tab.key.startsWith('muavin-defteri-')) {
+      const kod = tab.key.replace('muavin-defteri-', '')
+      return <MuavinDefteri key={tab.key} hesapKodu={tab.hesapKodu ?? kod} />
+    }
+    if (tab.key === 'gunluk-kasa') {
+      return <GunlukKasaRaporu />
     }
     if (tab.key === 'makina-kartlari') {
       return <MakinaListesi onSelect={openMakinaKarti} onNew={openYeniMakina} />
@@ -1923,6 +2000,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'satinalma-irsaliyeleri') {
       return <IrsaliyeListesi mod="satinalma" onNew={(tip, ft) => openYeniIrsaliye(tip, ft, undefined, 'satinalma-irsaliyeleri')} onSelect={openIrsaliyeKarti} onCreateFatura={(info) => openYeniFatura(info.faturaTipi, null, info.irsaliyeIds)} />
+    }
+    // Kategori bazlı irsaliye listeleri: aynı liste, malzeme türüne (kumaş/iplik/aksesuar) göre filtrelenir.
+    {
+      const kategoriEslesme: Record<string, { mod: 'satis' | 'satinalma'; kategori: 'kumas' | 'iplik' | 'aksesuar'; ekran: string }> = {
+        'kumas-irsaliyeleri': { mod: 'satis', kategori: 'kumas', ekran: 'satis-irsaliyeleri' },
+        'iplik-irsaliyeleri': { mod: 'satis', kategori: 'iplik', ekran: 'satis-irsaliyeleri' },
+        'aksesuar-irsaliyeleri': { mod: 'satis', kategori: 'aksesuar', ekran: 'satis-irsaliyeleri' },
+        'satinalma-kumas-irsaliyeleri': { mod: 'satinalma', kategori: 'kumas', ekran: 'satinalma-irsaliyeleri' },
+        'satinalma-iplik-irsaliyeleri': { mod: 'satinalma', kategori: 'iplik', ekran: 'satinalma-irsaliyeleri' },
+        'satinalma-aksesuar-irsaliyeleri': { mod: 'satinalma', kategori: 'aksesuar', ekran: 'satinalma-irsaliyeleri' },
+      }
+      const es = kategoriEslesme[tab.key]
+      if (es) {
+        return (
+          <IrsaliyeListesi
+            mod={es.mod}
+            kategori={es.kategori}
+            onNew={(tip, ft) => openYeniIrsaliye(tip, ft, undefined, es.ekran)}
+            onSelect={openIrsaliyeKarti}
+            onCreateFatura={(info) => openYeniFatura(info.faturaTipi, null, info.irsaliyeIds)}
+          />
+        )
+      }
     }
     if (tab.key === 'satinalma-siparis') {
       return <IrsaliyeListesi mod="satinalma-siparis" onNew={() => openYeniSatinalmaSiparis([])} onSelect={openIrsaliyeKarti} />

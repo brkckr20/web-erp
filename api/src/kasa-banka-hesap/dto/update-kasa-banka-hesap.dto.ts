@@ -6,6 +6,7 @@ export class UpdateKasaBankaHesapDto implements Partial<CreateKasaBankaHesapDto>
   tip?: string
   dovizKodu?: string
   isYeriKodu?: string
+  muhasebeHesapKodu?: string | null
   masrafYeriKodu?: string
   masrafYeriId?: number | null
   bankaAdi?: string

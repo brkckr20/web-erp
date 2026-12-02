@@ -9,6 +9,15 @@ import DataGrid from '@/components/shared/DataGrid'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
 import { cariHesapApi, type CariHesapEkstre, type CariHesapEkstreSatir } from '@/lib/cari-hesap-api'
 import { MUHASEBE_FIS_TIPLERI } from '@/data/muhasebe-fis-tipleri'
+import { fisTipiEtiketi as bankaFisTipiEtiketi } from '@/data/banka-fis-tipleri'
+import { fisTipiEtiketi as cariFisTipiEtiketi } from '@/data/cari-hesap-fis-tipleri'
+
+interface CariHesapEkstreProps {
+  onAcFatura?: (info: { id: number; faturaTipi: string; faturaNo: string }) => void
+  onAcBankaFisi?: (id: number) => void
+  onAcCariHesapFisi?: (id: number) => void
+  onAcMuhasebeFisi?: (id: number) => void
+}
 
 const fmtMoney = (v?: number | null) => {
   const n = Number(v ?? 0)
@@ -26,7 +35,30 @@ const fmtDate = (v?: string | null) => {
 const fisTipiLabel = (tip?: string) =>
   MUHASEBE_FIS_TIPLERI.find((t) => t.deger === String(tip))?.ad ?? tip ?? '-'
 
-export default function CariHesapEkstre() {
+const KAYNAK_TURU_ETIKET: Record<string, string> = {
+  FATURA: 'Fatura',
+  BANKA_FIS: 'Banka Fişi',
+  CARI_HESAP_FIS: 'Cari Hesap Fişi',
+}
+
+/** Ekstre satırının kaynak belgesini okunur metne çevirir (ör. "Banka Fişi · Gelen Havale 00000012"). */
+const kaynakBelgeGorunumu = (s: CariHesapEkstreSatir) => {
+  if (!s.kaynakTuru) return 'Manuel Fiş'
+  const tur = KAYNAK_TURU_ETIKET[s.kaynakTuru] ?? s.kaynakTuru
+  if (s.kaynakBelgeNo?.includes('/')) {
+    const [fisTipi, no] = s.kaynakBelgeNo.split('/')
+    const alt = s.kaynakTuru === 'BANKA_FIS' ? bankaFisTipiEtiketi(fisTipi) : cariFisTipiEtiketi(fisTipi)
+    return `${tur} · ${alt} ${no ?? ''}`.trim()
+  }
+  return s.kaynakBelgeNo ? `${tur} ${s.kaynakBelgeNo}` : tur
+}
+
+export default function CariHesapEkstre({
+  onAcFatura,
+  onAcBankaFisi,
+  onAcCariHesapFisi,
+  onAcMuhasebeFisi,
+}: CariHesapEkstreProps) {
   const { message } = App.useApp()
   const [cariKod, setCariKod] = useState('')
   const [cariId, setCariId] = useState<number | null>(null)
@@ -85,6 +117,12 @@ export default function CariHesapEkstre() {
         valueFormatter: (p) => (p.value == null ? '-' : String(p.value).padStart(8, '0')),
       },
       { headerName: 'Belge No', field: 'belgeNo', width: 120 },
+      {
+        headerName: 'Kaynak Belge',
+        field: 'kaynakTuru',
+        width: 220,
+        valueFormatter: (p) => (p.data ? kaynakBelgeGorunumu(p.data) : ''),
+      },
       {
         headerName: 'Açıklama',
         field: 'aciklama',
@@ -186,6 +224,19 @@ export default function CariHesapEkstre() {
           columnDefs={columnDefs}
           exportFileName="cari-hesap-ekstresi"
           storageKey="cariHesapEkstresi"
+          onRowDoubleClicked={(e) => {
+            const s = e.data
+            if (!s) return
+            if (s.kaynakTuru === 'FATURA' && s.kaynakId != null && s.kaynakFaturaTipi)
+              onAcFatura?.({
+                id: s.kaynakId,
+                faturaTipi: s.kaynakFaturaTipi,
+                faturaNo: s.kaynakBelgeNo ?? s.belgeNo ?? '',
+              })
+            else if (s.kaynakTuru === 'BANKA_FIS' && s.kaynakId != null) onAcBankaFisi?.(s.kaynakId)
+            else if (s.kaynakTuru === 'CARI_HESAP_FIS' && s.kaynakId != null) onAcCariHesapFisi?.(s.kaynakId)
+            else if (s.fisId != null) onAcMuhasebeFisi?.(s.fisId)
+          }}
         />
       </div>
     </div>

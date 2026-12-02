@@ -36,6 +36,18 @@ type MahsupSatiri = Omit<Prisma.MuhasebeFisSatirCreateManyInput, 'fisId'>
 const KAYNAK_TURU = 'CARI_HESAP_FIS'
 /** Mahsup fişi numarası bu tipte üretilir (fatura ile aynı seri). */
 const MAHSUP_FIS_TIPI = '1'
+/** Nakit fişleri: satırın karşı hesabı (kasa/banka GL'si) zorunludur; hareket kasa kartında izlenir. */
+const NAKIT_FIS_TIPLERI = new Set(['1', '2'])
+/**
+ * Virman fişi: cari hesap satırı yoktur; satırlar doğrudan kasa/banka GL hesaplarına yazılır.
+ * Kaynak hesap alacaklanır, hedef hesap borçlanır; denge kontrolü aktarmanın tutarlılığını garanti eder.
+ */
+const VIRMAN_FIS_TIPLERI = new Set(['5'])
+/**
+ * Nakit fişlerinde cari satırının yönü fiş tipiyle sabittir:
+ * ödeme cariyi borçlandırır (borcumuz azalır), tahsilat alacaklandırır (alacağımız kapanır).
+ */
+const NAKIT_CARI_YONU: Record<string, 'borc' | 'alacak'> = { '1': 'borc', '2': 'alacak' }
 
 const metin = (v?: string | null) => {
   const s = (v ?? '').trim()
@@ -98,7 +110,7 @@ export class CariHesapFisService {
               fisTipi: dto.fisTipi,
               fisNo: (son?.fisNo ?? 0) + 1,
               fisTarihi,
-              hareketler: { createMany: { data: this.satirDataList(dto) } },
+              hareketler: { createMany: { data: this.satirDataList(dto, dto.fisTipi) } },
             },
             select: { id: true },
           })
@@ -115,9 +127,10 @@ export class CariHesapFisService {
   }
 
   async update(id: number, dto: UpdateCariHesapFisDto) {
-    await this.findOne(id)
+    const mevcutFis = await this.findOne(id)
     if (dto.hareketler) {
-      this.dogrula({ fisTipi: '0', hareketler: dto.hareketler })
+      // Fiş tipi kartta değiştirilemez; doğrulama mevcut tip üzerinden yapılır (nakit kontrolleri için).
+      this.dogrula({ fisTipi: mevcutFis.fisTipi, hareketler: dto.hareketler })
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -135,7 +148,7 @@ export class CariHesapFisService {
       })
       if (dto.hareketler) {
         await tx.cariHesapHareket.deleteMany({ where: { fisId: id } })
-        const satirlar = this.satirDataList(dto)
+        const satirlar = this.satirDataList(dto, mevcutFis.fisTipi)
         if (satirlar.length) {
           await tx.cariHesapHareket.createMany({
             data: satirlar.map((s) => ({ ...s, fisId: id })),
@@ -225,6 +238,30 @@ export class CariHesapFisService {
       const borc = Number(h.borcYerel ?? 0)
       const alacak = Number(h.alacakYerel ?? 0)
       if (borc === 0 && alacak === 0) continue
+
+      // Cari hesapsız satır (virman): GL satırı doğrudan satırın kendi hesabına yazılır.
+      if (h.cariHesapId == null) {
+        const kod = metin(h.hesapKodu)
+        if (!kod) throw new BadRequestException('Cari hesapsız satır için hesap kodu zorunludur')
+        const hesap = await tx.muhasebeHesap.findUnique({ where: { kod }, select: { ad: true } })
+        if (!hesap) throw new BadRequestException(`Hesap planında bulunamadı: ${kod}`)
+        satirlar.push({
+          hesapKodu: kod,
+          hesapAdi: hesap.ad,
+          cariHesapId: null,
+          ozelKod: h.ozelKod ?? null,
+          aciklama: h.aciklama ?? fis.aciklama ?? null,
+          vadeTarihi: h.vadeTarihi ?? null,
+          miktar: null,
+          belgeNo: h.belgeNo ?? fis.belgeNo ?? null,
+          doviz: h.doviz ?? fis.dovizCinsi ?? null,
+          dovizKuru: h.dovizKuru ?? null,
+          dovizTutari: dec(Number(h.borc ?? 0) + Number(h.alacak ?? 0)),
+          borc: dec(borc),
+          alacak: dec(alacak),
+        })
+        continue
+      }
 
       const cariKodu = await this.cariHesapKodu(tx, h.cariHesap, borc)
       const dovizTutari = dec(Number(h.borc ?? 0) + Number(h.alacak ?? 0))
@@ -354,17 +391,27 @@ export class CariHesapFisService {
     return { masrafYeriId: null, masrafYeri: null }
   }
 
-  private satirDataList(dto: CreateCariHesapFisDto | UpdateCariHesapFisDto): SatirVerisi[] {
+  private satirDataList(dto: CreateCariHesapFisDto | UpdateCariHesapFisDto, fisTipi: string): SatirVerisi[] {
     const baslikKur = Number(dto.dovizKuru) > 0 ? new Prisma.Decimal(Number(dto.dovizKuru)) : new Prisma.Decimal(1)
-    return (dto.hareketler ?? []).map((s) => this.satirData(s, baslikKur, dto.dovizCinsi ?? null))
+    return (dto.hareketler ?? []).map((s) => this.satirData(s, baslikKur, dto.dovizCinsi ?? null, fisTipi))
   }
 
-  private satirData(s: CariHesapHareketDto, baslikKur: Prisma.Decimal, baslikDoviz: string | null): SatirVerisi {
+  private satirData(
+    s: CariHesapHareketDto,
+    baslikKur: Prisma.Decimal,
+    baslikDoviz: string | null,
+    fisTipi: string,
+  ): SatirVerisi {
     const kur = Number(s.dovizKuru) > 0 ? new Prisma.Decimal(Number(s.dovizKuru)) : baslikKur
-    const borc = new Prisma.Decimal(Number(s.borc ?? 0))
-    const alacak = new Prisma.Decimal(Number(s.alacak ?? 0))
+    // Nakit fişlerinde tutar fiş tipinin belirlediği cari yönüne yazılır; ters kolona
+    // girilmiş olsa bile doğru tarafa taşınır (ödeme: borç, tahsilat: alacak).
+    const yon = NAKIT_CARI_YONU[fisTipi]
+    const girilenBorc = Number(s.borc ?? 0)
+    const girilenAlacak = Number(s.alacak ?? 0)
+    const borc = new Prisma.Decimal(yon === 'alacak' ? 0 : girilenBorc + (yon === 'borc' ? girilenAlacak : 0))
+    const alacak = new Prisma.Decimal(yon === 'borc' ? 0 : girilenAlacak + (yon === 'alacak' ? girilenBorc : 0))
     return {
-      cariHesapId: s.cariHesapId,
+      cariHesapId: s.cariHesapId ?? null,
       ozelKod: metin(s.ozelKod),
       hesapKodu: metin(s.hesapKodu),
       hesapAdi: metin(s.hesapAdi),
@@ -386,14 +433,28 @@ export class CariHesapFisService {
   private dogrula(dto: { fisTipi: string; hareketler?: CariHesapHareketDto[] }) {
     if (!dto.fisTipi?.trim()) throw new BadRequestException('Fiş tipi zorunludur')
     if (!dto.hareketler?.length) throw new BadRequestException('En az bir fiş satırı girilmelidir')
+    // Nakit ödeme/tahsilat: kasa GL'si karşı hesap olarak yazılmazsa hareket kasa kartına yansımaz.
+    const nakit = NAKIT_FIS_TIPLERI.has(dto.fisTipi)
+    const virman = VIRMAN_FIS_TIPLERI.has(dto.fisTipi)
+    if (virman && dto.hareketler.length < 2)
+      throw new BadRequestException('Virman fişinde en az iki satır olmalıdır (kaynak hesap alacak, hedef hesap borç)')
     for (const s of dto.hareketler) {
-      if (!s.cariHesapId) throw new BadRequestException('Satırda cari hesap seçilmelidir')
+      if (virman) {
+        if (s.cariHesapId)
+          throw new BadRequestException('Virman fişinde cari hesap seçilemez; satırlar kasa/banka hesaplarına yazılır')
+        if (!metin(s.hesapKodu))
+          throw new BadRequestException('Virman fişinde her satır için kasa/banka hesabı zorunludur')
+      } else if (!s.cariHesapId) {
+        throw new BadRequestException('Satırda cari hesap seçilmelidir')
+      }
       const borc = Number(s.borc ?? 0)
       const alacak = Number(s.alacak ?? 0)
       if (isNaN(borc) || isNaN(alacak)) throw new BadRequestException('Satır tutarı geçersiz')
       if (borc < 0 || alacak < 0) throw new BadRequestException('Satır tutarı negatif olamaz')
       if (borc > 0 && alacak > 0) throw new BadRequestException('Satırda borç ve alacak aynı anda girilemez')
       if (borc === 0 && alacak === 0) throw new BadRequestException('Satırda borç veya alacak girilmelidir')
+      if (nakit && !metin(s.hesapKodu))
+        throw new BadRequestException('Nakit ödeme/tahsilat fişlerinde her satır için kasa/banka karşı hesabı zorunludur')
     }
   }
 

@@ -1,6 +1,6 @@
 export class CariHesapHareketDto {
   id?: number
-  cariHesapId: number
+  cariHesapId?: number | null
   ozelKod?: string | null
   hesapKodu?: string | null
   hesapAdi?: string | null

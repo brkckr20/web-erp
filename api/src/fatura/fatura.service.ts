@@ -248,16 +248,13 @@ export class FaturaService {
     delete data.kalemler
     delete data.irsaliyeIds
 
-    const cariHesapId = data.cariHesapId
-    const depoId = data.depoId
-    const fasonTipiId = data.fasonTipiId
-    delete data.cariHesapId
-    delete data.depoId
-    delete data.fasonTipiId
-
-    data.cariHesap = cariHesapId ? { connect: { id: cariHesapId } } : { disconnect: true }
-    data.depo = depoId ? { connect: { id: depoId } } : { disconnect: true }
-    data.fasonTipi = fasonTipiId ? { connect: { id: fasonTipiId } } : { disconnect: true }
+    // cari/depo/fason FK'ları scalar olarak bırakılır (unchecked update). Relation
+    // connect/disconnect kullanılırsa Prisma "checked" input'a geçer ve masrafYeriId
+    // scalar FK'sı "Unknown argument" ile reddedilir. Boş değer null gönderilerek
+    // bağ koparılır. DTO'da olmayan alanlar zaten data'ya girmez (değişmez).
+    if ('cariHesapId' in dto) data.cariHesapId = dto.cariHesapId ?? null
+    if ('depoId' in dto) data.depoId = dto.depoId ?? null
+    if ('fasonTipiId' in dto) data.fasonTipiId = dto.fasonTipiId ?? null
     await this.resolveMasrafYeri(this.prisma, data)
 
     return this.prisma.$transaction(async (tx) => {

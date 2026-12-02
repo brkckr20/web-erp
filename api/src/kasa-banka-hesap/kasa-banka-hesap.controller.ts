@@ -19,6 +19,15 @@ export class KasaBankaHesapController {
     return this.service.findByKod(kod)
   }
 
+  @Get(':id/hareketler')
+  hareketler(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('baslangic') baslangic?: string,
+    @Query('bitis') bitis?: string,
+  ) {
+    return this.service.hareketler(id, baslangic, bitis)
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id)

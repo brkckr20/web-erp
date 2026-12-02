@@ -107,12 +107,15 @@ export class CariHesapService {
               belgeNo: true,
               aciklama: true,
               kaynakTuru: true,
+              kaynakId: true,
             },
           },
         },
         orderBy: { id: 'asc' },
       }),
     ])
+
+    const kaynakNo = await this.cozKaynakBelgeNo(kayitlar)
 
     kayitlar.sort((a, b) => {
       const ta = a.fis.fisTarihi.getTime()
@@ -130,8 +133,10 @@ export class CariHesapService {
       const borc = this.para(s.borc)
       const alacak = this.para(s.alacak)
       bakiyeKurus += Math.round(borc * 100) - Math.round(alacak * 100)
+      const kn = kaynakNo.get(`${s.fis.kaynakTuru ?? ''}:${s.fis.kaynakId ?? ''}`)
       return {
         id: s.id,
+        fisId: s.fis.id,
         tarih: s.fis.fisTarihi,
         fisTipi: s.fis.fisTipi,
         fisNo: s.fis.fisNo,
@@ -146,6 +151,9 @@ export class CariHesapService {
         alacak,
         bakiye: bakiyeKurus / 100,
         kaynakTuru: s.fis.kaynakTuru,
+        kaynakId: s.fis.kaynakId,
+        kaynakBelgeNo: kn?.no ?? null,
+        kaynakFaturaTipi: kn?.faturaTipi ?? null,
       }
     })
 
@@ -170,6 +178,45 @@ export class CariHesapService {
   private para(v: unknown) {
     const n = Number(v ?? 0)
     return Math.round((isNaN(n) ? 0 : n) * 100) / 100
+  }
+
+  /**
+   * Mahsup fişinin kaynak belgesini çözer (fatura no+tipi / fiş tipi+no).
+   * Ekstre satırlarında "Kaynak Belge" kolonu ve fiş kartına geçiş için kullanılır;
+   * eşleşmeyen/manuel fişler map'te yer almaz.
+   */
+  private async cozKaynakBelgeNo(
+    kayitlar: { fis: { kaynakTuru: string | null; kaynakId: number | null } }[],
+  ): Promise<Map<string, { no: string; faturaTipi: string | null }>> {
+    const kaynaklar = kayitlar.filter((k) => k.fis.kaynakTuru && k.fis.kaynakId != null)
+    if (!kaynaklar.length) return new Map()
+
+    const byTur = (tur: string) =>
+      [...new Set(kaynaklar.filter((k) => k.fis.kaynakTuru === tur).map((k) => k.fis.kaynakId as number))]
+
+    const [faturalar, bankaFisleri, cariFisleri] = await Promise.all([
+      this.prisma.fatura.findMany({
+        where: { id: { in: byTur('FATURA') } },
+        select: { id: true, faturaNo: true, faturaTipi: true },
+      }),
+      this.prisma.bankaFis.findMany({
+        where: { id: { in: byTur('BANKA_FIS') } },
+        select: { id: true, fisTipi: true, fisNo: true },
+      }),
+      this.prisma.cariHesapFis.findMany({
+        where: { id: { in: byTur('CARI_HESAP_FIS') } },
+        select: { id: true, fisTipi: true, fisNo: true },
+      }),
+    ])
+
+    const map = new Map<string, { no: string; faturaTipi: string | null }>()
+    const fisNoEtiketi = (fisTipi: string, fisNo: number) => `${fisTipi}/${String(fisNo).padStart(8, '0')}`
+    for (const f of faturalar) {
+      if (f.faturaNo) map.set(`FATURA:${f.id}`, { no: f.faturaNo, faturaTipi: f.faturaTipi })
+    }
+    for (const f of bankaFisleri) map.set(`BANKA_FIS:${f.id}`, { no: fisNoEtiketi(f.fisTipi, f.fisNo), faturaTipi: null })
+    for (const f of cariFisleri) map.set(`CARI_HESAP_FIS:${f.id}`, { no: fisNoEtiketi(f.fisTipi, f.fisNo), faturaTipi: null })
+    return map
   }
 
   private gunBaslangici(v?: string) {

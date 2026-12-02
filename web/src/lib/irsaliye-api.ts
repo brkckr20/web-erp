@@ -99,7 +99,7 @@ export interface IrsaliyeKalem {
   varyant1Renk?: { id: number; kod: string; ad: string } | null
   varyant2Renk?: { id: number; kod: string; ad: string } | null
   boyahaneRenk?: { id: number; kod: string; ad: string } | null
-  malzeme?: { id: number; kod: string; ad: string; barkod?: string | null } | null
+  malzeme?: { id: number; kod: string; ad: string; barkod?: string | null; tip?: number } | null
   /** Birleşmiş 202 talimat satırının sipariş/model dağılımı (salt-okunur). */
   tahsisler?: IrsaliyeKalemTahsis[]
   /** Serbest ham stoktan sipariş kalemine yapılan elle tahsisler (salt-okunur). */

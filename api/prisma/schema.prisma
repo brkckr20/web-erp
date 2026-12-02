@@ -256,6 +256,7 @@ model Malzeme {
   tipi              String?  @db.VarChar(100)
   kategori          String?  @db.VarChar(100)
   pluKodu           String?  @map("plu_kodu") @db.VarChar(50)
+  barkod            String?  @db.VarChar(100)
   rafOmru           Int?     @map("raf_omru")
   rafOmruBirim      String?  @map("raf_omru_birim") @db.VarChar(20)
   sezon             String?  @db.VarChar(100)
@@ -546,6 +547,7 @@ model KasaBankaHesap {
   tip          String   @db.VarChar(10)
   dovizKodu    String?  @map("doviz_kodu") @db.VarChar(10)
   isYeriKodu   String?  @map("is_yeri_kodu") @db.VarChar(50)
+  muhasebeHesapKodu String? @map("muhasebe_hesap_kodu") @db.VarChar(50)
   masrafYeriKodu String? @map("masraf_yeri_kodu") @db.VarChar(50)
   masrafYeriId   Int?    @map("masraf_yeri_id")
   masrafYeriRef  MasrafYeri? @relation("KasaBankaMasrafYeri", fields: [masrafYeriId], references: [id])
@@ -746,8 +748,8 @@ model CariHesapHareket {
   id          Int           @id @default(autoincrement())
   fisId       Int?          @map("fis_id")
   fis         CariHesapFis? @relation(fields: [fisId], references: [id], onDelete: Cascade)
-  cariHesapId Int           @map("cari_hesap_id")
-  cariHesap   CariHesap     @relation("CariHesapHareketler", fields: [cariHesapId], references: [id])
+  cariHesapId Int?          @map("cari_hesap_id")
+  cariHesap   CariHesap?    @relation("CariHesapHareketler", fields: [cariHesapId], references: [id])
 
   ozelKod     String?       @map("ozel_kod") @db.VarChar(50)
   hesapKodu   String?       @map("hesap_kodu") @db.VarChar(50)
@@ -2309,4 +2311,26 @@ model ModelMaliyetGenelGider {
 
   @@index([calismaId])
   @@map("model_maliyet_genel_gider")
+}
+
+/// POS ödeme şekli tanımı: nakit/hediye çeki/kart gibi tahsilat kanallarının Muhasebe karşılığı.
+/// kaseTipi=true ise tahsilat POS Kasa parametresindeki kasaya yazılır; değilse hesapKodu GL'sine.
+model OdemeSekli {
+  id            Int      @id @default(autoincrement())
+  kod           String   @unique @db.VarChar(50)
+  ad            String   @db.VarChar(200)
+  erisimKodu    String?  @map("erisim_kodu") @db.VarChar(50)
+  ozelKod       String?  @map("ozel_kod") @db.VarChar(50)
+  hesapKodu     String?  @map("hesap_kodu") @db.VarChar(50)
+  kasaTipi      Boolean  @default(false) @map("kasa_tipi")
+  sira          Int      @default(0)
+  kullanimda    Boolean  @default(true)
+  aciklama      String?  @db.VarChar(500)
+
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([kod])
+  @@index([createdAt])
+  @@map("odeme_sekli")
 }

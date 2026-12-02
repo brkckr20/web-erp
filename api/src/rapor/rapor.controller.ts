@@ -33,4 +33,27 @@ export class RaporController {
   ) {
     return this.raporService.yevmiyeDefteri({ baslangic, bitis, fisTipi });
   }
+
+  @Get('mizan')
+  mizan(
+    @Query('baslangic') baslangic?: string,
+    @Query('bitis') bitis?: string,
+    @Query('derinlik') derinlik?: string,
+  ) {
+    return this.raporService.mizan({ baslangic, bitis, derinlik });
+  }
+
+  @Get('muavin')
+  muavin(
+    @Query('hesapKodu') hesapKodu?: string,
+    @Query('baslangic') baslangic?: string,
+    @Query('bitis') bitis?: string,
+  ) {
+    return this.raporService.muavin({ hesapKodu, baslangic, bitis });
+  }
+
+  @Get('gunluk-kasa')
+  gunlukKasa(@Query('tarih') tarih?: string) {
+    return this.raporService.gunlukKasa({ tarih });
+  }
 }
