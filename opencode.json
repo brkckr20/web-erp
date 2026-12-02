@@ -6,7 +6,7 @@
       "name": "NVIDIA",
       "options": {
         "baseURL": "https://integrate.api.nvidia.com/v1",
-        "apiKey": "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"
+        "apiKey": "{env:NVIDIA_API_KEY}"
       },
       "models": {
         "minimaxai/minimax-m2.7": { "name": "MiniMax M2.7" },
