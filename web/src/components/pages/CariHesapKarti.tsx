@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Tabs, Input, InputNumber, Switch, Select, Row, Col, App, Spin } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
-import { cariHesapApi, type CariHesapFormData } from '@/lib/cari-hesap-api'
+import { cariHesapApi, type CariHesap, type CariHesapFormData } from '@/lib/cari-hesap-api'
 import { useKirli } from '@/lib/kirli'
 import CariHesapAdresleri from './CariHesapAdresleri'
 
@@ -82,11 +82,19 @@ interface CariHesapKartiProps {
   isNew?: boolean
   kod?: string
   onKirliChange?: (kirli: boolean) => void
+  onSaved?: (kayit: CariHesap) => void
+  varsayilanKod?: string
+  varsayilanCariTipi?: string
 }
 
-export default function CariHesapKarti({ isNew, kod, onKirliChange }: CariHesapKartiProps) {
+export default function CariHesapKarti({ isNew, kod, onKirliChange, onSaved, varsayilanKod, varsayilanCariTipi }: CariHesapKartiProps) {
   const { message, modal } = App.useApp()
-  const [form, setForm] = useState<CariForm>(emptyData)
+  const bosForm = (): CariForm => ({
+    ...emptyData,
+    kod: varsayilanKod ?? emptyData.kod,
+    cariHesapTipi: varsayilanCariTipi ?? emptyData.cariHesapTipi,
+  })
+  const [form, setForm] = useState<CariForm>(() => bosForm())
   const [id, setId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -97,7 +105,7 @@ export default function CariHesapKarti({ isNew, kod, onKirliChange }: CariHesapK
     if (kod) {
       loadByKod(kod)
     } else {
-      setForm(emptyData)
+      setForm(bosForm())
       setId(null)
     }
   }, [kod])
@@ -163,7 +171,7 @@ export default function CariHesapKarti({ isNew, kod, onKirliChange }: CariHesapK
 
   const handleYeni = () => {
     setId(null)
-    setForm(emptyData)
+    setForm(bosForm())
   }
 
   const handleKaydet = async () => {
@@ -179,12 +187,14 @@ export default function CariHesapKarti({ isNew, kod, onKirliChange }: CariHesapK
     try {
       const payload: CariHesapFormData = { ...form }
       if (id) {
-        await cariHesapApi.update(id, payload)
+        const guncellenen = await cariHesapApi.update(id, payload)
         message.success('Cari hesap başarıyla güncellendi')
+        onSaved?.(guncellenen)
       } else {
         const created = await cariHesapApi.create(payload)
         setId(created.id)
         message.success('Cari hesap başarıyla oluşturuldu')
+        onSaved?.(created)
       }
     } catch {
       message.error('Kayıt sırasında hata oluştu')

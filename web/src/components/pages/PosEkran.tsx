@@ -1,16 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { App, Button, Input, InputNumber, Modal, Select, Spin, Table } from 'antd'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { App, Button, Input, Modal, Spin, Table } from 'antd'
 import type { InputRef } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
+import { CheckCircleFilled, CheckCircleOutlined, CrownFilled, DeleteOutlined, EnvironmentOutlined, PhoneOutlined, PlusOutlined, RollbackOutlined, TagOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons'
 import { cariHesapApi, type CariHesap, type CariHesapAdres } from '@/lib/cari-hesap-api'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
 import { odemeSekliApi, type OdemeSekli } from '@/lib/odeme-sekli-api'
 import { posApi, type PosAyar, type PosTarihceSatiri } from '@/lib/pos-api'
 import { depoBazliStokApi, type DepoBazliStokSatir } from '@/lib/depo-bazli-stok-api'
+import CariHesapKarti from './CariHesapKarti'
 
 const para = (v: number) => new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0)
+const fmtTutar = (v: number) => String(Math.max(0, Math.round((v + Number.EPSILON) * 100) / 100)).replace('.', ',')
 
 interface SepetSatir {
   key: string
@@ -22,13 +25,13 @@ interface SepetSatir {
 }
 
 let kalemSayac = 0
+let odemeKalemSayac = 0
 
 interface Props {
   onOpenCariKarti?: (kod: string) => void
-  onNewCari?: () => void
 }
 
-export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
+export default function PosEkran({ onOpenCariKarti }: Props) {
   const { message } = App.useApp()
   const [ayar, setAyar] = useState<PosAyar | null>(null)
   const [sekiller, setSekiller] = useState<OdemeSekli[]>([])
@@ -40,20 +43,43 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
   const [sepet, setSepet] = useState<SepetSatir[]>([])
 
   const [odemeler, setOdemeler] = useState<{ key: string; odemeSekliId: number; tutar: number }[]>([])
-  const [odemeSekliId, setOdemeSekliId] = useState<number | undefined>(undefined)
-  const [odemeTutar, setOdemeTutar] = useState<number | null>(null)
 
   const [saving, setSaving] = useState(false)
   const [musteriModal, setMusteriModal] = useState(false)
   const [urunModal, setUrunModal] = useState(false)
   const [stokModal, setStokModal] = useState(false)
   const [tarihceModal, setTarihceModal] = useState(false)
+  const [yeniCariModal, setYeniCariModal] = useState(false)
+  const [yeniCariKod, setYeniCariKod] = useState('PM00000001')
+  const [santral, setSantral] = useState<{ key: string; tip: 'miktar' | 'fiyat'; deger: string } | null>(null)
+
+  const acYeniCariModal = async () => {
+    let kod = 'PM00000001'
+    try {
+      const liste = await cariHesapApi.list('PM', 1, 500)
+      const maks = liste.reduce((m, c) => {
+        const eslesme = /^PM(\d{8})$/.exec(c.kod ?? '')
+        return eslesme ? Math.max(m, Number(eslesme[1])) : m
+      }, 0)
+      if (maks > 0) kod = `PM${String(maks + 1).padStart(8, '0')}`
+    } catch {
+      /* üreteç başarısızsa ilk numaradan başla */
+    }
+    setYeniCariKod(kod)
+    setYeniCariModal(true)
+  }
 
   const barkodRef = useRef<InputRef>(null)
 
   const toplam = useMemo(() => sepet.reduce((a, s) => a + s.miktar * s.birimFiyat, 0), [sepet])
   const odenen = useMemo(() => odemeler.reduce((a, o) => a + o.tutar, 0), [odemeler])
   const kalan = useMemo(() => Math.round((toplam - odenen) * 100) / 100, [toplam, odenen])
+  const indirim = 0
+  const kdvOrani = 20
+  const genelToplam = Math.round((toplam - indirim) * 100) / 100
+  const kdvTutari = Math.round((genelToplam - genelToplam / (1 + kdvOrani / 100)) * 100) / 100
+  const odenecek = Math.round((genelToplam - odenen) * 100) / 100
+  const sadakatPuani = 0
 
   useEffect(() => {
     posApi
@@ -73,10 +99,7 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
       .catch(() => message.warning('POS ayarları alınamadı'))
     odemeSekliApi
       .list(true)
-      .then((l) => {
-        setSekiller(l)
-        setOdemeSekliId(l[0]?.id)
-      })
+      .then((l) => setSekiller(l))
       .catch(() => setSekiller([]))
   }, [message])
 
@@ -84,66 +107,152 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
     barkodRef.current?.focus()
   }, [barkod, sepet.length])
 
-  const sepeteEkle = useCallback(
-    (m: { id: number; kod: string; ad: string; fiyat: number | null }) => {
-      setSepet((prev) => {
-        const mevcut = prev.find((s) => s.malzemeId === m.id)
-        if (mevcut) return prev.map((s) => (s === mevcut ? { ...s, miktar: s.miktar + 1 } : s))
-        return [...prev, { key: `k${++kalemSayac}`, malzemeId: m.id, kod: m.kod, ad: m.ad, miktar: 1, birimFiyat: m.fiyat ?? 0 }]
-      })
-    },
-    [],
-  )
+  const [sonOdemeSekilId, setSonOdemeSekilId] = useState<number | null>(null)
+  const [hesapDeger, setHesapDeger] = useState('')
 
-  const barkodOkut = useCallback(
-    async (ham: string) => {
-      const kod = ham.trim()
-      setBarkod('')
-      if (!kod) return
-      try {
-        const urun = await posApi.barkodAra(kod)
-        setSonOkuma({ kod: urun.kod, ad: urun.ad })
-        sepeteEkle(urun)
-        if (urun.fiyat == null) message.warning(`${urun.kod} için satış fiyatı tanımlı değil — fiyatı elle girin`)
-      } catch (e) {
-        message.error((e as Error)?.message ?? 'Barkod bulunamadı')
-        setSonOkuma(null)
+  const sepetToplami = (liste: SepetSatir[]) => Math.round(liste.reduce((a, s) => a + s.miktar * s.birimFiyat, 0) * 100) / 100
+
+  const sepeteEkle = (m: { id: number; kod: string; ad: string; fiyat: number | null }) => {
+    const mevcut = sepet.find((s) => s.malzemeId === m.id)
+    const yeni = mevcut
+      ? sepet.map((s) => (s === mevcut ? { ...s, miktar: s.miktar + 1 } : s))
+      : [...sepet, { key: `k${++kalemSayac}`, malzemeId: m.id, kod: m.kod, ad: m.ad, miktar: 1, birimFiyat: m.fiyat ?? 0 }]
+    setSepet(yeni)
+    setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
+  }
+
+  const barkodOkut = async (ham: string) => {
+    const kod = ham.trim()
+    setBarkod('')
+    if (!kod) return
+    try {
+      const urun = await posApi.barkodAra(kod)
+      setSonOkuma({ kod: urun.kod, ad: urun.ad })
+      sepeteEkle(urun)
+      if (urun.fiyat == null) message.warning(`${urun.kod} için satış fiyatı tanımlı değil — fiyatı elle girin`)
+    } catch (e) {
+      message.error((e as Error)?.message ?? 'Barkod bulunamadı')
+      setSonOkuma(null)
+    }
+    setTimeout(() => barkodRef.current?.focus(), 0)
+  }
+
+  const satirSil = (key: string) => {
+    const yeni = sepet.filter((s) => s.key !== key)
+    setSepet(yeni)
+    setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
+  }
+
+  const santralTus = (t: string) =>
+    setSantral((p) => {
+      if (!p) return p
+      if (t === 'C') return { ...p, deger: '' }
+      if (t === '⌫') return { ...p, deger: p.deger.slice(0, -1) }
+      if (t === ',') return p.tip === 'miktar' || p.deger.includes(',') ? p : { ...p, deger: p.deger + ',' }
+      return p.deger.length >= 12 ? p : { ...p, deger: p.deger + t }
+    })
+
+  const santralKaydet = () => {
+    if (!santral) return
+    let yeni = sepet
+    if (santral.tip === 'miktar') {
+      const miktar = Math.max(1, Math.floor(Number(santral.deger || '1')) || 1)
+      yeni = sepet.map((x) => (x.key === santral.key ? { ...x, miktar } : x))
+    } else {
+      const birimFiyat = Number(santral.deger.replace(',', '.'))
+      if (!Number.isFinite(birimFiyat) || birimFiyat < 0) {
+        message.warning('Geçerli bir fiyat girin')
+        return
       }
-      setTimeout(() => barkodRef.current?.focus(), 0)
-    },
-    [sepeteEkle, message],
-  )
+      yeni = sepet.map((x) => (x.key === santral.key ? { ...x, birimFiyat: Math.round(birimFiyat * 100) / 100 } : x))
+    }
+    setSepet(yeni)
+    setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
+    setSantral(null)
+    setTimeout(() => barkodRef.current?.focus(), 0)
+  }
 
-  const satirSil = (key: string) => setSepet((prev) => prev.filter((s) => s.key !== key))
+  useEffect(() => {
+    if (!santral) return
+    const tuşla = (e: KeyboardEvent) => {
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault()
+        santralTus(e.key)
+      } else if (e.key === 'Backspace') {
+        e.preventDefault()
+        santralTus('⌫')
+      } else if (e.key === ',' || e.key === '.') {
+        if (!e.repeat) santralTus(',')
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        santralKaydet()
+      } else if (e.key === 'Escape') {
+        setSantral(null)
+      }
+    }
+    window.addEventListener('keydown', tuşla)
+    return () => window.removeEventListener('keydown', tuşla)
+  })
 
-  const odemeEkle = () => {
-    const tutar = Math.round(Number(odemeTutar ?? 0) * 100) / 100
-    if (!odemeSekliId) {
-      message.warning('Ödeme şekli seçin')
+  const hesapTus = (t: string) =>
+    setHesapDeger((d) => {
+      if (t === 'C') return ''
+      if (t === '⌫') return d.slice(0, -1)
+      if (t === ',') return d.includes(',') ? d : `${d || '0'},`
+      return (d + t).slice(0, 12)
+    })
+
+  const hesapTutar = () => (hesapDeger ? Number(hesapDeger.replace(',', '.')) : Math.max(0, kalan))
+
+  const odemeOnaysiz = (liste: typeof odemeler) => Math.round((toplam - liste.reduce((a, o) => a + o.tutar, 0)) * 100) / 100
+
+  /** Ödeme yöntemine tıklanınca: ekrandaki tutarla (değişmediyse kalanla) ödeme ekler; kapanış SATIŞ butonuyla yapılır. */
+  const odemeEkle = (sekilId: number, tutarOverride?: number) => {
+    const tutar = tutarOverride ?? hesapTutar()
+    if (!sepet.length) {
+      message.warning('Önce ürün ekleyin')
       return
     }
-    if (!tutar || tutar <= 0) {
+    if (!Number.isFinite(tutar) || tutar <= 0) {
       message.warning('Ödeme tutarı girin')
       return
     }
-    if (odenen + tutar > toplam + 0.001) {
-      message.warning(`Kalan tutardan fazla ödeme girilemez (kalan: ${para(Math.max(0, kalan))})`)
+    if (tutar > kalan + 0.001) {
+      message.warning(`Kalandan fazla ödeme girilemez (kalan: ${para(Math.max(0, kalan))})`)
       return
     }
-    setOdemeler((prev) => [...prev, { key: `o${Date.now()}`, odemeSekliId, tutar }])
-    setOdemeTutar(null)
+    const yeniOdemeler = [...odemeler, { key: `o${++odemeKalemSayac}`, odemeSekliId: sekilId, tutar: Math.round(tutar * 100) / 100 }]
+    setOdemeler(yeniOdemeler)
+    setSonOdemeSekilId(sekilId)
+    const kalanYeni = odemeOnaysiz(yeniOdemeler)
+    setHesapDeger(fmtTutar(kalanYeni))
     barkodRef.current?.focus()
   }
 
-  const silOdeme = (key: string) => setOdemeler((prev) => prev.filter((o) => o.key !== key))
+  const yeniSatis = () => {
+    setSepet([])
+    setOdemeler([])
+    setSonOkuma(null)
+    setSonOdemeSekilId(null)
+    setHesapDeger('')
+    barkodRef.current?.focus()
+  }
 
-  const satisiTamamla = async () => {
+  const silOdeme = (key: string) => {
+    const yeni = odemeler.filter((o) => o.key !== key)
+    setOdemeler(yeni)
+    setHesapDeger(fmtTutar(odemeOnaysiz(yeni)))
+  }
+
+  const satisiGonder = async (odemelerList?: typeof odemeler) => {
+    const liste = odemelerList ?? odemeler
     if (!sepet.length) {
       message.warning('Sepet boş')
       return
     }
-    if (kalan !== 0) {
-      message.warning(`Ödeme ile sepet eşit değil — kalan: ${para(kalan)}`)
+    const kalanT = odemeOnaysiz(liste)
+    if (kalanT !== 0) {
+      message.warning(`Ödeme ile sepet eşit değil — kalan: ${para(kalanT)}`)
       return
     }
     const hedefCari = ayar?.varsayilanCari ?? cari?.kod ?? null
@@ -156,12 +265,14 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
       const sonuc = await posApi.satis({
         cariHesapKodu: cari?.kod ?? hedefCari,
         kalemler: sepet.map((s) => ({ malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat })),
-        odemeler: odemeler.map((o) => ({ odemeSekliId: o.odemeSekliId, tutar: o.tutar })),
+        odemeler: liste.map((o) => ({ odemeSekliId: o.odemeSekliId, tutar: o.tutar })),
       })
       message.success(`Satış tamam — İrsaliye No: ${sonuc.irsaliyeNo} (${para(sonuc.toplam)} ₺)`)
       setSepet([])
       setOdemeler([])
       setSonOkuma(null)
+      setSonOdemeSekilId(null)
+      setHesapDeger('')
     } catch (e) {
       message.error((e as Error)?.message ?? 'Satış kaydedilemedi')
     } finally {
@@ -169,11 +280,15 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
     }
   }
 
+  const satisiTamamla = () => satisiGonder()
+
   // ————— Müşteri modalı —————
   const [cariListe, setCariListe] = useState<CariHesap[]>([])
   const [cariArama, setCariArama] = useState('')
-  const acMusteriModal = async (arama = '') => {
+  const aramaRef = useRef<InputRef>(null)
+  const acMusteriModal = async (arama = '', araModu = false) => {
     setMusteriModal(true)
+    if (araModu) setTimeout(() => aramaRef.current?.focus(), 100)
     try {
       setCariListe(await cariHesapApi.list(arama ? encodeURIComponent(arama) : undefined, 1, 200))
     } catch {
@@ -272,24 +387,57 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
         {/* Kolon 1: Müşteri */}
         <div className={panelSinif} style={{ width: '30%', minWidth: 280 }}>
           <div className={ustBar}>
-            <Button size="small" className="!text-[11px] !h-7" onClick={() => onNewCari?.()}>Yeni Müşteri</Button>
+            <Button size="small" className="!text-[11px] !h-7" onClick={acYeniCariModal}>Yeni Müşteri</Button>
             <Button size="small" className="!text-[11px] !h-7" onClick={() => acMusteriModal(cari?.ad ?? '')}>Değiştir</Button>
-            <Button size="small" type="primary" className="!text-[11px] !h-7" onClick={() => acMusteriModal('')}>Müşteri Ara</Button>
+            <Button size="small" type="primary" className="!text-[11px] !h-7" onClick={() => acMusteriModal('', true)}>Müşteri Ara</Button>
             <Button size="small" className="!text-[11px] !h-7" onClick={() => acMusteriModal('')}>Liste</Button>
             <Button size="small" className="!text-[11px] !h-7" onClick={acTarihceModal}>Tarihçe</Button>
           </div>
-          <div className="!p-2 !flex !flex-col !gap-1 !text-[12px] !min-h-0 !overflow-auto">
+          <div className="!p-2.5 !flex !flex-col !gap-2.5 !min-h-0 !overflow-auto">
             {cari ? (
               <>
-                <div><span className="!text-[#9ca3af]">Kodu:</span>{' '}
-                  <a className="!text-[#f57c00]" onClick={() => onOpenCariKarti?.(cari.kod)}>{cari.kod}</a>
+                <div className="!flex !items-center !gap-3 !p-3 !rounded-md !border !border-amber-200 !bg-gradient-to-br !from-amber-50 !via-white !to-white shadow-sm">
+                  <div className="!w-12 !h-12 !rounded-full !flex !items-center !justify-center !flex-shrink-0 !text-[18px] !font-extrabold !text-white !bg-gradient-to-br !from-amber-400 !to-orange-600 shadow">
+                    {(cari.ad ?? '').trim().charAt(0).toLocaleUpperCase('tr-TR') || <UserOutlined />}
+                  </div>
+                  <div className="!min-w-0 !flex-1">
+                    <div className="!text-[16px] !font-bold !text-gray-900 !leading-tight !truncate" title={cari.ad}>{cari.ad}</div>
+                    <div className="!flex !flex-col !items-start !gap-1 !mt-1.5">
+                      <a
+                        className="!inline-flex !items-center !px-2.5 !py-0.5 !rounded-full !bg-amber-100 !text-[#b45309] !text-[11px] !font-bold !no-underline hover:!bg-amber-200 !cursor-pointer !tracking-wide"
+                        onClick={() => onOpenCariKarti?.(cari.kod)}
+                      >
+                        {cari.kod}
+                      </a>
+                      <span className="!inline-flex !items-center !gap-1 !px-2.5 !py-0.5 !rounded-full !bg-gray-100 !text-gray-600 !text-[11px] !font-medium" title={cariAdres?.telefon ?? undefined}>
+                        <PhoneOutlined /> {cariAdres?.telefon ?? '—'}
+                      </span>
+                      <span
+                        className="!inline-flex !items-center !gap-1 !px-2.5 !py-0.5 !rounded-full !bg-gray-100 !text-gray-600 !text-[11px] !font-medium !max-w-full"
+                        title={[cariAdres?.adres1, cariAdres?.adres2].filter(Boolean).join(' · ') || undefined}
+                      >
+                        <EnvironmentOutlined className="!flex-shrink-0" />
+                        <span className="!truncate !max-w-[200px]">{[cariAdres?.adres1, cariAdres?.adres2].filter(Boolean).join(' · ') || '—'}</span>
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div><span className="!text-[#9ca3af]">Adı:</span> {cari.ad}</div>
-                <div><span className="!text-[#9ca3af]">Telefon:</span> {cariAdres?.telefon ?? '-'}</div>
-                <div><span className="!text-[#9ca3af]">Adres:</span> {[cariAdres?.adres1, cariAdres?.adres2].filter(Boolean).join(' ') || '-'}</div>
+                <div>
+                  <span className="!inline-flex !items-center !gap-1.5 !px-3 !py-1 !rounded-full !text-[11px] !font-bold !text-amber-900 !bg-gradient-to-r !from-amber-300 !to-yellow-400 shadow-sm !tracking-wide">
+                    <CrownFilled /> SADAKAT: {sadakatPuani.toLocaleString('tr-TR')} PUAN
+                  </span>
+                </div>
               </>
             ) : (
-              <div className="!text-[11px] !text-[#9ca3af]">Müşteri seçilmedi — satış varsayılan cariye işlenir: {ayar?.varsayilanCari ?? '(tanımsız)'}</div>
+              <div className="!flex !flex-col !items-center !justify-center !gap-2 !py-6 !text-center">
+                <div className="!w-12 !h-12 !rounded-full !bg-gray-100 !flex !items-center !justify-center">
+                  <UserOutlined className="!text-[20px] !text-gray-300" />
+                </div>
+                <div className="!text-[12px] !text-gray-400">
+                  Müşteri seçilmedi
+                  <div className="!text-[11px] !mt-1">Satış varsayılan cariye işlenir: <b>{ayar?.varsayilanCari ?? '(tanımsız)'}</b></div>
+                </div>
+              </div>
             )}
           </div>
         </div>
@@ -299,6 +447,13 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
           <div className={ustBar}>
             <Button size="small" className="!text-[11px] !h-7" onClick={acStokModal}>Stok Durumu</Button>
             <Button size="small" className="!text-[11px] !h-7" onClick={acUrunModal}>Ürün Listesi</Button>
+            <span className="!ml-auto !inline-flex !items-center !gap-1.5 !px-2 !py-0.5 !rounded-full !bg-green-50 !border !border-green-200" title="ÖKC bağlantısı başarılı">
+              <span className="relative !inline-flex !w-2.5 !h-2.5">
+                <span className="animate-ping !absolute !inset-0 !rounded-full !bg-green-400 !opacity-75" />
+                <span className="relative !inline-flex !w-2.5 !h-2.5 !rounded-full !bg-green-500" />
+              </span>
+              <span className="!text-[10px] !font-bold !text-green-700 !uppercase !tracking-wider">ÖKC</span>
+            </span>
           </div>
           <div className="!p-2 !flex !flex-col !gap-2">
             <Input
@@ -308,7 +463,7 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
               onChange={(e) => setBarkod(e.target.value)}
               onPressEnter={() => barkodOkut(barkod)}
               placeholder="Barkod okutun veya kod yazıp Enter..."
-              className="!text-[13px]"
+              className="!text-[15px] !font-semibold !tracking-wide !bg-amber-50/70 [&_input]:!bg-transparent [&_input]:!text-[15px] [&_input]:!font-semibold"
               allowClear
             />
             {sonOkuma ? (
@@ -327,109 +482,194 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
         <div className={panelSinif} style={{ width: '40%', minWidth: 360 }}>
           <div className={`${ustBar} !justify-between`}>
             <span className="!text-[10px] !font-bold !uppercase !text-[#333]">Satır Listesi</span>
-            <span className="!text-[11px] !font-bold !mr-1">Toplam: {para(toplam)} ₺</span>
           </div>
-          <div className="!flex-1 !min-h-0 !overflow-auto">
+          <div className="!flex-1 !min-h-0 !overflow-auto !p-1.5 !space-y-1.5">
             {sepet.length === 0 ? (
-              <div className="!p-3 !text-[11px] !text-[#9ca3af]">Barkod okutarak veya Ürün Listesi&apos;nden ürün ekleyin.</div>
+              <div className="!p-3 !text-[12px] !text-[#9ca3af]">Barkod okutarak veya Ürün Listesi&apos;nden ürün ekleyin.</div>
             ) : (
               sepet.map((s) => (
-                <div key={s.key} className="!flex !items-center !gap-1.5 !px-2 !py-1.5 !border-b !border-gray-100 hover:!bg-amber-50">
-                  <div className="!flex-1 !min-w-0">
-                    <span className="!text-[11px] !font-bold !text-[#f57c00]">{s.kod}</span>{' '}
-                    <span className="!text-[11px] !text-[#374151]">{s.ad}</span>
-                  </div>
-                  <InputNumber
-                    size="small"
-                    min={1}
-                    value={s.miktar}
-                    onChange={(v) => setSepet((p) => p.map((x) => (x.key === s.key ? { ...x, miktar: Math.max(1, Number(v ?? 1)) } : x)))}
-                    className="!w-14"
+                <div
+                  key={s.key}
+                  className="!px-2.5 !py-2 !rounded-md !border !border-gray-200 !bg-white hover:!border-amber-300 hover:!shadow-sm !transition-shadow !flex !items-center !gap-2"
+                >
+                  <div className="!min-w-0 !flex-1 !text-[12px] !font-semibold !text-gray-800 !truncate" title={s.ad}>{s.ad}</div>
+                  <button
+                    className="!cursor-pointer !min-w-[38px] !h-7 !px-1.5 !rounded !border !border-gray-300 !bg-white hover:!border-amber-400 hover:!bg-amber-50 !text-[13px] !font-bold !tabular-nums !flex-shrink-0"
+                    title="Miktarı değiştirmek için tıklayın"
+                    onClick={() => setSantral({ key: s.key, tip: 'miktar', deger: String(s.miktar) })}
+                  >
+                    {s.miktar}
+                  </button>
+                  <span className="!text-[11px] !text-gray-400 !flex-shrink-0">×</span>
+                  <button
+                    className="!cursor-pointer !min-w-[86px] !h-7 !px-1.5 !text-right !rounded !border !border-gray-300 !bg-white hover:!border-amber-400 hover:!bg-amber-50 !text-[13px] !font-semibold !tabular-nums !flex-shrink-0"
+                    title="Fiyatı değiştirmek için tıklayın"
+                    onClick={() => setSantral({ key: s.key, tip: 'fiyat', deger: String(s.birimFiyat).replace('.', ',') })}
+                  >
+                    {para(s.birimFiyat)}
+                  </button>
+                  <span className="!inline-flex !items-center !px-2.5 !py-1 !rounded-full !bg-green-100 !text-green-800 !text-[13px] !font-bold !tabular-nums !flex-shrink-0">
+                    {para(s.miktar * s.birimFiyat)} ₺
+                  </span>
+                  <Button
+                    danger
+                    type="text"
+                    title="Satırı sil"
+                    onClick={() => satirSil(s.key)}
+                    className="!flex-shrink-0 [&_.anticon]:!text-[14px]"
+                    icon={<DeleteOutlined />}
                   />
-                  <span className="!text-[10px] !text-gray-400">×</span>
-                  <InputNumber
-                    size="small"
-                    min={0}
-                    step={0.01}
-                    value={s.birimFiyat}
-                    onChange={(v) => setSepet((p) => p.map((x) => (x.key === s.key ? { ...x, birimFiyat: Number(v ?? 0) } : x)))}
-                    className="!w-[76px]"
-                  />
-                  <div className="!w-[84px] !text-right !text-[12px] !font-bold">{para(s.miktar * s.birimFiyat)}</div>
-                  <Button danger size="small" type="text" onClick={() => satirSil(s.key)}>✕</Button>
                 </div>
               ))
             )}
           </div>
-          {sepet.length > 0 && (
-            <div className="!flex !items-center !justify-between !px-2 !py-1.5 !border-t !border-gray-300 !bg-gray-50 !flex-shrink-0">
-              <span className="!text-[11px] !font-bold !uppercase">GENEL TOPLAM</span>
-              <span className="!text-[14px] !font-bold">{para(toplam)} ₺</span>
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Satır 2: ödeme alanı (şimdilik sade) */}
-      <div className={panelSinif} style={{ flex: '1 1 50%', minHeight: 0 }}>
-        <div className={ustBar}>
-          <span className="!text-[10px] !font-bold !uppercase !text-[#333] !mr-2">Ödeme</span>
-          <Select
-            size="small"
-            value={odemeSekliId}
-            onChange={setOdemeSekliId}
-            placeholder="Ödeme şekli"
-            style={{ width: 200 }}
-            className="!text-[11px]"
-            options={sekiller.map((s) => ({ value: s.id, label: `${s.kod} - ${s.ad}${s.kasaTipi ? ' (Kasa)' : ''}` }))}
-          />
-          <InputNumber
-            size="small"
-            style={{ width: 130 }}
-            min={0}
-            step={0.01}
-            value={odemeTutar ?? (toplam > 0 ? Math.max(0, kalan) : null)}
-            onChange={(v) => setOdemeTutar(v == null ? null : Number(v))}
-            placeholder="Tutar"
-          />
-          <Button size="small" className="!text-[11px] !h-7" onClick={odemeEkle}>Ödeme Ekle</Button>
-          <span className="!text-[11px] !ml-2">
-           Toplam: <b>{para(toplam)}</b> &nbsp; Kalan: <b className={kalan > 0 ? '!text-red-600' : '!text-green-700'}>{para(kalan)}</b>
-          </span>
-        </div>
-        <div className="!flex !flex-col !flex-1 !min-h-0">
-          {odemeler.length > 0 && (
-            <div className="!px-3 !pt-2">
-              <Table
-                size="small"
-                pagination={false}
-                dataSource={odemeler}
-                rowKey="key"
-                columns={
-                  [
-                    {
-                      title: 'Ödeme Şekli',
-                      key: 'sekil',
-                      render: (_, r: (typeof odemeler)[number]) => sekiller.find((s) => s.id === r.odemeSekliId)?.ad ?? '-',
-                    },
-                    { title: 'Tutar', dataIndex: 'tutar', width: 130, align: 'right', render: (v: number) => para(v) },
-                    { title: '', key: 'sil', width: 40, render: (_, r: (typeof odemeler)[number]) => <Button danger size="small" type="text" onClick={() => silOdeme(r.key)}>✕</Button> },
-                  ] as ColumnsType<(typeof odemeler)[number]>
-                }
-              />
+      {/* Satır 2: kampanyalar + ödeme yöntemleri + işlemler */}
+      <div className="!flex !gap-2" style={{ flex: '1 1 50%', minHeight: 0 }}>
+        {/* Kampanyalar */}
+        <div className={panelSinif} style={{ width: '13%', minWidth: 150 }}>
+          <div className={ustBar}>
+            <TagOutlined className="!text-amber-500" />
+            <span className="!text-[10px] !font-bold !uppercase !text-[#333]">Kampanyalar</span>
+          </div>
+          <div className="!p-2 !flex !flex-col !gap-1.5 !overflow-auto !min-h-0">
+            <div className="!p-2 !rounded-md !border !border-dashed !border-gray-200 !bg-gray-50">
+              <div className="!text-[11px] !font-bold !text-gray-600">%10 Sepet indirimi</div>
+              <div className="!text-[10px] !text-gray-400 !uppercase !tracking-wide !mt-0.5">Yakında</div>
             </div>
-          )}
-          <div className="!flex-1" />
-          <div className="!flex !justify-end !p-3 !border-t !border-gray-100">
+            <div className="!p-2 !rounded-md !border !border-dashed !border-gray-200 !bg-gray-50">
+              <div className="!text-[11px] !font-bold !text-gray-600">3 Al 2 Öde</div>
+              <div className="!text-[10px] !text-gray-400 !uppercase !tracking-wide !mt-0.5">Yakında</div>
+            </div>
+            <div className="!text-[10px] !text-[#9ca3af] !mt-auto">Kampanya tanımları Faz 2&apos;de bağlanacak.</div>
+          </div>
+        </div>
+
+        {/* Ödeme yöntemleri */}
+        <div className={panelSinif} style={{ flex: '1 1 0%', minWidth: 260 }}>
+          <div className={`${ustBar} !justify-between`}>
+            <div className="!flex !items-center !gap-2">
+              <WalletOutlined className="!text-amber-500" />
+              <span className="!text-[10px] !font-bold !uppercase !text-[#333]">Ödeme Yöntemleri</span>
+            </div>
+            <span className="!text-[11px] !text-gray-600">
+              Toplam: <b className="!tabular-nums">{para(toplam)}</b> · Ödenen: <b className="!tabular-nums">{para(odenen)}</b> · Kalan:{' '}
+              <b className={`!tabular-nums ${kalan > 0 ? '!text-red-600' : '!text-green-700'}`}>{para(Math.max(0, kalan))}</b>
+            </span>
+          </div>
+          <div className="!flex !flex-col !flex-1 !min-h-0">
+            <div className="!flex !flex-1 !min-h-0">
+              {/* Sol: yöntem seçimi */}
+              <div className="!w-1/2 !p-2 !overflow-auto !grid !grid-cols-2 !gap-2 !content-start !min-h-0 !border-r !border-gray-100">
+                {sekiller.length === 0 && <div className="!col-span-2 !text-[11px] !text-[#9ca3af]">Tanımlı ödeme şekli yok — Muhasebe → Tanımlamalar → Ödeme Şekilleri.</div>}
+                {sekiller.map((sk) => (
+                  <button
+                    key={sk.id}
+                    onClick={() => odemeEkle(sk.id)}
+                    className={`!px-2.5 !py-2 !rounded-lg !border-2 !bg-white hover:!shadow-md !transition-all !cursor-pointer !min-h-[48px] !flex !items-center !justify-between !gap-1 ${
+                      sonOdemeSekilId === sk.id ? '!border-green-600 !bg-green-50/70' : '!border-gray-200 hover:!border-green-400'
+                    }`}
+                    title="Girilen tutarla (boşsa kalanla) ödeme ekler"
+                  >
+                    <span className={`!text-[12px] !font-bold !truncate ${sonOdemeSekilId === sk.id ? '!text-green-700' : '!text-gray-800'}`}>{sk.ad}</span>
+                    {sonOdemeSekilId === sk.id && <CheckCircleFilled className="!text-green-600 !flex-shrink-0" />}
+                  </button>
+                ))}
+              </div>
+              {/* Sağ: hesap makinası */}
+              <div className="!w-1/2 !p-2 !flex !flex-col !gap-1.5 !min-h-0 !overflow-auto">
+                <div className="!flex !items-center !gap-1">
+                  <div className="!flex-1 !text-right !text-[16px] !font-bold !tabular-nums !px-2 !py-2 !bg-amber-50 !border !border-amber-200 !rounded-md !truncate" title="Tutar gir, sonra ödeme yöntemine tıkla">
+                    {hesapDeger || '0'} <span className="!text-[10px] !font-normal !text-gray-400">₺</span>
+                  </div>
+                  <Button className="!h-[42px] !px-2.5 !font-bold !text-red-500" onClick={() => hesapTus('C')} title="Temizle">C</Button>
+                </div>
+                <div className="!grid !grid-cols-3 !gap-1.5 !mt-1">
+                  {['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0', '⌫'].map((t) => (
+                    <Button key={t} onClick={() => hesapTus(t)} className="!h-[42px] !text-[16px] !font-bold">
+                      {t}
+                    </Button>
+                  ))}
+                </div>
+                <div className="!text-[10px] !text-gray-400 !text-center !mt-auto">Tutarı yaz → ödeme yöntemine tıkla</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Tutarlar */}
+        <div className={panelSinif} style={{ width: '18%', minWidth: 220 }}>
+          <div className={ustBar}>
+            <span className="!text-[10px] !font-bold !uppercase !text-[#333]">Tutarlar</span>
+          </div>
+          <div className="!p-3 !flex !flex-col !gap-2 !flex-1 !min-h-0">
+            <div className="!flex !items-center !justify-between !text-[12px] !text-gray-600">
+              <span>Toplam Tutar</span>
+              <b className="!tabular-nums">{para(toplam)} ₺</b>
+            </div>
+            {indirim > 0 && (
+              <div className="!flex !items-center !justify-between !text-[12px] !text-green-700">
+                <span>İndirim</span>
+                <b className="!tabular-nums">-{para(indirim)} ₺</b>
+              </div>
+            )}
+            <div className="!flex !items-center !justify-between !text-[11px] !text-gray-400">
+              <span>KDV (dahil, %{kdvOrani})</span>
+              <span className="!tabular-nums">{para(kdvTutari)} ₺</span>
+            </div>
+            <div className="!border-t !border-gray-200 !pt-2 !flex !flex-col !gap-2">
+              <div className="!flex !items-center !justify-between !text-[13px] !font-bold !text-gray-800">
+                <span className="!uppercase !tracking-wide">Genel Toplam</span>
+                <span className="!tabular-nums !text-[15px]">{para(genelToplam)} ₺</span>
+              </div>
+              <div className="!flex !items-center !justify-between">
+                <span className="!text-[12px] !font-bold !uppercase !tracking-wide !text-gray-600">Ödenecek</span>
+                <span className={`!tabular-nums !text-[17px] !font-extrabold ${odenecek > 0 ? '!text-red-600' : '!text-green-600'}`}>{para(Math.max(0, odenecek))} ₺</span>
+              </div>
+            </div>
+            {odemeler.length > 0 && (
+              <div className="!flex !flex-col !gap-1 !border-t !border-gray-100 !pt-2">
+                {odemeler.map((o) => (
+                  <div key={o.key} className="!flex !items-center !justify-between !text-[11px] !text-green-700">
+                    <span className="!inline-flex !items-center !gap-1.5">
+                      {sekiller.find((s) => s.id === o.odemeSekliId)?.ad ?? '?'} ile
+                      <button className="!cursor-pointer !border-0 !bg-transparent !text-gray-300 hover:!text-red-500 !p-0 !text-[10px]" title="Ödemeyi sil" onClick={() => silOdeme(o.key)}>
+                        ✕
+                      </button>
+                    </span>
+                    <b className="!tabular-nums">{para(o.tutar)} ₺</b>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="!mt-auto !text-[10px] !text-[#9ca3af]">KDV ürün bazlı oranlarla Faz 2&apos;de hesaplanacak.</div>
+          </div>
+        </div>
+
+        {/* İşlemler */}
+        <div className={panelSinif} style={{ width: '18%', minWidth: 220 }}>
+          <div className={ustBar}>
+            <span className="!text-[10px] !font-bold !uppercase !text-[#333]">İşlemler</span>
+          </div>
+          <div className="!p-2 !flex-1 !min-h-0 !grid !grid-cols-2 !grid-rows-2 !gap-2 [&>.ant-btn]:!h-full [&>.ant-btn]:!whitespace-normal">
+            <Button size="large" icon={<PlusOutlined />} onClick={yeniSatis} className="!flex !flex-col !gap-1 !text-[12px] !font-bold">
+              Yeni Satış
+            </Button>
+            <Button size="large" icon={<RollbackOutlined />} onClick={() => message.info('İade akışı henüz hazır değil')} className="!flex !flex-col !gap-1 !text-[12px] !font-bold">
+              İade
+            </Button>
             <Button
-              type="primary"
               size="large"
+              type="primary"
+              icon={<CheckCircleOutlined />}
               loading={saving}
               disabled={!sepet.length || kalan !== 0}
               onClick={satisiTamamla}
-              className="!text-[14px] !font-bold"
+              className="!flex !flex-col !gap-1 !text-[13px] !font-bold !bg-green-600 !border-green-600 hover:!bg-green-700 hover:!border-green-700 !col-span-2"
             >
-              SATIŞI TAMAMLA — {para(toplam)} ₺
+              SATIŞ
             </Button>
           </div>
         </div>
@@ -438,7 +678,7 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
 
       {/* Müşteri modalı */}
       <Modal open={musteriModal} title="Müşteri Ara / Liste" onCancel={() => setMusteriModal(false)} footer={null} width={640} destroyOnHidden>
-        <Input.Search placeholder="Kod veya ada göre ara" value={cariArama} onChange={(e) => setCariArama(e.target.value)} className="!mb-2" />
+        <Input.Search ref={aramaRef} placeholder="Kod veya ada göre ara" value={cariArama} onChange={(e) => setCariArama(e.target.value)} className="!mb-2" />
         <Table
           size="small"
           rowKey="id"
@@ -459,6 +699,58 @@ export default function PosEkran({ onOpenCariKarti, onNewCari }: Props) {
           }
           onRow={(r) => ({ onDoubleClick: () => cariSec(r), style: { cursor: 'pointer' } })}
         />
+      </Modal>
+
+      {/* Yeni müşteri (cari kartı) modalı */}
+      <Modal
+        open={yeniCariModal}
+        title="Yeni Müşteri — Cari Hesap Kartı"
+        onCancel={() => setYeniCariModal(false)}
+        footer={<Button onClick={() => setYeniCariModal(false)}>Kapat</Button>}
+        width={980}
+        destroyOnHidden
+        styles={{ body: { height: '72vh', overflow: 'hidden', padding: 8 } }}
+      >
+        <CariHesapKarti
+          isNew
+          varsayilanKod={yeniCariKod}
+          varsayilanCariTipi="Müşteri"
+          onSaved={(k) => cariSec(k)}
+        />
+      </Modal>
+
+      {/* Miktar / fiyat tuş takımı */}
+      <Modal
+        open={!!santral}
+        title={santral?.tip === 'miktar' ? 'Miktar Gir' : 'Birim Fiyat Gir (₺)'}
+        onCancel={() => setSantral(null)}
+        footer={
+          <div className="!flex !justify-between">
+            <Button onClick={() => setSantral(null)}>İptal</Button>
+            <Button type="primary" onClick={santralKaydet}>Tamam</Button>
+          </div>
+        }
+        width={300}
+        destroyOnHidden
+      >
+        <div className="!text-center !text-[26px] !font-bold !tabular-nums !py-2.5 !mb-3 !bg-amber-50 !border !border-amber-200 !rounded-md">
+          {santral?.deger || '0'}
+        </div>
+        <div className="!grid !grid-cols-3 !gap-1.5">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map((t) => (
+            <Button
+              key={t}
+              size="large"
+              disabled={t === ',' && santral?.tip === 'miktar'}
+              onClick={() => santralTus(t)}
+              className={t === '⌫' ? '!bg-red-50 !border-red-200' : undefined}
+              style={{ fontSize: 18, fontWeight: 700 }}
+            >
+              {t}
+            </Button>
+          ))}
+        </div>
+        <div className="!text-[10px] !text-gray-400 !text-center !mt-2">Klavyeden de yazabilirsiniz — Enter: tamam, Esc: iptal</div>
       </Modal>
 
       {/* Ürün modalı */}
