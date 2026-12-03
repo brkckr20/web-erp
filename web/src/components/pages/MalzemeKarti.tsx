@@ -345,6 +345,7 @@ export default function MalzemeKarti({ isNew, kod, onKirliChange }: MalzemeKarti
     { value: 4, label: 'Aksesuar' },
     { value: 5, label: 'Model' },
     { value: 6, label: 'Hizmet' },
+    { value: 7, label: 'Mamül' },
   ]
 
   const malzemeTuruOptions = [

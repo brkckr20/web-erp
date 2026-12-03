@@ -27,7 +27,7 @@ interface MalzemeListesiProps {
   onStokEkstresi?: (kod: string) => void
 }
 
-const tipLabel: Record<number, string> = { 1: 'Genel', 2: 'Kumaş', 3: 'İplik', 4: 'Aksesuar', 5: 'Model', 6: 'Hizmet' }
+const tipLabel: Record<number, string> = { 1: 'Genel', 2: 'Kumaş', 3: 'İplik', 4: 'Aksesuar', 5: 'Model', 6: 'Hizmet', 7: 'Mamül' }
 
 export default function MalzemeListesi({ onSelect, onNew, onStokEkstresi }: MalzemeListesiProps) {
   const yeniIzinli = useYeniYetkisi().izinli
@@ -43,8 +43,8 @@ export default function MalzemeListesi({ onSelect, onNew, onStokEkstresi }: Malz
     setLoading(true)
     try {
       const list = await malzemeApi.list()
-      // Model (tip 5) ve Alınan Hizmet (tip 6) kartları bu listede görünmez; kendi menülerinden açılır.
-      const haricModel = list.filter((d: Malzeme) => d.tip !== 5 && d.tip !== 6)
+      // Model (tip 5), Alınan Hizmet (tip 6) ve Mamül (tip 7) bu listede görünmez; kendi menülerinden açılır.
+      const haricModel = list.filter((d: Malzeme) => d.tip !== 5 && d.tip !== 6 && d.tip !== 7)
       setData(
         haricModel.map((d: Malzeme) => ({
           key: String(d.id),

@@ -34,6 +34,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'aksesuar-kartlari', ad: 'Aksesuar Kartları' },
       { key: 'aksesuar-tipi-kartlari', ad: 'Aksesuar Tipi Kartları' },
       { key: 'malzeme-kartlari', ad: 'Malzeme Kartları' },
+      { key: 'mamul-kartlari', ad: 'Mamül Kartları' },
       { key: 'proses-tanimlari', ad: 'Proses Tanımları' },
       { key: 'depo-tanimlari', ad: 'Depo Tanımları' },
       { key: 'raf-tanimlari', ad: 'Raf Tanımları' },

@@ -41,6 +41,8 @@ import RolKarti from '@/components/pages/RolKarti'
 import RolListesi from '@/components/pages/RolListesi'
 import MalzemeKarti from '@/components/pages/MalzemeKarti'
 import MalzemeListesi from '@/components/pages/MalzemeListesi'
+import MamulListesi from '@/components/pages/MamulListesi'
+import MamulKarti from '@/components/pages/MamulKarti'
 import MakinaKarti from '@/components/pages/MakinaKarti'
 import MakinaListesi from '@/components/pages/MakinaListesi'
 import MalzemeYonetimFisleriListesi from '@/components/pages/MalzemeYonetimFisleriListesi'
@@ -760,6 +762,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setActiveTab(key)
   }, [])
 
+  const openMamulKarti = useCallback((mamulId: number, kod: string) => {
+    const key = 'mamul-karti-' + kod
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Mamül Kartı - ' + kod, moduleKey: 'stok', isForm: true, initialData: mamulId }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev.map((t) => (t.key === key ? tab : t))
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniMamul = useCallback(() => {
+    const key = 'mamul-karti-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni Mamül Kartı', moduleKey: 'stok', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
   const openMalzemeStokEkstresi = useCallback((kod: string, depoKod?: string | null) => {
     const key = 'malzeme-stok-ekstresi-' + kod
     setTabs((prev) => {
@@ -1429,7 +1453,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       if (!isNaN(odemeSekliId)) return <OdemeSekliKarti id={odemeSekliId} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'pos-satis') {
-      return <PosEkran onOpenCariKarti={openCariHesapKarti} onNewCari={openYeniCariHesap} />
+      return <PosEkran onOpenCariKarti={openCariHesapKarti} />
     }
     if (tab.key === 'hesap-plani') {
       return <HesapPlaniListesi onSelect={openHesapPlaniKarti} onNew={openYeniHesapPlani} />
@@ -1692,6 +1716,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'malzeme-kartlari') {
       return <MalzemeListesi onSelect={openMalzemeKarti} onNew={openYeniMalzeme} onStokEkstresi={openMalzemeStokEkstresi} />
+    }
+    if (tab.key === 'mamul-kartlari') {
+      return <MamulListesi onSelect={openMamulKarti} onNew={openYeniMamul} />
+    }
+    if (tab.key === 'mamul-karti-yeni') {
+      return <MamulKarti isNew onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('mamul-karti-')) {
+      const mamulId = Number(tab.initialData)
+      if (!mamulId) return null
+      return <MamulKarti id={mamulId} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'hizmet-kartlari') {
       return <HizmetListesi onSelect={openHizmetKarti} onNew={openYeniHizmet} />
