@@ -904,6 +904,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               return { prosesler: il }
             })(),
           }))
+          // satir_tutari boş yazılmış eski fişlerde (POS dahil) satır tutarını yeniden hesapla;
+          // aksi halde alt toplamda KDV = 0 - matrah diye negatif görünür.
+          for (const r of rows) if (!r.satirTutari && r.birimFiyat) r.satirTutari = satirHesapla(r).satirTutari
           setKalemler(rows.length > 0 ? rows : [])
         })
         .catch((err) => message.error('İrsaliye yüklenemedi: ' + (err?.message || err)))
@@ -1418,6 +1421,22 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       headerName: 'Varyant 1 Açıklama', field: 'varyant1RenkAd', width: 160,
       valueFormatter: (p) => p.value || '-',
     },
+    // Fason fişlerde Ebat kendi blokunda var; diğerlerinde (121 POS dahil) beden burada görünür.
+    ...(fasonFisTipleri.includes(irsaliyeTipi)
+      ? []
+      : [
+          {
+            headerName: 'Ebat', field: 'ebat', width: 110, cellClass: '!p-0',
+            cellRenderer: (p: { data: KalemRow; value: string; node: { rowIndex: number | null } }) => (
+              <CellTextInput
+                value={p.value ?? ''}
+                onCommit={(val) => updateKalem(p.data.key, { ebat: val })}
+                onEnter={() => p.node.rowIndex != null && focusNextCell('ebat', p.node.rowIndex)}
+                className="!w-full !h-full !text-[12px] kalem-input"
+              />
+            ),
+          } as ColDef<KalemRow>,
+        ]),
     ...(fasonFisTipleri.includes(irsaliyeTipi)
       ? [
           {
@@ -2705,7 +2724,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     },
   ]
 
-  const toplam = kalemler.reduce((acc, k) => acc + (k.satirTutari || 0), 0)
+  const toplam = kalemler.reduce((acc, k) => acc + (k.satirTutari || satirHesapla(k).satirTutari), 0)
   const toplamMatrah = kalemler.reduce((acc, k) => acc + satirHesapla(k).matrah, 0)
   const toplamKdv = toplam - toplamMatrah
   const kalemSayisi = kalemler.length

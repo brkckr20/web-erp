@@ -14,6 +14,7 @@ import SearchableDepoSelect from '@/components/shared/SearchableDepoSelect'
 import SearchableNakliyeciSelect from '@/components/shared/SearchableNakliyeciSelect'
 import SearchableMalzemeSelect from '@/components/shared/SearchableMalzemeSelect'
 import SearchableRenkSelect from '@/components/shared/SearchableRenkSelect'
+import { renkApi } from '@/lib/renk-api'
 import StokSecimiModal from '@/components/shared/StokSecimiModal'
 import BarkodSecimiModal from '@/components/shared/BarkodSecimiModal'
 import KKSecimModal from '@/components/shared/KKSecimModal'
@@ -77,6 +78,8 @@ interface KalemRow {
   malzemeKod: string
   malzemeAd: string
   barkod: string
+  ebat?: string | null
+  mamulKod?: string | null
   varyant1RenkId: number | null
   varyant1RenkKod: string
   varyant1RenkAd: string
@@ -297,6 +300,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
   const [loading, setLoading] = useState(false)
   const [stokSecimiModalAcik, setStokSecimiModalAcik] = useState(false)
   const [barkodSecimiModalAcik, setBarkodSecimiModalAcik] = useState(false)
+  const [aktifKalemKey, setAktifKalemKey] = useState<string | null>(null)
   const [kkSecimModalAcik, setKkSecimModalAcik] = useState(false)
   const [eIrsaliyeModal, setEIrsaliyeModal] = useState<{ open: boolean; otomatik: boolean; yeniden: boolean }>({
     open: false,
@@ -397,6 +401,8 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             varyant2RenkId: k.varyant2RenkId ?? k.varyant2Renk?.id ?? null,
             varyant2RenkKod: k.varyant2Renk?.kod ?? '',
             varyant2RenkAd: k.varyant2Renk?.ad ?? '',
+            ebat: (k as unknown as { malzeme?: { ebat?: string | null } }).malzeme?.ebat ?? null,
+            mamulKod: (k as unknown as { malzeme?: { ozelKod?: string | null } }).malzeme?.ozelKod ?? null,
             brutKg: Number(k.brutAgirlik) || 0,
             kg: Number(k.netAgirlik) || 0,
             brutMt: Number(k.brutMetre) || 0,
@@ -832,7 +838,25 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             const kdv = parseFloat(rawKdv) || 0
             const hesapBirimi = (rec as Malzeme)?.hesapBirimi ?? p.data.hesapBirimi
             const barkod = (rec as Malzeme)?.barkod ?? ''
-            updateKalem(p.data.key, { malzemeKod: kod, malzemeAd: (rec as Malzeme)?.ad ?? '', barkod, kdv, hesapBirimi })
+            updateKalem(p.data.key, {
+              malzemeKod: kod,
+              malzemeAd: (rec as Malzeme)?.ad ?? '',
+              barkod,
+              kdv,
+              hesapBirimi,
+              ebat: (rec as Malzeme)?.ebat ?? null,
+              mamulKod: (rec as Malzeme)?.ozelKod ?? null,
+            })
+            const recRenk = (rec as unknown as { renk?: string | null } | undefined)?.renk ?? null
+            if (kod && recRenk) {
+              renkApi
+                .list()
+                .then((ls) => {
+                  const rk = ls.find((r) => r.ad === recRenk)
+                  updateKalem(p.data.key, rk ? { varyant1RenkId: rk.id, varyant1RenkKod: rk.kod, varyant1RenkAd: rk.ad } : { varyant1RenkAd: recRenk })
+                })
+                .catch(() => updateKalem(p.data.key, { varyant1RenkAd: recRenk }))
+            }
             // Seçim yapıldıysa otomatik sonraki (Kg) hücreye geç
             if (kod && p.node.rowIndex != null) focusNextCell('malzemeKod', p.node.rowIndex)
           }}
@@ -1311,6 +1335,51 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
     ? [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }, { key: 'kk-giris', label: 'Kalite Kontrol Girişleri', onClick: () => setKkSecimModalAcik(true) }]
     : [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }]
 
+  const aktifVaryant = useMemo(
+    () => kalemler.find((k) => k.key === aktifKalemKey && k.mamulKod) ?? null,
+    [kalemler, aktifKalemKey],
+  )
+  const bedenDagilimi = useMemo(() => {
+    if (!aktifVaryant) return [] as { ebat: string; miktar: number }[]
+    const m = new Map<string, number>()
+    for (const k of kalemler) {
+      if (!k.mamulKod || k.mamulKod !== aktifVaryant.mamulKod) continue
+      if ((k.varyant1RenkAd || '') !== (aktifVaryant.varyant1RenkAd || '')) continue
+      const ebat = (k.ebat ?? '').trim() || '-'
+      m.set(ebat, (m.get(ebat) ?? 0) + (k.adet || k.kg || k.mt || 0))
+    }
+    return [...m.entries()].map(([ebat, miktar]) => ({ ebat, miktar }))
+  }, [kalemler, aktifVaryant])
+
+  const varyantPanel = aktifVaryant ? (
+    <div className="!w-[240px] !shrink-0 !border !border-gray-200 !rounded-sm !p-2 !overflow-auto">
+      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Varyant Beden Dağılımı</div>
+      <div className="!text-[12px] !font-semibold !truncate" title={aktifVaryant.mamulKod ?? ''}>{aktifVaryant.mamulKod}</div>
+      <div className="!text-[11px] !text-[#6b7280] !mb-2 !truncate">{aktifVaryant.varyant1RenkAd || 'Renk belirtilmemiş'}</div>
+      {bedenDagilimi.length === 0 ? (
+        <div className="!text-[10px] !text-gray-400">Bu varyant için beden satırı yok</div>
+      ) : (
+        <table className="!w-full !border-collapse">
+          <thead>
+            <tr className="!bg-gray-50">
+              <th className="!text-left !text-[10px] !font-bold !uppercase !text-[#333] !px-1.5 !py-1 !border-b !border-gray-200">Beden</th>
+              <th className="!text-right !text-[10px] !font-bold !uppercase !text-[#333] !px-1.5 !py-1 !border-b !border-gray-200">Miktar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bedenDagilimi.map((b) => (
+              <tr key={b.ebat} className="odd:!bg-white even:!bg-gray-50/40">
+                <td className="!px-1.5 !py-1 !text-[11px] !border-b !border-gray-100">{b.ebat}</td>
+                <td className="!px-1.5 !py-1 !text-[11px] !text-right !tabular-nums !border-b !border-gray-100">{b.miktar.toLocaleString('tr-TR')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="!text-[9px] !text-gray-400 !mt-2">Fişteki aynı renk ve beden satırlarının toplamı; satır seçtikçe güncellenir.</div>
+    </div>
+  ) : null
+
   const kolonChooserContent = (
     <div className="!flex !flex-col !gap-1 !max-h-80 !overflow-auto !min-w-40">
       {chooserCols.map((c) => (
@@ -1474,7 +1543,8 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                         </Button>
                       </div>
                     </div>
-                    <div className="kalemler-grid !flex-1 !min-h-0">
+                    <div className="!flex !flex-1 !min-h-0 !gap-1.5">
+                    <div className="kalemler-grid !flex-1 !min-h-0 !min-w-0">
                       {isCikis || isGiris ? (
                         <Dropdown menu={{ items: contextMenuItems }} trigger={['contextMenu']}>
                           <div style={{ height: '100%', width: '100%' }}>
@@ -1484,7 +1554,8 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                               theme={antTheme}
                               headerHeight={32}
                               rowHeight={30}
-                              rowSelection={{ mode: 'singleRow', enableClickSelection: true }}
+                          rowSelection={{ mode: 'singleRow', enableClickSelection: true }}
+                          onSelectionChanged={(e) => setAktifKalemKey(e.api.getSelectedRows()[0]?.key ?? null)}
                               getRowId={(p) => p.data.key}
                               localeText={agGridLocaleTR}
                               defaultColDef={kalemGridDefaultColDef}
@@ -1531,6 +1602,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                           headerHeight={32}
                           rowHeight={30}
                           rowSelection={{ mode: 'singleRow', enableClickSelection: true }}
+                          onSelectionChanged={(e) => setAktifKalemKey(e.api.getSelectedRows()[0]?.key ?? null)}
                           getRowId={(p) => p.data.key}
                           localeText={agGridLocaleTR}
                           defaultColDef={kalemGridDefaultColDef}
@@ -1568,6 +1640,8 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                           }}
                         />
                       )}
+                    </div>
+                      {varyantPanel}
                     </div>
                     <div className="!flex !items-center !justify-between !px-3 !py-2 !border-t !border-gray-100 !flex-shrink-0">
                       <div className="!flex !items-center !gap-4">

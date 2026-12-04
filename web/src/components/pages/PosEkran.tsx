@@ -8,7 +8,7 @@ import { CheckCircleFilled, CheckCircleOutlined, CrownFilled, DeleteOutlined, En
 import { cariHesapApi, type CariHesap, type CariHesapAdres } from '@/lib/cari-hesap-api'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
 import { odemeSekliApi, type OdemeSekli } from '@/lib/odeme-sekli-api'
-import { posApi, type PosAyar, type PosTarihceSatiri } from '@/lib/pos-api'
+import { posApi, type PosAyar, type PosTarihceSatiri, type PosUrun } from '@/lib/pos-api'
 import { depoBazliStokApi, type DepoBazliStokSatir } from '@/lib/depo-bazli-stok-api'
 import CariHesapKarti from './CariHesapKarti'
 
@@ -22,6 +22,12 @@ interface SepetSatir {
   ad: string
   miktar: number
   birimFiyat: number
+  barkod?: string | null
+  renk?: string | null
+  renkId?: number | null
+  renkHex?: string | null
+  ebat?: string | null
+  mamulKod?: string | null
 }
 
 let kalemSayac = 0
@@ -39,7 +45,9 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const [cariAdres, setCariAdres] = useState<CariHesapAdres | null>(null)
 
   const [barkod, setBarkod] = useState('')
-  const [sonOkuma, setSonOkuma] = useState<{ kod: string; ad: string } | null>(null)
+  const [sonOkuma, setSonOkuma] = useState<PosUrun | null>(null)
+  const [sonOkumaKaynak, setSonOkumaKaynak] = useState<'okuma' | 'satir'>('okuma')
+  const [seciliSatirKey, setSeciliSatirKey] = useState<string | null>(null)
   const [sepet, setSepet] = useState<SepetSatir[]>([])
 
   const [odemeler, setOdemeler] = useState<{ key: string; odemeSekliId: number; tutar: number }[]>([])
@@ -82,6 +90,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const sadakatPuani = 0
 
   useEffect(() => {
+    // Lokasyon sunucu tarafında çözülür: giriş yapan kullanıcının bağlı POS terminali.
     posApi
       .ayarlar()
       .then(async (a) => {
@@ -112,11 +121,44 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
 
   const sepetToplami = (liste: SepetSatir[]) => Math.round(liste.reduce((a, s) => a + s.miktar * s.birimFiyat, 0) * 100) / 100
 
-  const sepeteEkle = (m: { id: number; kod: string; ad: string; fiyat: number | null }) => {
-    const mevcut = sepet.find((s) => s.malzemeId === m.id)
+  const sepeteEkle = (m: {
+    id: number
+    kod: string
+    ad: string
+    fiyat?: number | null
+    barkod?: string | null
+    renk?: string | null
+    renkId?: number | null
+    renkHex?: string | null
+    ebat?: string | null
+    mamul?: { kod: string; ad: string } | null
+  }) => {
+    // Aynı ürünün farklı renk/bedenleri AYNI sepette ayrı satır kalır (beden bazlı satış raporu için).
+    const mevcut = sepet.find(
+      (s) =>
+        s.malzemeId === m.id &&
+        (s.renk ?? null) === (m.renk ?? null) &&
+        (s.ebat ?? null) === (m.ebat ?? null),
+    )
     const yeni = mevcut
       ? sepet.map((s) => (s === mevcut ? { ...s, miktar: s.miktar + 1 } : s))
-      : [...sepet, { key: `k${++kalemSayac}`, malzemeId: m.id, kod: m.kod, ad: m.ad, miktar: 1, birimFiyat: m.fiyat ?? 0 }]
+      : [
+          ...sepet,
+          {
+            key: `k${++kalemSayac}`,
+            malzemeId: m.id,
+            kod: m.kod,
+            ad: m.ad,
+            miktar: 1,
+            birimFiyat: m.fiyat ?? 0,
+            barkod: m.barkod ?? null,
+            renk: m.renk ?? null,
+            renkId: m.renkId ?? null,
+            renkHex: m.renkHex ?? null,
+            ebat: m.ebat ?? null,
+            mamulKod: m.mamul?.kod ?? null,
+          },
+        ]
     setSepet(yeni)
     setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
   }
@@ -127,7 +169,9 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     if (!kod) return
     try {
       const urun = await posApi.barkodAra(kod)
-      setSonOkuma({ kod: urun.kod, ad: urun.ad })
+      setSonOkuma(urun)
+      setSonOkumaKaynak('okuma')
+      setSeciliSatirKey(null)
       sepeteEkle(urun)
       if (urun.fiyat == null) message.warning(`${urun.kod} için satış fiyatı tanımlı değil — fiyatı elle girin`)
     } catch (e) {
@@ -137,9 +181,27 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     setTimeout(() => barkodRef.current?.focus(), 0)
   }
 
+  // Sepet satırına tıklanınca bilgi paneli o satırın ürününe döner (taze bilgi için sunucudan sorulur).
+  const satirSec = async (s: SepetSatir) => {
+    setSeciliSatirKey(s.key)
+    try {
+      const urun = await posApi.barkodAra(s.barkod || s.kod)
+      setSonOkuma(urun)
+      setSonOkumaKaynak('satir')
+    } catch {
+      setSonOkuma({ id: s.malzemeId, kod: s.kod, ad: s.ad, barkod: s.barkod ?? null, pluKodu: null, hesapBirimi: null, renk: s.renk ?? null, renkHex: s.renkHex ?? null, ebat: s.ebat ?? null, kategori: null, sezon: null, ozelKod: null, mamul: s.mamulKod ? { kod: s.mamulKod, ad: '' } : null, fiyat: s.birimFiyat, doviz: 'TRY' })
+      setSonOkumaKaynak('satir')
+    }
+    barkodRef.current?.focus()
+  }
+
   const satirSil = (key: string) => {
     const yeni = sepet.filter((s) => s.key !== key)
     setSepet(yeni)
+    if (seciliSatirKey === key) {
+      setSeciliSatirKey(null)
+      setSonOkuma(null)
+    }
     setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
   }
 
@@ -264,7 +326,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     try {
       const sonuc = await posApi.satis({
         cariHesapKodu: cari?.kod ?? hedefCari,
-        kalemler: sepet.map((s) => ({ malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat })),
+        kalemler: sepet.map((s) => ({ malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat, renkId: s.renkId ?? null, beden: s.ebat ?? null })),
         odemeler: liste.map((o) => ({ odemeSekliId: o.odemeSekliId, tutar: o.tutar })),
       })
       message.success(`Satış tamam — İrsaliye No: ${sonuc.irsaliyeNo} (${para(sonuc.toplam)} ₺)`)
@@ -387,6 +449,19 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
         {/* Kolon 1: Müşteri */}
         <div className={panelSinif} style={{ width: '30%', minWidth: 280 }}>
           <div className={ustBar}>
+            {ayar?.terminal && (
+              <span
+                className="!inline-flex !items-center !gap-1 !px-2 !py-0.5 !rounded-full !bg-emerald-50 !border !border-emerald-200 !text-[11px] !font-bold !text-emerald-700"
+                title={`Terminal: ${ayar.terminal.kod}`}
+              >
+                🧾 {ayar.terminal.ad}
+              </span>
+            )}
+            {ayar?.depo && (
+              <span className="!inline-flex !items-center !gap-1 !px-2 !py-0.5 !rounded-full !bg-sky-50 !border !border-sky-200 !text-[11px] !font-bold !text-sky-700">
+                📦 Depo: {ayar.depo.ad}
+              </span>
+            )}
             <Button size="small" className="!text-[11px] !h-7" onClick={acYeniCariModal}>Yeni Müşteri</Button>
             <Button size="small" className="!text-[11px] !h-7" onClick={() => acMusteriModal(cari?.ad ?? '')}>Değiştir</Button>
             <Button size="small" type="primary" className="!text-[11px] !h-7" onClick={() => acMusteriModal('', true)}>Müşteri Ara</Button>
@@ -470,10 +545,42 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
               <div className="!border !border-amber-200 !bg-amber-50 !rounded-sm !p-2">
                 <div className="!text-[14px] !font-bold">{sonOkuma.kod}</div>
                 <div className="!text-[12px] !text-[#374151]">{sonOkuma.ad}</div>
-                <div className="!text-[10px] !text-[#9ca3af] !mt-1">Sepete eklendi — miktar artırmak için tekrar okutun</div>
+                <div className="!mt-1.5 !flex !flex-wrap !gap-1 !items-center">
+                  {sonOkuma.mamul && (
+                    <span className="!inline-flex !items-center !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-200 !text-[10px] !text-[#374151]" title={sonOkuma.mamul.ad}>
+                      Mamül: {sonOkuma.mamul.kod}
+                    </span>
+                  )}
+                  {sonOkuma.renk && (
+                    <span className="!inline-flex !items-center !gap-1 !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-200 !text-[10px] !text-[#374151]">
+                      {sonOkuma.renkHex && <span className="!inline-block !w-2.5 !h-2.5 !rounded-full !border !border-gray-300" style={{ background: sonOkuma.renkHex }} />}
+                      Renk: {sonOkuma.renk}
+                    </span>
+                  )}
+                  {sonOkuma.ebat && (
+                    <span className="!inline-flex !items-center !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-200 !text-[10px] !text-[#374151]">
+                      Beden: {sonOkuma.ebat}
+                    </span>
+                  )}
+                  {sonOkuma.kategori && (
+                    <span className="!inline-flex !items-center !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-200 !text-[10px] !text-[#374151]">{sonOkuma.kategori}</span>
+                  )}
+                  {sonOkuma.sezon && (
+                    <span className="!inline-flex !items-center !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-200 !text-[10px] !text-[#374151]">{sonOkuma.sezon}</span>
+                  )}
+                  {sonOkuma.hesapBirimi && (
+                    <span className="!inline-flex !items-center !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-200 !text-[10px] !text-[#9ca3af]">{sonOkuma.hesapBirimi}</span>
+                  )}
+                </div>
+                <div className={`!mt-1.5 !text-[13px] !font-bold !tabular-nums ${sonOkuma.fiyat == null ? '!text-red-500' : '!text-gray-800'}`}>
+                  {sonOkuma.fiyat != null ? `${para(sonOkuma.fiyat)} ₺` : 'Satış fiyatı tanımlı değil'}
+                </div>
+                <div className="!text-[10px] !text-[#9ca3af] !mt-1">
+                  {sonOkumaKaynak === 'satir' ? 'Sepet satırı seçildi — bilgi için satıra tıklayın' : 'Sepete eklendi — miktar artırmak için tekrar okutun'}
+                </div>
               </div>
             ) : (
-              <div className="!text-[11px] !text-[#9ca3af]">Okutulan ürünün kodu ve adı burada görünür.</div>
+              <div className="!text-[11px] !text-[#9ca3af]">Okutulan ürünün kodu, adı ve varyant bilgileri burada görünür.</div>
             )}
           </div>
         </div>
@@ -490,9 +597,22 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
               sepet.map((s) => (
                 <div
                   key={s.key}
-                  className="!px-2.5 !py-2 !rounded-md !border !border-gray-200 !bg-white hover:!border-amber-300 hover:!shadow-sm !transition-shadow !flex !items-center !gap-2"
+                  onClick={() => satirSec(s)}
+                  className={`cursor-pointer !px-2.5 !py-2 !rounded-md !border !transition-shadow !flex !items-center !gap-2 ${
+                    seciliSatirKey === s.key
+                      ? '!border-amber-400 !bg-amber-50/60 !shadow-sm'
+                      : '!border-gray-200 !bg-white hover:!border-amber-300 hover:!shadow-sm'
+                  }`}
                 >
-                  <div className="!min-w-0 !flex-1 !text-[12px] !font-semibold !text-gray-800 !truncate" title={s.ad}>{s.ad}</div>
+                  <div className="!min-w-0 !flex-1 !flex !flex-col">
+                    <div className="!text-[12px] !font-semibold !text-gray-800 !truncate" title={s.ad}>{s.ad}</div>
+                    {(s.renk || s.ebat || s.mamulKod) && (
+                      <div className="!inline-flex !items-center !gap-1.5 !text-[10px] !text-gray-400 !truncate">
+                        {s.renkHex && <span className="!inline-block !w-2 !h-2 !rounded-full !border !border-gray-300 !flex-shrink-0" style={{ background: s.renkHex }} />}
+                        {[s.mamulKod, s.renk, s.ebat].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                  </div>
                   <button
                     className="!cursor-pointer !min-w-[38px] !h-7 !px-1.5 !rounded !border !border-gray-300 !bg-white hover:!border-amber-400 hover:!bg-amber-50 !text-[13px] !font-bold !tabular-nums !flex-shrink-0"
                     title="Miktarı değiştirmek için tıklayın"

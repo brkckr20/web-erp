@@ -3,6 +3,8 @@ export class PosKalemDto {
   miktar: number | string
   birimFiyat?: number | string | null
   aciklama?: string | null
+  renkId?: number | null
+  beden?: string | null
 }
 
 export class PosOdemeDto {
@@ -15,4 +17,15 @@ export class PosSatisDto {
   kalemler: PosKalemDto[]
   odemeler: PosOdemeDto[]
   aciklama?: string | null
+  terminalId?: number | null
+}
+
+export class PosTerminalDto {
+  kod?: string
+  ad: string
+  depoId?: number | null
+  kasaKodu?: string | null
+  varsayilanCari?: string | null
+  aktif?: boolean
+  sira?: number
 }

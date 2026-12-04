@@ -35,6 +35,7 @@ export interface Kullanici {
   cariHesapKodu: string | null
   yetkiliAdi: string | null
   kasaKodu: string | null
+  posTerminalId?: number | null
   departmanKodu: string | null
   personelKodu: string | null
   masrafYeri: string | null

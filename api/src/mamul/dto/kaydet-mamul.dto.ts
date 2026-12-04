@@ -17,4 +17,6 @@ export class KaydetMamulDto {
   aciklama?: string | null
   kayitYapan?: string | null
   varyantlar: MamulVaryantDto[]
+  renkSira?: number[]
+  bedenSira?: number[]
 }

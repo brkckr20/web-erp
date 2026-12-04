@@ -7,6 +7,7 @@ import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolb
 import { kullaniciApi } from '@/lib/kullanici-api'
 import type { CreateKullanici, KullaniciSeri, KullaniciTasarim } from '@/lib/kullanici-api'
 import { rolApi } from '@/lib/rol-api'
+import { posApi, type PosTerminal } from '@/lib/pos-api'
 import { masrafYeriApi, type MasrafYeri } from '@/lib/masraf-yeri-api'
 import { useKirli } from '@/lib/kirli'
 import { hataMetni } from '@/lib/hata'
@@ -29,6 +30,7 @@ const emptyData: CreateKullanici = {
   cariHesapKodu: '',
   yetkiliAdi: '',
   kasaKodu: '',
+  posTerminalId: null,
   departmanKodu: '',
   personelKodu: '',
   masrafYeri: '',
@@ -62,6 +64,7 @@ interface KullaniciKartiProps {
 export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciKartiProps) {
   const { message, modal } = App.useApp()
   const [form, setForm] = useState<CreateKullanici>(emptyData)
+  const [posTerminaller, setPosTerminaller] = useState<PosTerminal[]>([])
   const [id, setId] = useState<number | null>(null)
   const [rolSecenekleri, setRolSecenekleri] = useState<{ id: number; ad: string }[]>([])
   const [masrafYerleri, setMasrafYerleri] = useState<MasrafYeri[]>([])
@@ -95,6 +98,10 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
     }
   }, [kod])
 
+  useEffect(() => {
+    posApi.terminaller().then(setPosTerminaller).catch(() => setPosTerminaller([]))
+  }, [])
+
   const loadByKod = useCallback(async (kod: string) => {
     setLoading(true)
     try {
@@ -110,6 +117,7 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
         cariHesapKodu: data.cariHesapKodu ?? '',
         yetkiliAdi: data.yetkiliAdi ?? '',
         kasaKodu: data.kasaKodu ?? '',
+        posTerminalId: data.posTerminalId ?? null,
         departmanKodu: data.departmanKodu ?? '',
         personelKodu: data.personelKodu ?? '',
         masrafYeri: data.masrafYeri ?? '',
@@ -402,6 +410,17 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
                         <div className="!space-y-2.5">
                           <FormField label="Kasa Kodu">
                             <Input size="small" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />} value={form.kasaKodu} onChange={(e) => set('kasaKodu', e.target.value)} className="!text-[11px]" />
+                          </FormField>
+                          <FormField label="POS Terminali">
+                            <Select
+                              size="small"
+                              allowClear
+                              className="!w-full !text-[11px]"
+                              placeholder="Bu kullanıcının kasa noktası"
+                              value={form.posTerminalId ?? undefined}
+                              onChange={(v) => set('posTerminalId', v ?? null)}
+                              options={posTerminaller.map((t) => ({ value: t.id, label: `${t.kod} - ${t.ad}${t.depo ? ` (${t.depo.ad})` : ''}` }))}
+                            />
                           </FormField>
                           <FormField label="Departman Kodu">
                             <Input size="small" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />} value={form.departmanKodu} onChange={(e) => set('departmanKodu', e.target.value)} className="!text-[11px]" />

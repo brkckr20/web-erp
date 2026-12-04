@@ -1,12 +1,12 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { App, AutoComplete, Button, Checkbox, Input, InputNumber, Modal, Select, Spin, Tabs } from 'antd'
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
+import { App, AutoComplete, Button, Input, InputNumber, Modal, Select, Spin, Tabs } from 'antd'
+import { DeleteOutlined, DownOutlined, HolderOutlined, PlusOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import SearchableMarkaSelect from '@/components/shared/SearchableMarkaSelect'
 import { mamulApi } from '@/lib/mamul-api'
-import type { MamulDetay, MamulVaryant, MamulVaryantDto } from '@/lib/mamul-api'
+import type { MamulDetay, MamulVaryantDto } from '@/lib/mamul-api'
 import { renkApi, type CreateRenk, type Renk } from '@/lib/renk-api'
 import { bedenApi, type Beden } from '@/lib/beden-api'
 import { malzemeApi } from '@/lib/malzeme-api'
@@ -27,15 +27,27 @@ interface FormState {
 const bosForm: FormState = { kod: '', ad: '', kategori: '', sezon: '', markaId: null, kdvGenel: '%20', kampanyaGrubu: '', aciklama: '' }
 
 interface Hucre {
-  fiyat: number | null
+  fiyatMetni: string
   barkod: string
-  secili: boolean
 }
 
 const hucreKey = (renkId: number, bedenId: number) => `${renkId}|${bedenId}`
 
-/** Backend'deki varyant kodu üretim kuralının istemci kopyası (placeholder için). */
-const sfx = (s: string) => (s ?? '').toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 12)
+const trSayi = (s: string): number | null => {
+  const t = s.trim()
+  if (!t) return null
+  const n = Number(t.replace(/\./g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
+
+/** Kayıtlı sırayı esas alır; listede yeni çıkan id'ler sona eklenir. */
+const sirala = (kayitli: number[] | undefined, gelenIds: number[]): number[] => {
+  const gelen = [...new Set(gelenIds)]
+  if (!kayitli || kayitli.length === 0) return gelen
+  const bas = kayitli.filter((id) => gelen.includes(id))
+  const kalan = gelen.filter((id) => !bas.includes(id))
+  return [...bas, ...kalan]
+}
 
 const kdvOptions = ['%0', '%1', '%8', '%10', '%20'].map((v) => ({ value: v, label: v }))
 
@@ -60,9 +72,10 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
   const [seciliRenkler, setSeciliRenkler] = useState<number[]>([])
   const [seciliBedenler, setSeciliBedenler] = useState<number[]>([])
   const [hucreler, setHucreler] = useState<Record<string, Hucre>>({})
-  const [mevcutlar, setMevcutlar] = useState<Record<string, MamulVaryant>>({})
   const [kategoriOncekler, setKategoriOncekler] = useState<string[]>([])
   const [topluFiyat, setTopluFiyat] = useState<number | null>(null)
+  const [barkodOnek, setBarkodOnek] = useState('')
+  const [barkodUretiliyor, setBarkodUretiliyor] = useState(false)
   const [renkEkleAcik, setRenkEkleAcik] = useState(false)
   const [yeniRenkKod, setYeniRenkKod] = useState('')
   const [yeniRenkAd, setYeniRenkAd] = useState('')
@@ -70,6 +83,10 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
   const [bedenEkleAcik, setBedenEkleAcik] = useState(false)
   const [yeniBedenKod, setYeniBedenKod] = useState('')
   const [eklemeYapiliyor, setEklemeYapiliyor] = useState(false)
+  const [dragRenkId, setDragRenkId] = useState<number | null>(null)
+  const [overRenkId, setOverRenkId] = useState<number | null>(null)
+  const [dragBedenId, setDragBedenId] = useState<number | null>(null)
+  const [overBedenId, setOverBedenId] = useState<number | null>(null)
 
   const { kirli, temizle } = useKirli([form, hucreler, seciliRenkler, seciliBedenler])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
@@ -96,25 +113,21 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
       aciklama: d.aciklama ?? '',
     })
     const yeniHucreler: Record<string, Hucre> = {}
-    const yeniMevcut: Record<string, MamulVaryant> = {}
     const rkIds: number[] = []
     const bdIds: number[] = []
     for (const v of d.varyantlar) {
       if (v.renkId == null || v.bedenId == null) continue
       const key = hucreKey(v.renkId, v.bedenId)
-      yeniMevcut[key] = v
       yeniHucreler[key] = {
-        fiyat: v.fiyat != null ? Number(v.fiyat) : null,
+        fiyatMetni: v.fiyat != null ? Number(v.fiyat).toFixed(2).replace('.', ',') : '',
         barkod: v.barkod ?? '',
-        secili: v.kullanimda,
       }
       rkIds.push(v.renkId)
       bdIds.push(v.bedenId)
     }
     setHucreler(yeniHucreler)
-    setMevcutlar(yeniMevcut)
-    setSeciliRenkler([...new Set(rkIds)])
-    setSeciliBedenler([...new Set(bdIds)])
+    setSeciliRenkler(sirala(d.varyantSira?.renkler, rkIds))
+    setSeciliBedenler(sirala(d.varyantSira?.bedenler, bdIds))
   }, [])
 
   const yukle = useCallback(async (mamulId: number) => {
@@ -134,7 +147,6 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
     setKayitId(null)
     setForm(bosForm)
     setHucreler({})
-    setMevcutlar({})
     setSeciliRenkler([])
     setSeciliBedenler([])
     if (uretKod) {
@@ -182,17 +194,65 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((prev) => ({ ...prev, [key]: value }))
 
-  const hucreGet = (renkId: number, bedenId: number): Hucre => hucreler[hucreKey(renkId, bedenId)] ?? { fiyat: null, barkod: '', secili: false }
+  const hucreGet = (renkId: number, bedenId: number): Hucre => hucreler[hucreKey(renkId, bedenId)] ?? { fiyatMetni: '', barkod: '' }
 
   const hucreSet = (renkId: number, bedenId: number, patch: Partial<Hucre>) =>
     setHucreler((prev) => {
       const key = hucreKey(renkId, bedenId)
-      const cur = prev[key] ?? { fiyat: null, barkod: '', secili: false }
+      const cur = prev[key] ?? { fiyatMetni: '', barkod: '' }
       return { ...prev, [key]: { ...cur, ...patch } }
     })
 
-  const satirRenkler = useMemo(() => renkler.filter((r) => seciliRenkler.includes(r.id)), [renkler, seciliRenkler])
-  const sutunBedenler = useMemo(() => bedenler.filter((b) => seciliBedenler.includes(b.id)), [bedenler, seciliBedenler])
+  const satirRenkler = useMemo(
+    () => seciliRenkler.map((id) => renkler.find((r) => r.id === id)).filter((r): r is Renk => !!r),
+    [renkler, seciliRenkler],
+  )
+  const sutunBedenler = useMemo(
+    () => seciliBedenler.map((id) => bedenler.find((b) => b.id === id)).filter((b): b is Beden => !!b),
+    [bedenler, seciliBedenler],
+  )
+
+  const renkEkle = (id: number) => setSeciliRenkler((p) => (p.includes(id) ? p : [...p, id]))
+  const renkSil = (id: number) => setSeciliRenkler((p) => p.filter((x) => x !== id))
+  const renkTasi = (id: number, yon: -1 | 1) =>
+    setSeciliRenkler((p) => {
+      const i = p.indexOf(id)
+      const j = i + yon
+      if (i < 0 || j < 0 || j >= p.length) return p
+      const next = [...p]
+      ;[next[i], next[j]] = [next[j], next[i]]
+      return next
+    })
+  const renkBirak = (hedefId: number, ustune: boolean) =>
+    setSeciliRenkler((p) => {
+      if (dragRenkId === null) return p
+      const next = p.filter((x) => x !== dragRenkId)
+      const j = next.indexOf(hedefId)
+      if (j < 0) return p
+      next.splice(ustune ? j : j + 1, 0, dragRenkId)
+      return next
+    })
+
+  const bedenEkle = (id: number) => setSeciliBedenler((p) => (p.includes(id) ? p : [...p, id]))
+  const bedenSil = (id: number) => setSeciliBedenler((p) => p.filter((x) => x !== id))
+  const bedenTasi = (id: number, yon: -1 | 1) =>
+    setSeciliBedenler((p) => {
+      const i = p.indexOf(id)
+      const j = i + yon
+      if (i < 0 || j < 0 || j >= p.length) return p
+      const next = [...p]
+      ;[next[i], next[j]] = [next[j], next[i]]
+      return next
+    })
+  const bedenBirak = (hedefId: number, ustune: boolean) =>
+    setSeciliBedenler((p) => {
+      if (dragBedenId === null) return p
+      const next = p.filter((x) => x !== dragBedenId)
+      const j = next.indexOf(hedefId)
+      if (j < 0) return p
+      next.splice(ustune ? j : j + 1, 0, dragBedenId)
+      return next
+    })
 
   const renkSecenekleri = useMemo(
     () => renkler.map((r) => ({ value: r.id, label: `${r.kod} - ${r.ad}` })),
@@ -276,22 +336,6 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
     }
   }
 
-  // Renk/beden hiç seçilmezse tek SKU'luk ürün için "Standart" kombinasyon kullanılır.
-  const standartKombinasyon = async (): Promise<{ renkId: number; bedenId: number }> => {
-    let renk = renkler.find((r) => r.kod.toUpperCase() === 'STD' || r.ad.toUpperCase() === 'STANDART')
-    if (!renk) {
-      renk = await renkApi.create(bosRenkKaydi('STD', 'Standart', null))
-      await yenileRenkler()
-    }
-    let beden = bedenler.find((b) => b.kod.toUpperCase() === 'STD' || b.kod.toUpperCase() === 'STANDART')
-    if (!beden) {
-      const sira = bedenler.length > 0 ? Math.max(...bedenler.map((b) => b.sira)) + 1 : 0
-      beden = await bedenApi.create({ kod: 'Standart', sira, kullanimda: true })
-      await yenileBedenler()
-    }
-    return { renkId: renk.id, bedenId: beden.id }
-  }
-
   const handleKodAra = async () => {
     const kod = form.kod.trim()
     if (!kod) return
@@ -313,7 +357,7 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
     for (const renkId of seciliRenkler) {
       for (const bedenId of seciliBedenler) {
         const h = hucreGet(renkId, bedenId)
-        if (h.secili) out.push({ renkId, bedenId, fiyat: h.fiyat, barkod: h.barkod.trim() || null })
+        out.push({ renkId, bedenId, fiyat: trSayi(h.fiyatMetni), barkod: h.barkod.trim() || null })
       }
     }
     return out
@@ -326,13 +370,7 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
     }
     setSaving(true)
     try {
-      let varyantlar = varyantlariTopla()
-      let standartNot = ''
-      if (seciliRenkler.length === 0 || seciliBedenler.length === 0) {
-        const std = await standartKombinasyon()
-        varyantlar = [{ renkId: std.renkId, bedenId: std.bedenId, fiyat: topluFiyat, barkod: null }]
-        standartNot = ' Renk/beden seçilmedi, "Standart" kombinasyon kullanıldı.'
-      }
+      const varyantlar = varyantlariTopla()
       const detay = await mamulApi.kaydet({
         id: kayitId ?? undefined,
         kod: form.kod.trim() || undefined,
@@ -344,9 +382,11 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
         kampanyaGrubu: form.kampanyaGrubu.trim() || null,
         aciklama: form.aciklama.trim() || null,
         varyantlar,
+        renkSira: seciliRenkler,
+        bedenSira: seciliBedenler,
       })
       uyguladoldur(detay)
-      message.success(`Mamül kaydedildi - ${detay.varyantlar.filter((v) => v.kullanimda).length} satış varyantı kasaya hazır.${standartNot}`)
+      message.success(`Mamül kaydedildi - ${detay.varyantlar.filter((v) => v.kullanimda).length} satış varyantı kasaya hazır.`)
       temizle()
     } catch (e) {
       message.error(extractApiMessage(e, 'Kayıt sırasında hata oluştu'))
@@ -375,15 +415,15 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
   const handleSil = () => {
     if (!kayitId) return
     modal.confirm({
-      title: 'Mamülü Pasife Al',
-      content: `"${form.kod}" ve tüm varyantları pasife alınacak. Kasada görünmez. Onaylıyor musunuz?`,
-      okText: 'Evet, Pasife Al',
+      title: 'Mamülü Sil',
+      content: `"${form.kod}" ve tüm varyantları kalıcı olarak silinecek. Bu işlem geri alınamaz. Sipariş/irsaliye/reçete gibi kayıtlarda kullanılan mamüller silinemez. Onaylıyor musunuz?`,
+      okText: 'Evet, Sil',
       cancelText: 'İptal',
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
-          await mamulApi.pasifeAl(kayitId)
-          message.success('Mamül pasife alındı')
+          const r = await mamulApi.sil(kayitId)
+          message.success(r.mesaj ?? 'Mamül silindi')
           await yeniSifirla(true)
         } catch (e) {
           message.error(extractApiMessage(e))
@@ -414,81 +454,192 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
       for (const renkId of seciliRenkler) {
         for (const bedenId of seciliBedenler) {
           const key = hucreKey(renkId, bedenId)
-          const cur = next[key] ?? { fiyat: null, barkod: '', secili: false }
-          next[key] = { ...cur, fiyat: topluFiyat, secili: true }
+          const cur = next[key] ?? { fiyatMetni: '', barkod: '' }
+          next[key] = { ...cur, fiyatMetni: topluFiyat.toFixed(2).replace('.', ',') }
         }
       }
       return next
     })
   }
 
-  const matrisUst = (
-    <div className="!flex !flex-wrap !items-center !gap-3 !mb-2">
-      <div className="!flex !items-center !gap-1.5">
-        <label className="!text-[10px] !font-semibold !uppercase !text-[#333]">Renkler</label>
-        <Select
-          mode="multiple"
-          size="small"
-          showSearch
-          value={seciliRenkler}
-          onChange={setSeciliRenkler}
-          options={renkSecenekleri}
-          optionFilterProp="label"
-          maxTagCount="responsive"
-          placeholder="Renk seç..."
-          className="!min-w-[220px] !max-w-[380px] !text-[11px]"
-        />
-        <Button size="small" icon={<PlusOutlined />} onClick={() => setRenkEkleAcik(true)} title="Yeni renk tanımı ekle" className="!h-6 !w-6 !min-w-0" />
+  const seciliSatirSinifi = (over: boolean) =>
+    `!flex !items-center !gap-2 !border !rounded-sm !px-2 !py-1 ${over ? '!border-[#FF9933] !bg-[#FFF4E0]' : '!border-transparent'} odd:!bg-white even:!bg-gray-50/40`
+
+  const renkBedenBolumu = (
+    <div className="!space-y-2">
+      <div className="!grid !grid-cols-2 !gap-3">
+        <div className="!border !border-gray-100 !rounded-sm !p-2.5 !space-y-1.5">
+          <div className="!flex !items-center !gap-1.5">
+            <span className="!text-[10px] !font-bold !uppercase !text-[#333] !whitespace-nowrap">Renk Ekle</span>
+            <Select
+              size="small"
+              showSearch
+              value={undefined}
+              placeholder="Renk ara..."
+              optionFilterProp="label"
+              onChange={(v: number) => renkEkle(v)}
+              options={renkSecenekleri.filter((o) => !seciliRenkler.includes(o.value))}
+              className="!flex-1 !text-[11px]"
+            />
+            <Button size="small" icon={<PlusOutlined />} onClick={() => setRenkEkleAcik(true)} title="Yeni renk tanımı ekle" className="!h-6 !w-6 !min-w-0" />
+          </div>
+          {satirRenkler.length === 0 ? (
+            <div className="!text-[10px] !text-gray-400 !py-3 !text-center !border !border-dashed !border-gray-200 !rounded-sm">Henüz renk eklenmedi</div>
+          ) : (
+            satirRenkler.map((r) => (
+              <div
+                key={r.id}
+                draggable
+                onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragRenkId(r.id) }}
+                onDragOver={(e) => { e.preventDefault(); if (dragRenkId !== null && dragRenkId !== r.id) setOverRenkId(r.id) }}
+                onDragLeave={() => setOverRenkId((cur) => (cur === r.id ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  renkBirak(r.id, e.clientY < rect.top + rect.height / 2)
+                  setDragRenkId(null); setOverRenkId(null)
+                }}
+                onDragEnd={() => { setDragRenkId(null); setOverRenkId(null) }}
+                className={seciliSatirSinifi(overRenkId === r.id)}
+              >
+                <HolderOutlined className="!text-gray-400 !cursor-move" />
+                <span className="!inline-block !w-3 !h-3 !rounded-full !border !border-gray-300 !shrink-0" style={{ background: r.renk || '#fff' }} />
+                <span className="!text-[11px] !flex-1 !truncate">{r.kod} - {r.ad}</span>
+                <Button size="small" type="text" icon={<UpOutlined />} className="!h-5 !w-5 !min-w-0" title="Yukarı" onClick={() => renkTasi(r.id, -1)} />
+                <Button size="small" type="text" icon={<DownOutlined />} className="!h-5 !w-5 !min-w-0" title="Aşağı" onClick={() => renkTasi(r.id, 1)} />
+                <Button size="small" type="text" danger icon={<DeleteOutlined />} className="!h-5 !w-5 !min-w-0" title="Kaldır" onClick={() => renkSil(r.id)} />
+              </div>
+            ))
+          )}
+        </div>
+        <div className="!border !border-gray-100 !rounded-sm !p-2.5 !space-y-1.5">
+          <div className="!flex !items-center !gap-1.5">
+            <span className="!text-[10px] !font-bold !uppercase !text-[#333] !whitespace-nowrap">Beden Ekle</span>
+            <Select
+              size="small"
+              showSearch
+              value={undefined}
+              placeholder="Beden ara..."
+              optionFilterProp="label"
+              onChange={(v: number) => bedenEkle(v)}
+              options={bedenSecenekleri.filter((o) => !seciliBedenler.includes(o.value))}
+              className="!flex-1 !text-[11px]"
+            />
+            <Button size="small" icon={<PlusOutlined />} onClick={() => setBedenEkleAcik(true)} title="Yeni beden tanımı ekle" className="!h-6 !w-6 !min-w-0" />
+          </div>
+          {sutunBedenler.length === 0 ? (
+            <div className="!text-[10px] !text-gray-400 !py-3 !text-center !border !border-dashed !border-gray-200 !rounded-sm">Henüz beden eklenmedi</div>
+          ) : (
+            sutunBedenler.map((b) => (
+              <div
+                key={b.id}
+                draggable
+                onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragBedenId(b.id) }}
+                onDragOver={(e) => { e.preventDefault(); if (dragBedenId !== null && dragBedenId !== b.id) setOverBedenId(b.id) }}
+                onDragLeave={() => setOverBedenId((cur) => (cur === b.id ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  bedenBirak(b.id, e.clientY < rect.top + rect.height / 2)
+                  setDragBedenId(null); setOverBedenId(null)
+                }}
+                onDragEnd={() => { setDragBedenId(null); setOverBedenId(null) }}
+                className={seciliSatirSinifi(overBedenId === b.id)}
+              >
+                <HolderOutlined className="!text-gray-400 !cursor-move" />
+                <span className="!text-[11px] !flex-1 !truncate">{b.kod}</span>
+                <Button size="small" type="text" icon={<UpOutlined />} className="!h-5 !w-5 !min-w-0" title="Yukarı" onClick={() => bedenTasi(b.id, -1)} />
+                <Button size="small" type="text" icon={<DownOutlined />} className="!h-5 !w-5 !min-w-0" title="Aşağı" onClick={() => bedenTasi(b.id, 1)} />
+                <Button size="small" type="text" danger icon={<DeleteOutlined />} className="!h-5 !w-5 !min-w-0" title="Kaldır" onClick={() => bedenSil(b.id)} />
+              </div>
+            ))
+          )}
+        </div>
       </div>
-      <div className="!flex !items-center !gap-1.5">
-        <label className="!text-[10px] !font-semibold !uppercase !text-[#333]">Bedenler</label>
-        <Select
-          mode="multiple"
-          size="small"
-          showSearch
-          value={seciliBedenler}
-          onChange={setSeciliBedenler}
-          options={bedenSecenekleri}
-          optionFilterProp="label"
-          maxTagCount="responsive"
-          placeholder="Beden seç..."
-          className="!min-w-[180px] !max-w-[300px] !text-[11px]"
-        />
-        <Button size="small" icon={<PlusOutlined />} onClick={() => setBedenEkleAcik(true)} title="Yeni beden tanımı ekle" className="!h-6 !w-6 !min-w-0" />
+      <div className="!text-[10px] !text-gray-400">
+        Renk/beden işlemleri yalnızca ekranda tutulur; kalıcı kayıt &quot;Kaydet&quot; ile yapılır. Sıralama matriste bu sırayı belirler.
       </div>
     </div>
   )
 
   const matrisBosMu = satirRenkler.length === 0 || sutunBedenler.length === 0
 
+  const barkodOlustur = async () => {
+    const onek = barkodOnek.trim().toUpperCase()
+    if (!onek) {
+      message.warning('Barkod öneki girin (örn: JRN)')
+      return
+    }
+    const bosh: { renkId: number; bedenId: number }[] = []
+    for (const r of satirRenkler) {
+      for (const b of sutunBedenler) {
+        if (!hucreGet(r.id, b.id).barkod.trim()) bosh.push({ renkId: r.id, bedenId: b.id })
+      }
+    }
+    if (bosh.length === 0) {
+      message.info('Boş barkod hücresi yok')
+      return
+    }
+    setBarkodUretiliyor(true)
+    try {
+      const { barkodlar } = await mamulApi.barkodUret(onek, bosh.length)
+      setHucreler((prev) => {
+        const next = { ...prev }
+        bosh.forEach((hc, i) => {
+          const key = hucreKey(hc.renkId, hc.bedenId)
+          const cur = next[key] ?? { fiyatMetni: '', barkod: '' }
+          next[key] = { ...cur, barkod: barkodlar[i] }
+        })
+        return next
+      })
+      message.success(`${barkodlar.length} barkod üretildi: ${barkodlar[0]} – ${barkodlar[barkodlar.length - 1]}`)
+    } catch (e) {
+      message.error(extractApiMessage(e, 'Barkod üretilemedi'))
+    } finally {
+      setBarkodUretiliyor(false)
+    }
+  }
+
   const matris = (mod: 'fiyat' | 'barkod') => (
     <div>
-      {matrisUst}
       {mod === 'fiyat' && !matrisBosMu && (
         <div className="!flex !items-center !gap-1.5 !mb-2">
           <InputNumber size="small" min={0} value={topluFiyat} onChange={(v) => setTopluFiyat(v)} placeholder="₺" className="!w-24 !text-[11px]" />
           <Button size="small" onClick={topluUygula} className="!text-[10px] !h-6">Tüm hücrelere uygula</Button>
         </div>
       )}
+      {mod === 'barkod' && !matrisBosMu && (
+        <div className="!flex !items-center !gap-1.5 !mb-2">
+          <Input
+            size="small"
+            value={barkodOnek}
+            onChange={(e) => setBarkodOnek(e.target.value)}
+            placeholder="Önek (örn: JRN)"
+            className="!w-28 !text-[11px] !uppercase"
+          />
+          <Button size="small" onClick={barkodOlustur} loading={barkodUretiliyor} className="!text-[10px] !h-6">Barkod Oluştur</Button>
+          <span className="!text-[10px] !text-gray-400">Boş hücrelere, veritabanındaki son {barkodOnek.trim().toUpperCase() || '{ÖNEK}'} numarasından devam edilerek verilir.</span>
+        </div>
+      )}
       {matrisBosMu ? (
         <div className="!text-[11px] !text-gray-400 !py-6 !text-center !border !border-dashed !border-gray-200 !rounded-sm">
-          Yukarıdan renk ve beden seçin; seçilen her renk × beden kesişimi kasa için ayrı bir satış ürünü olur.
+          Genel sekmesinden renk ve beden ekleyin; seçilen her renk × beden kesişimi kasa için ayrı bir satış ürünü olur.
         </div>
       ) : (
-        <div className="!overflow-auto !max-h-[420px] !border !border-gray-200 !rounded-sm">
-          <table className="!border-collapse !w-full">
+        <div className="!overflow-auto !max-h-[420px] !border !border-gray-200 !rounded-sm !inline-block !max-w-full">
+          <table className="!border-collapse">
             <thead>
               <tr className="!bg-gray-50">
                 <th className="!sticky !left-0 !bg-gray-50 !text-[10px] !font-bold !uppercase !text-[#333] !px-2 !py-1.5 !text-left !border-b !border-r !border-gray-200 !min-w-[140px]">Renk</th>
                 {sutunBedenler.map((b) => (
-                  <th key={b.id} className="!text-[10px] !font-bold !uppercase !text-[#333] !px-1.5 !py-1.5 !text-center !border-b !border-r !border-gray-100 !whitespace-nowrap">{b.kod}</th>
+                  <th key={b.id} className="!text-[10px] !font-bold !uppercase !text-[#333] !px-1.5 !py-1.5 !text-center !border-b !border-r !border-gray-200 !min-w-[96px] !whitespace-nowrap">{b.kod}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {satirRenkler.map((r) => (
                 <tr key={r.id} className="odd:!bg-white even:!bg-gray-50/40">
-                  <td className="!sticky !left-0 !bg-inherit !px-2 !py-1 !text-[11px] !border-b !border-r !border-gray-100 !whitespace-nowrap">
+                  <td className="!sticky !left-0 !bg-inherit !px-2 !py-1 !text-[11px] !border-b !border-r !border-gray-200 !whitespace-nowrap">
                     <span className="!inline-flex !items-center !gap-1.5">
                       <span className="!inline-block !w-3 !h-3 !rounded-full !border !border-gray-300" style={{ background: r.renk || '#fff' }} />
                       {r.ad}
@@ -496,35 +647,30 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
                   </td>
                   {sutunBedenler.map((b) => {
                     const h = hucreGet(r.id, b.id)
-                    const mevk = mevcutlar[hucreKey(r.id, b.id)]
                     return (
-                      <td key={b.id} className="!px-1 !py-1 !border-b !border-r !border-gray-50 !text-center">
-                        <div className="!flex !items-center !justify-center !gap-1">
-                          <Checkbox
-                            checked={h.secili}
-                            onChange={(e) => hucreSet(r.id, b.id, { secili: e.target.checked })}
+                      <td key={b.id} className="!p-0 !border-b !border-r !border-gray-100">
+                        {mod === 'fiyat' ? (
+                          <input
+                            inputMode="decimal"
+                            value={h.fiyatMetni}
+                            onChange={(e) => {
+                              const raw = e.target.value
+                              if (/^[0-9]*[.,]?[0-9]*$/.test(raw)) hucreSet(r.id, b.id, { fiyatMetni: raw })
+                            }}
+                            onBlur={() => {
+                              const n = trSayi(h.fiyatMetni)
+                              hucreSet(r.id, b.id, { fiyatMetni: n == null ? '' : n.toFixed(2).replace('.', ',') })
+                            }}
+                            placeholder="—"
+                            className="!w-full !h-7 !px-2 !text-[11px] !text-center !bg-transparent !border-0 !rounded-none focus:!bg-[#FFF4E0] focus:!outline focus:!outline-1 focus:!outline-[#FF9933]"
                           />
-                          {mod === 'fiyat' ? (
-                            <InputNumber
-                              size="small"
-                              min={0}
-                              value={h.fiyat}
-                              onChange={(v) => hucreSet(r.id, b.id, { fiyat: v as number | null, secili: true })}
-                              placeholder="₺"
-                              className="!w-[72px] !text-[11px]"
-                            />
-                          ) : (
-                            <Input
-                              size="small"
-                              value={h.barkod}
-                              onChange={(e) => hucreSet(r.id, b.id, { barkod: e.target.value, secili: true })}
-                              placeholder={`${(form.kod.trim() || 'MAM').toUpperCase()}.${sfx(r.kod)}.${sfx(b.kod)}`}
-                              className="!w-[130px] !text-[10px]"
-                            />
-                          )}
-                        </div>
-                        {mod === 'barkod' && mevk?.kullanimda && !h.barkod.trim() && (
-                          <div className="!text-[9px] !text-gray-400 !mt-0.5">otomatik</div>
+                        ) : (
+                          <input
+                            value={h.barkod}
+                            onChange={(e) => hucreSet(r.id, b.id, { barkod: e.target.value })}
+                            placeholder="—"
+                            className="!w-full !h-7 !px-2 !text-[10px] !text-center !bg-transparent !border-0 !rounded-none focus:!bg-[#FFF4E0] focus:!outline focus:!outline-1 focus:!outline-[#FF9933]"
+                          />
                         )}
                       </td>
                     )
@@ -536,7 +682,7 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
         </div>
       )}
       <div className="!text-[10px] !text-gray-400 !mt-1.5">
-        ✳ Hücre seçilmezse o renk/beden kasadan kaldırılır (pasife alınır). Barkod boş bırakılırsa varyant kodu otomatik barkod olur (Code 128). Renk/beden seçilmezse kayıt &quot;Standart&quot; tek kombinasyonla yapılır.
+        ✳ Kaydettiğinde her renk × beden kombinasyonu mamülün satış varyantı olarak saklanır — ayrı malzeme kartı açılmaz. Fiyat ve barkod varyantın kendisine aittir. Barkod boş kalırsa üretilmez; Barkod sekmesindeki &quot;Barkod Oluştur&quot; ile önek bazlı numaratörden verilir. Renk/beden tanımları otomatik üretilmez; yalnızca senin eklediklerin kullanılır.
       </div>
     </div>
   )
@@ -580,9 +726,9 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
                 key: 'genel',
                 label: 'Genel',
                 children: (
-                  <div className="!grid !grid-cols-2 !gap-3 !p-1">
+                  <div className="!grid !grid-cols-4 !gap-3 !p-1">
                     <div className="!border !border-gray-200 !rounded-sm !p-3 !space-y-2.5">
-                      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Mamül Bilgileri</div>
+                      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Genel Bilgiler</div>
                       <FormField label="Kategori">
                         <AutoComplete
                           size="small"
@@ -599,9 +745,6 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
                       <FormField label="Kampanya Grubu">
                         <Input size="small" value={form.kampanyaGrubu} onChange={(e) => set('kampanyaGrubu', e.target.value)} className="!text-[11px]" placeholder="POS kampanya bağlantısı" />
                       </FormField>
-                    </div>
-                    <div className="!border !border-gray-200 !rounded-sm !p-3 !space-y-2.5">
-                      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Marka & Vergi</div>
                       <FormField label="Marka">
                         <SearchableMarkaSelect value={form.markaId} onChange={(v) => set('markaId', v)} className="!text-[11px]" widthClass="!w-full" />
                       </FormField>
@@ -612,7 +755,11 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
                         <Input.TextArea size="small" rows={2} value={form.aciklama} onChange={(e) => set('aciklama', e.target.value)} className="!text-[11px]" />
                       </FormField>
                     </div>
-                    <div className="!col-span-2 !text-[10px] !text-gray-400">
+                    <div className="!col-span-3 !border !border-gray-200 !rounded-sm !p-3 !space-y-2.5">
+                      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Renk ve Beden Tanımlamaları</div>
+                      {renkBedenBolumu}
+                    </div>
+                    <div className="!col-span-4 !text-[10px] !text-gray-400">
                       Kaydettiğinizde seçili her renk × beden kombinasyonu, barkodu ve fiyatıyla kasada satılabilir ayrı bir ürün (malzeme) olarak üretilir.
                     </div>
                   </div>

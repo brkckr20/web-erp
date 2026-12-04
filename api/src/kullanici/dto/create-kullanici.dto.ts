@@ -23,6 +23,7 @@ export class CreateKullaniciDto {
   cariHesapKodu?: string
   yetkiliAdi?: string
   kasaKodu?: string
+  posTerminalId?: number | null
   departmanKodu?: string
   personelKodu?: string
   masrafYeri?: string

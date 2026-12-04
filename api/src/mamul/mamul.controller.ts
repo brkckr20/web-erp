@@ -16,6 +16,11 @@ export class MamulController {
     return this.mamulService.onerilenKod()
   }
 
+  @Get('barkod-uret')
+  barkodUret(@Query('onek') onek: string, @Query('adet') adet?: string) {
+    return this.mamulService.barkodUret(onek, adet ? Number(adet) : 1)
+  }
+
   @Get(':id')
   detail(@Param('id', ParseIntPipe) id: number) {
     return this.mamulService.detail(id)
@@ -24,6 +29,11 @@ export class MamulController {
   @Post()
   kaydet(@Body() dto: KaydetMamulDto) {
     return this.mamulService.kaydet(dto)
+  }
+
+  @Delete(':id/fiziksel')
+  fizikselSil(@Param('id', ParseIntPipe) id: number) {
+    return this.mamulService.fizikselSil(id)
   }
 
   @Delete(':id')

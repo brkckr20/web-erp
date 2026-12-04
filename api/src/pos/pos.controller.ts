@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, Post, ParseIntPipe } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, ParseIntPipe } from '@nestjs/common'
 import { Izin } from '../auth/izin.decorator'
 import { PosService } from './pos.service'
-import { PosSatisDto } from './dto/pos-satis.dto'
+import { PosSatisDto, PosTerminalDto } from './dto/pos-satis.dto'
 
 @Controller('pos')
 @Izin('pos.goruntule')
@@ -9,8 +9,31 @@ export class PosController {
   constructor(private readonly service: PosService) {}
 
   @Get('ayarlar')
-  ayarlar() {
-    return this.service.ayarlar()
+  ayarlar(@Query('terminalId') terminalId: string | undefined, @Req() req: { user?: { id?: number } }) {
+    return this.service.ayarlar(terminalId ? Number(terminalId) : undefined, req.user?.id)
+  }
+
+  @Get('terminaller')
+  terminaller(@Query('aktif') aktif?: string) {
+    return this.service.terminaller(aktif === '1' || aktif === 'true')
+  }
+
+  @Post('terminal')
+  @Izin('pos.kaydet')
+  terminalKaydet(@Body() dto: PosTerminalDto) {
+    return this.service.terminalKaydet(dto)
+  }
+
+  @Put('terminal/:id')
+  @Izin('pos.kaydet')
+  terminalGuncelle(@Param('id', ParseIntPipe) id: number, @Body() dto: PosTerminalDto) {
+    return this.service.terminalKaydet(dto, id)
+  }
+
+  @Delete('terminal/:id')
+  @Izin('pos.kaydet')
+  terminalSil(@Param('id', ParseIntPipe) id: number) {
+    return this.service.terminalSil(id)
   }
 
   @Get('barkod/:kod')
@@ -25,7 +48,7 @@ export class PosController {
 
   @Post('satis')
   @Izin('pos.kaydet')
-  satis(@Body() dto: PosSatisDto) {
-    return this.service.satisOlustur(dto)
+  satis(@Body() dto: PosSatisDto, @Req() req: { user?: { id?: number } }) {
+    return this.service.satisOlustur(dto, req.user?.id)
   }
 }

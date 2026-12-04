@@ -4,10 +4,15 @@ import { PrismaService } from '../prisma/prisma.service'
 import { IrsaliyeService } from '../irsaliye/irsaliye.service'
 import { CariHesapFisService } from '../cari-hesap-fis/cari-hesap-fis.service'
 import { ParametreService } from '../parametre/parametre.service'
-import { PosSatisDto } from './dto/pos-satis.dto'
+import { PosSatisDto, PosTerminalDto } from './dto/pos-satis.dto'
 
 const POS_TIP = '121'
 const para = (v: number) => Math.round((Number(v) + Number.EPSILON) * 100) / 100
+/** Malzeme.kdvGenel "%20" gibi metinler de tutabiliyor; sayısal oranı döndürür. */
+const kdvOrani = (v: unknown): number | null => {
+  const n = parseFloat(String(v ?? '').replace(/\s|%/g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
 
 @Injectable()
 export class PosService {
@@ -18,13 +23,49 @@ export class PosService {
     private parametreler: ParametreService,
   ) {}
 
-  async ayarlar() {
+  /**
+   * Terminal çözümleme zinciri:
+   * 1) açıkça istenen terminal  2) giriş yapan kullanıcının bağlı terminali  3) ilk aktif terminal.
+   * Böylece lokasyon, oturum token'ındaki kullanıcıdan otomatik anlaşılır.
+   */
+  private terminalCoz(terminalId?: number, kullaniciId?: number) {
+    return (async () => {
+      if (terminalId) {
+        return this.prisma.posTerminal.findFirst({
+          where: { id: terminalId, aktif: true },
+          include: { depo: { select: { id: true, kod: true, ad: true } } },
+        })
+      }
+      if (kullaniciId) {
+        const kullanici = await this.prisma.kullanici.findUnique({
+          where: { id: kullaniciId },
+          select: { posTerminalId: true },
+        })
+        if (kullanici?.posTerminalId) {
+          const t = await this.prisma.posTerminal.findFirst({
+            where: { id: kullanici.posTerminalId, aktif: true },
+            include: { depo: { select: { id: true, kod: true, ad: true } } },
+          })
+          if (t) return t
+        }
+      }
+      return this.prisma.posTerminal.findFirst({
+        where: { aktif: true },
+        orderBy: [{ sira: 'asc' }, { kod: 'asc' }],
+        include: { depo: { select: { id: true, kod: true, ad: true } } },
+      })
+    })()
+  }
+
+  async ayarlar(terminalId?: number, kullaniciId?: number) {
+    const terminal = await this.terminalCoz(terminalId, kullaniciId)
     const [kasaP, cariP] = await Promise.all([
       this.parametreler.findOne('pos', 'kasaKodu'),
       this.parametreler.findOne('pos', 'varsayilanCari'),
     ])
-    const kasaKodu = kasaP?.deger?.trim() || null
-    const varsayilanCari = cariP?.deger?.trim() || null
+    // Terminal kendi kasa/carisini taşıyorsa geneli (parametre) ezer.
+    const kasaKodu = terminal?.kasaKodu?.trim() || kasaP?.deger?.trim() || null
+    const varsayilanCari = terminal?.varsayilanCari?.trim() || cariP?.deger?.trim() || null
     const [kasa, cari] = await Promise.all([
       kasaKodu
         ? this.prisma.kasaBankaHesap.findUnique({
@@ -39,7 +80,71 @@ export class PosService {
           })
         : Promise.resolve(null),
     ])
-    return { kasaKodu, kasa, varsayilanCari, cari }
+    return {
+      kasaKodu,
+      kasa,
+      varsayilanCari,
+      cari,
+      terminal: terminal ? { id: terminal.id, kod: terminal.kod, ad: terminal.ad } : null,
+      depoId: terminal?.depoId ?? null,
+      depo: terminal?.depo ?? null,
+    }
+  }
+
+  async terminaller(aktifMi = false) {
+    return this.prisma.posTerminal.findMany({
+      where: aktifMi ? { aktif: true } : undefined,
+      orderBy: [{ sira: 'asc' }, { kod: 'asc' }],
+      include: { depo: { select: { id: true, kod: true, ad: true } } },
+    })
+  }
+
+  async terminalKaydet(dto: PosTerminalDto, id?: number) {
+    const ad = (dto.ad ?? '').trim()
+    if (!ad) throw new BadRequestException('Terminal adı zorunludur')
+    let kod = (dto.kod ?? '').trim().toUpperCase()
+    if (!kod) {
+      const rows = await this.prisma.posTerminal.findMany({ where: { kod: { startsWith: 'PTS' } }, select: { kod: true } })
+      let en = 0
+      for (const r of rows) {
+        const n = parseInt(r.kod.slice(3), 10)
+        if (Number.isFinite(n) && n > en) en = n
+      }
+      kod = `PTS${String(en + 1).padStart(2, '0')}`
+    }
+    const carpan = await this.prisma.posTerminal.findUnique({ where: { kod } })
+    if (carpan && carpan.id !== id) throw new BadRequestException(`"${kod}" kodu başka terminalde kullanılıyor`)
+    if (dto.depoId != null) {
+      const depo = await this.prisma.depo.findUnique({ where: { id: Number(dto.depoId) }, select: { id: true } })
+      if (!depo) throw new BadRequestException('Seçilen depo bulunamadı')
+    }
+    const kasaKodu = (dto.kasaKodu ?? '').trim() || null
+    if (kasaKodu) {
+      const kasa = await this.prisma.kasaBankaHesap.findUnique({ where: { kod: kasaKodu }, select: { id: true } })
+      if (!kasa) throw new BadRequestException(`Kasa bulunamadı: ${kasaKodu}`)
+    }
+    const data = {
+      kod,
+      ad,
+      depoId: dto.depoId != null ? Number(dto.depoId) : null,
+      kasaKodu,
+      varsayilanCari: (dto.varsayilanCari ?? '').trim() || null,
+      aktif: dto.aktif ?? true,
+      sira: Number(dto.sira) || 0,
+    }
+    if (id) {
+      const mevcut = await this.prisma.posTerminal.findUnique({ where: { id } })
+      if (!mevcut) throw new NotFoundException('Terminal bulunamadı')
+      return this.prisma.posTerminal.update({ where: { id }, data })
+    }
+    return this.prisma.posTerminal.create({ data })
+  }
+
+  async terminalSil(id: number) {
+    const terminal = await this.prisma.posTerminal.findUnique({ where: { id } })
+    if (!terminal) throw new NotFoundException('Terminal bulunamadı')
+    await this.prisma.posTerminal.delete({ where: { id } })
+    return { ok: true, mesaj: `"${terminal.ad}" silindi` }
   }
 
   private gecerliFiyat(malzemeId: number) {
@@ -59,21 +164,65 @@ export class PosService {
     })
   }
 
-  /** Barkod / malzeme kodu / PLU ile ürün arar; geçerli satış fiyatını döndürür. */
+  /** Barkod / malzeme kodu / PLU ile ürün arar; geçerli satış fiyatını ve varyant bilgisini döndürür. */
   async barkodAra(kod: string) {
     const aranan = (kod ?? '').trim()
     if (!aranan) throw new BadRequestException('Barkod boş')
-    const malzeme = await this.prisma.malzeme.findFirst({
-      where: {
-        kullanimda: true,
-        OR: [{ barkod: aranan }, { kod: aranan }, { pluKodu: aranan }],
+
+    // 1) Mamül varyant barkodu: okuma ana mamül kartına satır olarak yazılır, renk/beden/varyant fiyatı taşınır.
+    const varyant = await this.prisma.mamulVaryant.findFirst({
+      where: { barkod: aranan, mamul: { kullanimda: true, tip: 7 } },
+      include: {
+        mamul: { select: { id: true, kod: true, ad: true, hesapBirimi: true, kategori: true, sezon: true } },
+        renk: true,
+        beden: true,
       },
-      select: { id: true, kod: true, ad: true, barkod: true, pluKodu: true, hesapBirimi: true },
     })
+    if (varyant) {
+      let fiyat = varyant.fiyat != null ? Number(varyant.fiyat) : null
+      if (fiyat == null) {
+        const aileFiyat = await this.gecerliFiyat(varyant.mamul.id)
+        fiyat = aileFiyat?.fiyat != null ? Number(aileFiyat.fiyat) : null
+      }
+      return {
+        id: varyant.mamul.id,
+        kod: varyant.mamul.kod,
+        ad: varyant.mamul.ad,
+        barkod: varyant.barkod,
+        pluKodu: null as string | null,
+        hesapBirimi: varyant.mamul.hesapBirimi,
+        renk: varyant.renk.ad,
+        renkId: varyant.renkId,
+        renkHex: varyant.renk.renk,
+        ebat: varyant.beden.kod,
+        kategori: varyant.mamul.kategori,
+        sezon: varyant.mamul.sezon,
+        ozelKod: null as string | null,
+        mamul: null as { kod: string; ad: string } | null,
+        fiyat,
+        doviz: 'TRY',
+      }
+    }
+
+    // 2) düz malzeme: tam barkod > malzeme kodu > PLU.
+    const bul = (where: Record<string, unknown>) =>
+      this.prisma.malzeme.findFirst({
+        where: { kullanimda: true, ...where },
+        orderBy: { id: 'asc' },
+        select: { id: true, kod: true, ad: true, barkod: true, pluKodu: true, hesapBirimi: true, renk: true, ebat: true, kategori: true, sezon: true, ozelKod: true },
+      })
+    const malzeme = (await bul({ barkod: aranan })) ?? (await bul({ kod: aranan })) ?? (await bul({ pluKodu: aranan }))
     if (!malzeme) throw new NotFoundException(`Barkod/kod bulunamadı: ${aranan}`)
-    const fiyat = await this.gecerliFiyat(malzeme.id)
+    const [fiyat, renkKayit] = await Promise.all([
+      this.gecerliFiyat(malzeme.id),
+      malzeme.renk
+        ? this.prisma.renk.findFirst({ where: { ad: malzeme.renk }, orderBy: { kod: 'asc' }, select: { renk: true } })
+        : Promise.resolve(null),
+    ])
     return {
       ...malzeme,
+      renkId: null as number | null,
+      renkHex: renkKayit?.renk ?? null,
       fiyat: fiyat?.fiyat == null ? null : Number(fiyat.fiyat),
       doviz: fiyat?.dovizCinsi ?? 'TRY',
     }
@@ -97,11 +246,11 @@ export class PosService {
   }
 
   /** POS satışı: 121 perakende satış irsaliyesi + ödeme kırılımlı nakit tahsilat fişi (tip 2). */
-  async satisOlustur(dto: PosSatisDto) {
+  async satisOlustur(dto: PosSatisDto, kullaniciId?: number) {
     if (!dto.kalemler?.length) throw new BadRequestException('Sepet boş')
     if (!dto.odemeler?.length) throw new BadRequestException('En az bir ödeme girilmelidir')
 
-    const ayar = await this.ayarlar()
+    const ayar = await this.ayarlar(dto.terminalId ?? undefined, kullaniciId)
 
     const cariKodu = (dto.cariHesapKodu ?? '').trim() || ayar.varsayilanCari
     if (!cariKodu) throw new BadRequestException('Cari seçilmedi — POS varsayılan cari parametresini tanımlayın')
@@ -114,15 +263,32 @@ export class PosService {
     const sekilMap = new Map(sekiller.map((s) => [s.id, s] as const))
 
     let toplamKur = 0
-    const kalemler: { malzemeId: number; miktar: Prisma.Decimal; birimFiyat: Prisma.Decimal }[] = []
+    const kalemler: {
+      malzemeId: number
+      miktar: Prisma.Decimal
+      birimFiyat: Prisma.Decimal
+      varyant1RenkId: number | null
+      ebat: string | null
+      adet: number | null
+      olcuBirimi: string | null
+      kdv: number | null
+      kdvDahil: boolean | null
+      satirTutari: Prisma.Decimal
+    }[] = []
     for (const k of dto.kalemler) {
       const miktar = Number(k.miktar)
       if (!Number.isFinite(miktar) || miktar <= 0) throw new BadRequestException('Ürün miktarı geçersiz')
       const malzeme = await this.prisma.malzeme.findUnique({
         where: { id: Number(k.malzemeId) },
-        select: { id: true, kullanimda: true },
+        select: { id: true, kullanimda: true, hesapBirimi: true, kdvGenel: true },
       })
       if (!malzeme || !malzeme.kullanimda) throw new BadRequestException('Ürün bulunamadı veya pasif')
+      let renkId: number | null = null
+      if (k.renkId != null && Number.isFinite(Number(k.renkId))) {
+        const renk = await this.prisma.renk.findUnique({ where: { id: Number(k.renkId) }, select: { id: true } })
+        if (!renk) throw new BadRequestException(`Renk kaydı bulunamadı (id=${k.renkId})`)
+        renkId = renk.id
+      }
       let birim =
         k.birimFiyat === undefined || k.birimFiyat === null || String(k.birimFiyat).trim() === ''
           ? null
@@ -133,7 +299,20 @@ export class PosService {
       }
       if (!Number.isFinite(birim) || birim < 0) throw new BadRequestException('Birim fiyat geçersiz')
       toplamKur = Math.round(toplamKur + Math.round(miktar * birim * 100))
-      kalemler.push({ malzemeId: malzeme.id, miktar: new Prisma.Decimal(miktar), birimFiyat: new Prisma.Decimal(birim) })
+      const olcuBirimi = (malzeme.hesapBirimi ?? '').trim() || 'Adet'
+      kalemler.push({
+        malzemeId: malzeme.id,
+        miktar: new Prisma.Decimal(miktar),
+        birimFiyat: new Prisma.Decimal(birim),
+        varyant1RenkId: renkId,
+        ebat: (k.beden ?? '').trim().slice(0, 100) || null,
+        adet: Number.isFinite(miktar) && miktar === Math.round(miktar) ? Math.round(miktar) : null,
+        olcuBirimi: olcuBirimi.slice(0, 20),
+        kdv: kdvOrani(malzeme.kdvGenel),
+        // Perakende satış fiyatları KDV dahil kabul edilir.
+        kdvDahil: true,
+        satirTutari: new Prisma.Decimal(para(miktar * birim)),
+      })
     }
 
     let odemeKur = 0
@@ -173,6 +352,7 @@ export class PosService {
             kayitYapan: 'POS',
             kayitTarihi: new Date(),
             cariHesapId: cari.id,
+            depoId: ayar.depoId ?? null,
             kalemler: {
               createMany: {
                 data: kalemler.map((k) => ({ ...k, doviz: 'TRY' })),

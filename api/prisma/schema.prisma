@@ -133,6 +133,7 @@ model Depo {
   irsaliyeler       Irsaliye[] @relation("IrsaliyeDepo")
   faturalar         Fatura[] @relation("FaturaDepo")
   rafi              DepoRaf[] @relation("DepoRafDepo")
+  posTerminaller    PosTerminal[] @relation("PosTerminalDepo")
   muhasebeEntegrasyonTanimlari MuhasebeEntegrasyonTanimi[] @relation("DepoMuhasebeEntegrasyon")
 
   @@map("depo")
@@ -163,6 +164,27 @@ model DepoRaf {
   @@map("depo_raf")
 }
 
+/// POS terminali (kasa noktası): bağlı deposu ve kasasıyla konumu tanımlar.
+model PosTerminal {
+  id                Int      @id @default(autoincrement())
+  kod               String   @unique @db.VarChar(20)
+  ad                String   @db.VarChar(200)
+  depoId            Int?     @map("depo_id")
+  kasaKodu          String?  @map("kasa_kodu") @db.VarChar(50)
+  varsayilanCari    String?  @map("varsayilan_cari") @db.VarChar(50)
+  aktif             Boolean  @default(true)
+  sira              Int      @default(0)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  depo              Depo?    @relation("PosTerminalDepo", fields: [depoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  kullanicilar      Kullanici[] @relation("KullaniciPosTerminal")
+
+  @@index([depoId])
+  @@map("pos_terminal")
+}
+
 model Kullanici {
   id                Int      @id @default(autoincrement())
   kod               String   @unique @db.VarChar(50)
@@ -175,6 +197,8 @@ model Kullanici {
   cariHesapKodu     String?  @map("cari_hesap_kodu") @db.VarChar(50)
   yetkiliAdi        String?  @map("yetkili_adi") @db.VarChar(200)
   kasaKodu          String?  @map("kasa_kodu") @db.VarChar(50)
+  // POS'ta bu kullanıcının bağlı olduğu kasa noktası; giriş = lokasyon tespiti.
+  posTerminalId     Int?     @map("pos_terminal_id")
   departmanKodu     String?  @map("departman_kodu") @db.VarChar(50)
   personelKodu      String?  @map("personel_kodu") @db.VarChar(50)
   masrafYeri        String?  @map("masraf_yeri") @db.VarChar(100)
@@ -196,6 +220,7 @@ model Kullanici {
   seriler           KullaniciSeri[]
   tasarimlar        KullaniciTasarim[]
   roller            KullaniciRol[]
+  posTerminal       PosTerminal? @relation("KullaniciPosTerminal", fields: [posTerminalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("kullanici")
 }
@@ -287,6 +312,8 @@ model Malzeme {
   gtipNo            String?  @map("gtip_no") @db.VarChar(50)
   webSayfasi        String?  @map("web_sayfasi") @db.VarChar(500)
   kampanyaGrubu     String?  @map("kampanya_grubu") @db.VarChar(100)
+  // Mamül kartında kullanıcının kayıt ettiği renk/beden sırası: { "renkler": [id...], "bedenler": [id...] }
+  varyantSira       String?  @map("varyant_sira") @db.Text
   fiyatGrubu        String?  @map("fiyat_grubu") @db.VarChar(100)
   operasyonKodu     String?  @map("operasyon_kodu") @db.VarChar(50)
 
@@ -352,6 +379,7 @@ model Malzeme {
   siparisKalemler   SiparisKalem[] @relation("SiparisKalemMalzeme")
   maliyetCalismalari ModelMaliyetCalisma[] @relation("ModelMaliyetCalisma")
   maliyetHamMaddeKalemleri ModelMaliyetHamMadde[] @relation("MaliyetHamMaddeMalzeme")
+  mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantMalzeme")
 
   @@index([createdAt])
   @@index([ozelKod])
@@ -1477,6 +1505,7 @@ model Renk {
   faturaVaryant1    FaturaKalem[] @relation("FaturaKalemVaryant1Renk")
   faturaVaryant2    FaturaKalem[] @relation("FaturaKalemVaryant2Renk")
   faturaBoyahane    FaturaKalem[] @relation("FaturaKalemBoyahaneRenk")
+  mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantRenk")
 
   @@unique([kod, tip])
   @@map("renk")
@@ -1494,6 +1523,7 @@ model Beden {
   olculer           ReceteOlcu[] @relation("OlcuBeden")
   malzemeBedenler   MalzemeBeden[] @relation("BedenMalzeme")
   siparisRenkBedenler SiparisRenkBeden[] @relation("SiparisRenkBedenRef")
+  mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantBeden")
 
   @@map("beden")
 }
@@ -1511,6 +1541,28 @@ model MalzemeBeden {
 
   @@unique([malzemeId, bedenId])
   @@map("malzeme_beden")
+}
+
+/// Mamül satış varyantı: renk x beden kombinasyonunun fiyat + barkodu.
+/// malzeme_id daima üst mamül kartını (Malzeme.tip=7) gösterir; ayrı malzeme kaydı açılmaz.
+model MamulVaryant {
+  id                Int      @id @default(autoincrement())
+  mamulId           Int      @map("mamul_id")
+  renkId            Int      @map("renk_id")
+  bedenId           Int      @map("beden_id")
+  fiyat             Decimal? @db.Decimal(18, 4)
+  barkod            String?  @db.VarChar(50)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  mamul             Malzeme @relation("MamulVaryantMalzeme", fields: [mamulId], references: [id], onDelete: Cascade)
+  renk              Renk   @relation("MamulVaryantRenk", fields: [renkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  beden             Beden  @relation("MamulVaryantBeden", fields: [bedenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([mamulId, renkId, bedenId], map: "uq_mamul_varyant_kombinasyon")
+  @@index([mamulId])
+  @@map("mamul_varyant")
 }
 
 model ModelRecete {

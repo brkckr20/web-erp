@@ -1,13 +1,14 @@
 'use client'
 
-import { Dropdown, Button, Modal } from 'antd'
+import { App, Dropdown, Button, Modal } from 'antd'
 import type { MenuProps } from 'antd'
-import { PlusOutlined, ReloadOutlined, FileTextOutlined, ApartmentOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined, ReloadOutlined, FileTextOutlined, ApartmentOutlined } from '@ant-design/icons'
 import { useState, useEffect, useMemo } from 'react'
 import type { ColDef } from 'ag-grid-community'
 import DataGrid from '@/components/shared/DataGrid'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
 import { modelReceteApi, type ReceteKullanim } from '@/lib/model-recete-api'
+import { extractApiMessage } from '@/lib/error-message'
 import YeniButonu, { useYeniYetkisi } from '@/components/shared/YeniButonu'
 
 interface MalzemeRow {
@@ -30,6 +31,7 @@ interface MalzemeListesiProps {
 const tipLabel: Record<number, string> = { 1: 'Genel', 2: 'Kumaş', 3: 'İplik', 4: 'Aksesuar', 5: 'Model', 6: 'Hizmet', 7: 'Mamül' }
 
 export default function MalzemeListesi({ onSelect, onNew, onStokEkstresi }: MalzemeListesiProps) {
+  const { message, modal } = App.useApp()
   const yeniIzinli = useYeniYetkisi().izinli
   const [data, setData] = useState<MalzemeRow[]>([])
   const [selectedRow, setSelectedRow] = useState<string | null>(null)
@@ -85,12 +87,36 @@ export default function MalzemeListesi({ onSelect, onNew, onStokEkstresi }: Malz
     }
   }
 
+  const handleSil = () => {
+    const row = data.find((d) => d.kod === selectedRow)
+    if (!row) return
+    modal.confirm({
+      title: 'Malzeme Sil',
+      content: `"${row.kod} - ${row.ad}" kalıcı olarak silinecek. Sipariş/irsaliye/iş emri/reçete gibi kayıtlarda kullanılan malzemeler silinemez. Onaylıyor musunuz?`,
+      okText: 'Evet, Sil',
+      cancelText: 'İptal',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await malzemeApi.delete(row.id)
+          message.success('Malzeme silindi')
+          setSelectedRow(null)
+          await load()
+        } catch (e) {
+          message.error(extractApiMessage(e, 'Silme sırasında hata oluştu'))
+        }
+      },
+    })
+  }
+
   const contextMenuItems: MenuProps['items'] = [
     { key: 'yeni', label: 'Yeni', icon: <PlusOutlined />, disabled: !yeniIzinli, onClick: () => onNew?.() },
     { key: 'duzenle', label: 'Düzenle', disabled: !selectedRow, onClick: () => selectedRow && onSelect?.(selectedRow) },
     { type: 'divider' },
     { key: 'stok-ekstresi', label: 'Ekstre', icon: <FileTextOutlined />, disabled: !selectedRow, onClick: () => selectedRow && onStokEkstresi?.(selectedRow) },
     { key: 'recete-kullanim', label: 'Reçetelerde Kullanım', icon: <ApartmentOutlined />, disabled: !selectedRow, onClick: handleKullanim },
+    { type: 'divider' },
+    { key: 'sil', label: 'Sil', icon: <DeleteOutlined />, danger: true, disabled: !selectedRow, onClick: handleSil },
   ]
 
   const columns = useMemo<ColDef<MalzemeRow>[]>(
@@ -140,6 +166,7 @@ export default function MalzemeListesi({ onSelect, onNew, onStokEkstresi }: Malz
             </div>
             <div className="!flex !items-center !gap-1.5">
               <Button size="small" icon={<ReloadOutlined />} onClick={load} className="!text-[11px] !h-7" />
+              <Button size="small" danger icon={<DeleteOutlined />} disabled={!selectedRow} onClick={handleSil} title="Seçili kaydı sil" className="!text-[11px] !h-7" />
               <YeniButonu onClick={onNew} className="!text-[11px] !h-7" />
             </div>
           </div>

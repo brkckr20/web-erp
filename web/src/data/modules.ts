@@ -241,6 +241,12 @@ export const modules: Module[] = [
           { key: 'pos-satis', label: 'POS Satış', isForm: true },
         ],
       },
+      {
+        title: 'Tanımlamalar',
+        items: [
+          { key: 'pos-terminaller', label: 'POS Terminalleri', isForm: true },
+        ],
+      },
     ],
   },
   {

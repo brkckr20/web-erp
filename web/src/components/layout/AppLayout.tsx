@@ -2,6 +2,8 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { Layout, ConfigProvider, App, Spin } from 'antd'
+import dynamic from 'next/dynamic'
+import type { ComponentType } from 'react'
 import trTR from 'antd/locale/tr_TR'
 import { useAuth } from '@/context/AuthContext'
 import { SekmeYetkiProvider } from '@/context/SekmeYetkiContext'
@@ -11,126 +13,134 @@ import Sidebar from './Sidebar'
 import MegaMenu from './MegaMenu'
 import TabBar from './TabBar'
 import { Module, Tab, type StokFisiBaslangicKalem } from '@/data/modules'
-import DepoKarti from '@/components/pages/DepoKarti'
-import DepoListesi from '@/components/pages/DepoListesi'
-import KasaBankaHesapKarti from '@/components/pages/KasaBankaHesapKarti'
-import KasaBankaHesapListesi from '@/components/pages/KasaBankaHesapListesi'
-import OdemePlanKarti from '@/components/pages/OdemePlanKarti'
-import OdemePlanListesi from '@/components/pages/OdemePlanListesi'
-import MuhasebeFisleriListesi from '@/components/pages/MuhasebeFisleriListesi'
-import MuhasebeFisKarti from '@/components/pages/MuhasebeFisKarti'
-import CariHesapFisleriListesi from '@/components/pages/CariHesapFisleriListesi'
-import CariHesapFisKarti from '@/components/pages/CariHesapFisKarti'
-import BankaFisleriListesi from '@/components/pages/BankaFisleriListesi'
-import BankaFisKarti from '@/components/pages/BankaFisKarti'
-import CariHesapEkstre from '@/components/pages/CariHesapEkstre'
-import MasrafYeriKarti from '@/components/pages/MasrafYeriKarti'
-import MasrafYeriListesi from '@/components/pages/MasrafYeriListesi'
-import OdemeSekilleriListesi from '@/components/pages/OdemeSekilleriListesi'
-import OdemeSekliKarti from '@/components/pages/OdemeSekliKarti'
-import PosEkran from '@/components/pages/PosEkran'
-import HesapPlaniListesi from '@/components/pages/HesapPlaniListesi'
-import HesapPlaniKarti from '@/components/pages/HesapPlaniKarti'
-import MuhasebeHesapTransferi from '@/components/pages/MuhasebeHesapTransferi'
-import MuhasebeEntegrasyonTanimlari from '@/components/pages/MuhasebeEntegrasyonTanimlari'
-import RafKarti from '@/components/pages/RafKarti'
-import RafListesi from '@/components/pages/RafListesi'
-import KullaniciKarti from '@/components/pages/KullaniciKarti'
-import KullaniciListesi from '@/components/pages/KullaniciListesi'
-import RolKarti from '@/components/pages/RolKarti'
-import RolListesi from '@/components/pages/RolListesi'
-import MalzemeKarti from '@/components/pages/MalzemeKarti'
-import MalzemeListesi from '@/components/pages/MalzemeListesi'
-import MamulListesi from '@/components/pages/MamulListesi'
-import MamulKarti from '@/components/pages/MamulKarti'
-import MakinaKarti from '@/components/pages/MakinaKarti'
-import MakinaListesi from '@/components/pages/MakinaListesi'
-import MalzemeYonetimFisleriListesi from '@/components/pages/MalzemeYonetimFisleriListesi'
-import MalzemeYonetimFisleriKarti from '@/components/pages/StokHareketFisiKarti'
-import DepoBazliStok from '@/components/pages/DepoBazliStok'
-import DepoStokDetay from '@/components/pages/DepoStokDetay'
-import CariHesapKarti from '@/components/pages/CariHesapKarti'
-import CariHesapListesi from '@/components/pages/CariHesapListesi'
-import KaliteKontrolListesi from '@/components/pages/KaliteKontrolListesi'
-import KaliteKontrolKarti from '@/components/pages/KaliteKontrolKarti'
-import HataTanimKarti from '@/components/pages/HataTanimKarti'
-import HataTanimListesi from '@/components/pages/HataTanimListesi'
-import NakliyeciKarti from '@/components/pages/NakliyeciKarti'
-import NakliyeciListesi from '@/components/pages/NakliyeciListesi'
-import IsEmriKarti from '@/components/pages/IsEmriKarti'
-import IsEmriListesi from '@/components/pages/IsEmriListesi'
-import KumasListesi from '@/components/pages/KumasListesi'
-import KumasKarti from '@/components/pages/KumasKarti'
-import RotaListesi from '@/components/pages/RotaListesi'
-import RotaKarti from '@/components/pages/RotaKarti'
-import IplikListesi from '@/components/pages/IplikListesi'
-import IplikKarti from '@/components/pages/IplikKarti'
-import NumaratorListesi from '@/components/pages/NumaratorListesi'
-import NumaratorKarti from '@/components/pages/NumaratorKarti'
-import RenkKarti from '@/components/pages/RenkKarti'
-import RenkListesi from '@/components/pages/RenkListesi'
-import BoyahaneRenkKarti from '@/components/pages/BoyahaneRenkKarti'
-import BoyahaneRenkListesi from '@/components/pages/BoyahaneRenkListesi'
-import ModelKarti from '@/components/pages/ModelKarti'
-import ModelListesi from '@/components/pages/ModelListesi'
-import MarkaKarti from '@/components/pages/MarkaKarti'
-import MarkaListesi from '@/components/pages/MarkaListesi'
-import GrupKarti from '@/components/pages/GrupKarti'
-import GrupListesi from '@/components/pages/GrupListesi'
-import MaliyetGrupKarti from '@/components/pages/MaliyetGrupKarti'
-import MaliyetGrupListesi from '@/components/pages/MaliyetGrupListesi'
-import BedenKarti from '@/components/pages/BedenKarti'
-import BedenListesi from '@/components/pages/BedenListesi'
-import GtipListesi from '@/components/pages/GtipListesi'
-import GtipKarti from '@/components/pages/GtipKarti'
-import AksesuarTipiListesi from '@/components/pages/AksesuarTipiListesi'
-import AksesuarTipiKarti from '@/components/pages/AksesuarTipiKarti'
-import AksesuarListesi from '@/components/pages/AksesuarListesi'
-import AksesuarKarti from '@/components/pages/AksesuarKarti'
-import DovizListesi from '@/components/pages/DovizListesi'
-import DovizKarti from '@/components/pages/DovizKarti'
-import DovizKurlari from '@/components/pages/DovizKurlari'
-import ModelMaliyetCalismaListesi from '@/components/pages/ModelMaliyetCalismaListesi'
-import ModelMaliyetCalismaKarti from '@/components/pages/ModelMaliyetCalismaKarti'
-import SiparisGirisi from '@/components/pages/SiparisGirisi'
-import SiparisKarti from '@/components/pages/SiparisKarti'
-import TedarikEkrani from '@/components/pages/TedarikEkrani'
-import UretimHareketGirisi from '@/components/pages/UretimHareketGirisi'
-import IslemKartlari from '@/components/pages/IslemKartlari'
-import KesimKarti from '@/components/pages/KesimKarti'
-import IadeTalepleri from '@/components/pages/IadeTalepleri'
-import KumasPlanlama from '@/components/pages/KumasPlanlama'
-import KumasTedarikRaporu from '@/components/pages/KumasTedarikRaporu'
-import IplikPlanlama from '@/components/pages/IplikPlanlama'
-import IrsaliyeListesi from '@/components/pages/IrsaliyeListesi'
-import EIrsaliyeListesi from '@/components/pages/EIrsaliyeListesi'
-import IrsaliyeKarti from '@/components/pages/IrsaliyeKarti'
 import type { IrsaliyeBaslangicKalem } from '@/components/pages/IrsaliyeKarti'
 import FaturaListesi, { faturaTipiLabelMap } from '@/components/pages/FaturaListesi'
-import FaturaKarti from '@/components/pages/FaturaKarti'
-import MalzemeYonetimParametreleri from '@/components/pages/MalzemeYonetimParametreleri'
-import SiparisParametreleri from '@/components/pages/SiparisParametreleri'
-import ProgramParametreleri from '@/components/pages/ProgramParametreleri'
-import MuhasebeParametreleri from '@/components/pages/MuhasebeParametreleri'
-import RenkKartiTransferi from '@/components/pages/RenkKartiTransferi'
-import CariHesapKartiTransferi from '@/components/pages/CariHesapKartiTransferi'
-import LogoYonetimi from '@/components/pages/LogoYonetimi'
-import SirketListesi from '@/components/pages/SirketListesi'
-import SirketKarti from '@/components/pages/SirketKarti'
-import SablonListesi from '@/components/pages/SablonListesi'
-import SablonEditori from '@/components/pages/SablonEditori'
-import MalzemeStokEkstresi from '@/components/pages/MalzemeStokEkstresi'
-import YevmiyeDefteri from '@/components/pages/YevmiyeDefteri'
-import MizanRaporu from '@/components/pages/MizanRaporu'
-import MuavinDefteri from '@/components/pages/MuavinDefteri'
-import GunlukKasaRaporu from '@/components/pages/GunlukKasaRaporu'
-import HizmetTalepListesi from '@/components/pages/HizmetTalepListesi'
-import HizmetTalepKarti from '@/components/pages/HizmetTalepKarti'
-import SatinalmaFiyatTeklifListesi from '@/components/pages/SatinalmaFiyatTeklifListesi'
-import SatinalmaFiyatTeklifKarti from '@/components/pages/SatinalmaFiyatTeklifKarti'
-import HizmetListesi from '@/components/pages/HizmetListesi'
-import HizmetKarti from '@/components/pages/HizmetKarti'
-import LogTakibi from '@/components/pages/LogTakibi'
+
+
+// Ekranlar sekmeye tıklayınca yüklenen ayrı chunk olarak derlenir (ilk açılış ve dev derleme süresi kısalır).
+const ekranYukleniyor = <div className="!h-64 !flex !items-center !justify-center"><Spin /></div>
+const dinamikEkran = <P,>(f: () => Promise<{ default: ComponentType<P> }>) =>
+  dynamic(f, { ssr: false, loading: () => ekranYukleniyor })
+
+const DepoKarti = dinamikEkran(() => import('@/components/pages/DepoKarti'))
+const DepoListesi = dinamikEkran(() => import('@/components/pages/DepoListesi'))
+const KasaBankaHesapKarti = dinamikEkran(() => import('@/components/pages/KasaBankaHesapKarti'))
+const KasaBankaHesapListesi = dinamikEkran(() => import('@/components/pages/KasaBankaHesapListesi'))
+const OdemePlanKarti = dinamikEkran(() => import('@/components/pages/OdemePlanKarti'))
+const OdemePlanListesi = dinamikEkran(() => import('@/components/pages/OdemePlanListesi'))
+const MuhasebeFisleriListesi = dinamikEkran(() => import('@/components/pages/MuhasebeFisleriListesi'))
+const MuhasebeFisKarti = dinamikEkran(() => import('@/components/pages/MuhasebeFisKarti'))
+const CariHesapFisleriListesi = dinamikEkran(() => import('@/components/pages/CariHesapFisleriListesi'))
+const CariHesapFisKarti = dinamikEkran(() => import('@/components/pages/CariHesapFisKarti'))
+const BankaFisleriListesi = dinamikEkran(() => import('@/components/pages/BankaFisleriListesi'))
+const BankaFisKarti = dinamikEkran(() => import('@/components/pages/BankaFisKarti'))
+const CariHesapEkstre = dinamikEkran(() => import('@/components/pages/CariHesapEkstre'))
+const MasrafYeriKarti = dinamikEkran(() => import('@/components/pages/MasrafYeriKarti'))
+const MasrafYeriListesi = dinamikEkran(() => import('@/components/pages/MasrafYeriListesi'))
+const OdemeSekilleriListesi = dinamikEkran(() => import('@/components/pages/OdemeSekilleriListesi'))
+const PosTerminalleriListesi = dinamikEkran(() => import('@/components/pages/PosTerminalleriListesi'))
+const OdemeSekliKarti = dinamikEkran(() => import('@/components/pages/OdemeSekliKarti'))
+const PosEkran = dinamikEkran(() => import('@/components/pages/PosEkran'))
+const HesapPlaniListesi = dinamikEkran(() => import('@/components/pages/HesapPlaniListesi'))
+const HesapPlaniKarti = dinamikEkran(() => import('@/components/pages/HesapPlaniKarti'))
+const MuhasebeHesapTransferi = dinamikEkran(() => import('@/components/pages/MuhasebeHesapTransferi'))
+const MuhasebeEntegrasyonTanimlari = dinamikEkran(() => import('@/components/pages/MuhasebeEntegrasyonTanimlari'))
+const RafKarti = dinamikEkran(() => import('@/components/pages/RafKarti'))
+const RafListesi = dinamikEkran(() => import('@/components/pages/RafListesi'))
+const KullaniciKarti = dinamikEkran(() => import('@/components/pages/KullaniciKarti'))
+const KullaniciListesi = dinamikEkran(() => import('@/components/pages/KullaniciListesi'))
+const RolKarti = dinamikEkran(() => import('@/components/pages/RolKarti'))
+const RolListesi = dinamikEkran(() => import('@/components/pages/RolListesi'))
+const MalzemeKarti = dinamikEkran(() => import('@/components/pages/MalzemeKarti'))
+const MalzemeListesi = dinamikEkran(() => import('@/components/pages/MalzemeListesi'))
+const MamulListesi = dinamikEkran(() => import('@/components/pages/MamulListesi'))
+const MamulKarti = dinamikEkran(() => import('@/components/pages/MamulKarti'))
+const MakinaKarti = dinamikEkran(() => import('@/components/pages/MakinaKarti'))
+const MakinaListesi = dinamikEkran(() => import('@/components/pages/MakinaListesi'))
+const MalzemeYonetimFisleriListesi = dinamikEkran(() => import('@/components/pages/MalzemeYonetimFisleriListesi'))
+const MalzemeYonetimFisleriKarti = dinamikEkran(() => import('@/components/pages/StokHareketFisiKarti'))
+const DepoBazliStok = dinamikEkran(() => import('@/components/pages/DepoBazliStok'))
+const DepoStokDetay = dinamikEkran(() => import('@/components/pages/DepoStokDetay'))
+const CariHesapKarti = dinamikEkran(() => import('@/components/pages/CariHesapKarti'))
+const CariHesapListesi = dinamikEkran(() => import('@/components/pages/CariHesapListesi'))
+const KaliteKontrolListesi = dinamikEkran(() => import('@/components/pages/KaliteKontrolListesi'))
+const KaliteKontrolKarti = dinamikEkran(() => import('@/components/pages/KaliteKontrolKarti'))
+const HataTanimKarti = dinamikEkran(() => import('@/components/pages/HataTanimKarti'))
+const HataTanimListesi = dinamikEkran(() => import('@/components/pages/HataTanimListesi'))
+const NakliyeciKarti = dinamikEkran(() => import('@/components/pages/NakliyeciKarti'))
+const NakliyeciListesi = dinamikEkran(() => import('@/components/pages/NakliyeciListesi'))
+const IsEmriKarti = dinamikEkran(() => import('@/components/pages/IsEmriKarti'))
+const IsEmriListesi = dinamikEkran(() => import('@/components/pages/IsEmriListesi'))
+const KumasListesi = dinamikEkran(() => import('@/components/pages/KumasListesi'))
+const KumasKarti = dinamikEkran(() => import('@/components/pages/KumasKarti'))
+const RotaListesi = dinamikEkran(() => import('@/components/pages/RotaListesi'))
+const RotaKarti = dinamikEkran(() => import('@/components/pages/RotaKarti'))
+const IplikListesi = dinamikEkran(() => import('@/components/pages/IplikListesi'))
+const IplikKarti = dinamikEkran(() => import('@/components/pages/IplikKarti'))
+const NumaratorListesi = dinamikEkran(() => import('@/components/pages/NumaratorListesi'))
+const NumaratorKarti = dinamikEkran(() => import('@/components/pages/NumaratorKarti'))
+const RenkKarti = dinamikEkran(() => import('@/components/pages/RenkKarti'))
+const RenkListesi = dinamikEkran(() => import('@/components/pages/RenkListesi'))
+const BoyahaneRenkKarti = dinamikEkran(() => import('@/components/pages/BoyahaneRenkKarti'))
+const BoyahaneRenkListesi = dinamikEkran(() => import('@/components/pages/BoyahaneRenkListesi'))
+const ModelKarti = dinamikEkran(() => import('@/components/pages/ModelKarti'))
+const ModelListesi = dinamikEkran(() => import('@/components/pages/ModelListesi'))
+const MarkaKarti = dinamikEkran(() => import('@/components/pages/MarkaKarti'))
+const MarkaListesi = dinamikEkran(() => import('@/components/pages/MarkaListesi'))
+const GrupKarti = dinamikEkran(() => import('@/components/pages/GrupKarti'))
+const GrupListesi = dinamikEkran(() => import('@/components/pages/GrupListesi'))
+const MaliyetGrupKarti = dinamikEkran(() => import('@/components/pages/MaliyetGrupKarti'))
+const MaliyetGrupListesi = dinamikEkran(() => import('@/components/pages/MaliyetGrupListesi'))
+const BedenKarti = dinamikEkran(() => import('@/components/pages/BedenKarti'))
+const BedenListesi = dinamikEkran(() => import('@/components/pages/BedenListesi'))
+const GtipListesi = dinamikEkran(() => import('@/components/pages/GtipListesi'))
+const GtipKarti = dinamikEkran(() => import('@/components/pages/GtipKarti'))
+const AksesuarTipiListesi = dinamikEkran(() => import('@/components/pages/AksesuarTipiListesi'))
+const AksesuarTipiKarti = dinamikEkran(() => import('@/components/pages/AksesuarTipiKarti'))
+const AksesuarListesi = dinamikEkran(() => import('@/components/pages/AksesuarListesi'))
+const AksesuarKarti = dinamikEkran(() => import('@/components/pages/AksesuarKarti'))
+const DovizListesi = dinamikEkran(() => import('@/components/pages/DovizListesi'))
+const DovizKarti = dinamikEkran(() => import('@/components/pages/DovizKarti'))
+const DovizKurlari = dinamikEkran(() => import('@/components/pages/DovizKurlari'))
+const ModelMaliyetCalismaListesi = dinamikEkran(() => import('@/components/pages/ModelMaliyetCalismaListesi'))
+const ModelMaliyetCalismaKarti = dinamikEkran(() => import('@/components/pages/ModelMaliyetCalismaKarti'))
+const SiparisGirisi = dinamikEkran(() => import('@/components/pages/SiparisGirisi'))
+const SiparisKarti = dinamikEkran(() => import('@/components/pages/SiparisKarti'))
+const TedarikEkrani = dinamikEkran(() => import('@/components/pages/TedarikEkrani'))
+const UretimHareketGirisi = dinamikEkran(() => import('@/components/pages/UretimHareketGirisi'))
+const IslemKartlari = dinamikEkran(() => import('@/components/pages/IslemKartlari'))
+const KesimKarti = dinamikEkran(() => import('@/components/pages/KesimKarti'))
+const IadeTalepleri = dinamikEkran(() => import('@/components/pages/IadeTalepleri'))
+const KumasPlanlama = dinamikEkran(() => import('@/components/pages/KumasPlanlama'))
+const KumasTedarikRaporu = dinamikEkran(() => import('@/components/pages/KumasTedarikRaporu'))
+const IplikPlanlama = dinamikEkran(() => import('@/components/pages/IplikPlanlama'))
+const IrsaliyeListesi = dinamikEkran(() => import('@/components/pages/IrsaliyeListesi'))
+const EIrsaliyeListesi = dinamikEkran(() => import('@/components/pages/EIrsaliyeListesi'))
+const IrsaliyeKarti = dinamikEkran(() => import('@/components/pages/IrsaliyeKarti'))
+const FaturaKarti = dinamikEkran(() => import('@/components/pages/FaturaKarti'))
+const MalzemeYonetimParametreleri = dinamikEkran(() => import('@/components/pages/MalzemeYonetimParametreleri'))
+const SiparisParametreleri = dinamikEkran(() => import('@/components/pages/SiparisParametreleri'))
+const ProgramParametreleri = dinamikEkran(() => import('@/components/pages/ProgramParametreleri'))
+const MuhasebeParametreleri = dinamikEkran(() => import('@/components/pages/MuhasebeParametreleri'))
+const RenkKartiTransferi = dinamikEkran(() => import('@/components/pages/RenkKartiTransferi'))
+const CariHesapKartiTransferi = dinamikEkran(() => import('@/components/pages/CariHesapKartiTransferi'))
+const LogoYonetimi = dinamikEkran(() => import('@/components/pages/LogoYonetimi'))
+const SirketListesi = dinamikEkran(() => import('@/components/pages/SirketListesi'))
+const SirketKarti = dinamikEkran(() => import('@/components/pages/SirketKarti'))
+const SablonListesi = dinamikEkran(() => import('@/components/pages/SablonListesi'))
+const SablonEditori = dinamikEkran(() => import('@/components/pages/SablonEditori'))
+const MalzemeStokEkstresi = dinamikEkran(() => import('@/components/pages/MalzemeStokEkstresi'))
+const YevmiyeDefteri = dinamikEkran(() => import('@/components/pages/YevmiyeDefteri'))
+const MizanRaporu = dinamikEkran(() => import('@/components/pages/MizanRaporu'))
+const MuavinDefteri = dinamikEkran(() => import('@/components/pages/MuavinDefteri'))
+const GunlukKasaRaporu = dinamikEkran(() => import('@/components/pages/GunlukKasaRaporu'))
+const HizmetTalepListesi = dinamikEkran(() => import('@/components/pages/HizmetTalepListesi'))
+const HizmetTalepKarti = dinamikEkran(() => import('@/components/pages/HizmetTalepKarti'))
+const SatinalmaFiyatTeklifListesi = dinamikEkran(() => import('@/components/pages/SatinalmaFiyatTeklifListesi'))
+const SatinalmaFiyatTeklifKarti = dinamikEkran(() => import('@/components/pages/SatinalmaFiyatTeklifKarti'))
+const HizmetListesi = dinamikEkran(() => import('@/components/pages/HizmetListesi'))
+const HizmetKarti = dinamikEkran(() => import('@/components/pages/HizmetKarti'))
+const LogTakibi = dinamikEkran(() => import('@/components/pages/LogTakibi'))
 
 const { Content } = Layout
 
@@ -1454,6 +1464,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'pos-satis') {
       return <PosEkran onOpenCariKarti={openCariHesapKarti} />
+    }
+    if (tab.key === 'pos-terminaller') {
+      return <PosTerminalleriListesi />
     }
     if (tab.key === 'hesap-plani') {
       return <HesapPlaniListesi onSelect={openHesapPlaniKarti} onNew={openYeniHesapPlani} />

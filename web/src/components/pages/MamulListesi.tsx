@@ -1,12 +1,13 @@
 'use client'
 
-import { Dropdown } from 'antd'
+import { App, Button, Dropdown } from 'antd'
 import type { MenuProps } from 'antd'
-import { PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import type { ColDef } from 'ag-grid-community'
 import DataGrid from '@/components/shared/DataGrid'
 import { mamulApi, type MamulListeSatiri } from '@/lib/mamul-api'
+import { extractApiMessage } from '@/lib/error-message'
 import YeniButonu, { useYeniYetkisi } from '@/components/shared/YeniButonu'
 
 interface MamulRow {
@@ -28,6 +29,7 @@ interface MamulListesiProps {
 }
 
 export default function MamulListesi({ onSelect, onNew }: MamulListesiProps) {
+  const { message, modal } = App.useApp()
   const yeniIzinli = useYeniYetkisi().izinli
   const [data, setData] = useState<MamulRow[]>([])
   const [selectedRow, setSelectedRow] = useState<MamulRow | null>(null)
@@ -60,9 +62,33 @@ export default function MamulListesi({ onSelect, onNew }: MamulListesiProps) {
     void yukle()
   }, [yukle])
 
+  const handleSil = () => {
+    if (!selectedRow) return
+    const satir = selectedRow
+    modal.confirm({
+      title: 'Mamülü Sil',
+      content: `"${satir.kod} - ${satir.ad}" ve tüm varyantları kalıcı olarak silinecek. Bu işlem geri alınamaz. Onaylıyor musunuz?`,
+      okText: 'Evet, Sil',
+      cancelText: 'İptal',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const r = await mamulApi.sil(satir.id)
+          message.success(r.mesaj ?? 'Mamül silindi')
+          setSelectedRow(null)
+          await yukle()
+        } catch (e) {
+          message.error(extractApiMessage(e, 'Silme sırasında hata oluştu'))
+        }
+      },
+    })
+  }
+
   const contextMenuItems: MenuProps['items'] = [
     { key: 'yeni', label: 'Yeni', icon: <PlusOutlined />, disabled: !yeniIzinli, onClick: () => onNew?.() },
     { key: 'duzenle', label: 'Düzenle', disabled: !selectedRow, onClick: () => selectedRow && onSelect?.(selectedRow.id, selectedRow.kod) },
+    { type: 'divider' },
+    { key: 'sil', label: 'Sil', icon: <DeleteOutlined />, danger: true, disabled: !selectedRow, onClick: handleSil },
   ]
 
   const columns = useMemo<ColDef<MamulRow>[]>(
@@ -97,7 +123,10 @@ export default function MamulListesi({ onSelect, onNew }: MamulListesiProps) {
           <div className="!text-[10px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider">
             Mamül Kartları Listesi
           </div>
-          <YeniButonu onClick={onNew} className="!text-[11px] !h-7" />
+          <div className="!flex !items-center !gap-1.5">
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => void yukle()} className="!text-[11px] !h-7" />
+            <YeniButonu onClick={onNew} className="!text-[11px] !h-7" />
+          </div>
         </div>
 
         <div className="!bg-white !rounded-sm !flex-1 !min-h-0" style={{ minHeight: 300 }}>

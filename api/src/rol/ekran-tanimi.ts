@@ -171,6 +171,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
     ad: 'POS',
     ekranlar: [
       { key: 'pos-satis', ad: 'POS Satış' },
+      { key: 'pos-terminaller', ad: 'POS Terminalleri' },
     ],
   },
 ]
