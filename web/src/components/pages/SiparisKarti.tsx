@@ -10,6 +10,7 @@ import DataGrid from '@/components/shared/DataGrid'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import SearchableMalzemeSelect from '@/components/shared/SearchableMalzemeSelect'
 import SearchableRenkSelect from '@/components/shared/SearchableRenkSelect'
+import SearchableBaskiDesenSelect from '@/components/shared/SearchableBaskiDesenSelect'
 import RaporSecimModal from '@/components/shared/RaporSecimModal'
 import { dovizApi, getMerkezKurTipi, kurDegeri, type KurTipi } from '@/lib/doviz-api'
 import { modelBedenApi, type ModelBeden } from '@/lib/model-beden-api'
@@ -43,6 +44,7 @@ interface RenkBedenVaryant {
   renkId: number | null
   renkAd: string
   renkHex: string
+  desenId?: number | null
 }
 
 interface RenkBedenRow {
@@ -305,7 +307,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
   const emptyRenkBedenRow = (gruplar: ModelKumasGrup[], bedenler: ModelBeden[]): RenkBedenRow => {
     const renkler: Record<number, RenkBedenVaryant> = {}
     for (const g of gruplar) {
-      renkler[g.kumasGrupId] = { renkId: null, renkAd: '', renkHex: '' }
+      renkler[g.kumasGrupId] = { renkId: null, renkAd: '', renkHex: '', desenId: null }
     }
     const miktarlar: Record<number, string> = {}
     for (const b of bedenler) {
@@ -490,7 +492,10 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
         cache[modelKey] = (k.renkler ?? []).map((r, ri) => {
           const renkler: Record<number, RenkBedenVaryant> = {}
           for (const g of r.kumasGruplari ?? []) {
-            renkler[g.kumasGrupId] = { renkId: g.renkId ?? null, renkAd: g.renk ? `${g.renk.kod} - ${g.renk.ad}` : '', renkHex: g.renk?.renk ?? '' }
+            const tip = (g.kumasGrup as any)?.tip ?? 'renk'
+            renkler[g.kumasGrupId] = tip === 'desen'
+              ? { renkId: null, renkAd: g.desen ? `${g.desen.kod} - ${g.desen.ad}` : '', renkHex: '', desenId: g.desenId ?? null }
+              : { renkId: g.renkId ?? null, renkAd: g.renk ? `${g.renk.kod} - ${g.renk.ad}` : '', renkHex: g.renk?.renk ?? '', desenId: null }
           }
           const miktarlar: Record<number, string> = {}
           const fiyatlar: Record<number, string> = {}
@@ -802,13 +807,34 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
     const varyantCols: ColDef<RenkBedenRow>[] = kumasGruplari.map((g) => ({
       headerName: g.kumasGrup?.kod ?? `#${g.kumasGrupId}`,
       field: `renkler.${g.kumasGrupId}`,
-      width: 200,
-      minWidth: 160,
+      width: 220,
+      minWidth: 180,
       sortable: false,
       filter: false,
       cellClass: '!p-1 !font-medium',
       cellRenderer: (p: { data: RenkBedenRow }) => {
-        const v = p.data.renkler[g.kumasGrupId] ?? { renkId: null, renkAd: '', renkHex: '' }
+        const v = p.data.renkler[g.kumasGrupId] ?? { renkId: null, renkAd: '', renkHex: '', desenId: null }
+        const tip = (g.kumasGrup as any)?.tip ?? 'renk'
+        if (tip === 'desen') {
+          return (
+            <div className="!flex !items-center !gap-2 !h-full">
+              <SearchableBaskiDesenSelect
+                value={v.desenId ?? null}
+                widthClass="!w-[170px]"
+                adGoster={false}
+                onChange={(id, rec) =>
+                  updateRenkVaryant(p.data.key, g.kumasGrupId, {
+                    ...v,
+                    desenId: id,
+                    renkId: null,
+                    renkAd: rec ? `${rec.kod} - ${rec.ad}` : '',
+                    renkHex: '',
+                  })
+                }
+              />
+            </div>
+          )
+        }
         return (
           <div className="!flex !items-center !gap-2 !h-full">
             <span
@@ -821,7 +847,9 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
               widthClass="!w-[150px]"
               onChange={(id, rec) =>
                 updateRenkVaryant(p.data.key, g.kumasGrupId, {
+                  ...v,
                   renkId: id,
+                  desenId: null,
                   renkAd: rec ? `${rec.kod} - ${rec.ad}` : '',
                   renkHex: rec?.renk ?? '',
                 })
@@ -1104,6 +1132,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
           kumasGruplari: Object.entries(r.renkler).map(([gid, v]) => ({
             kumasGrupId: Number(gid),
             renkId: v.renkId ?? null,
+            desenId: v.desenId ?? null,
           })),
           bedenler: Object.entries(r.miktarlar).map(([bedenIdStr, _m], bi) => {
             const bedenId = Number(bedenIdStr)
@@ -1308,6 +1337,37 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     setRenkBedenCache((prev) => ({ ...prev, [selectedModelKey]: renkBedenRows }))
   }, [selectedModelKey, renkBedenRows])
 
+  const fallbackGruplar = (satirlar: RenkBedenRow[]): ModelKumasGrup[] => {
+    const ids = [...new Set(satirlar.flatMap((r) => Object.keys(r.renkler).map(Number)))].filter((n) => Number.isFinite(n))
+    return ids.map((id) => {
+      const ornek = satirlar.map((r) => r.renkler[id]).find((v) => v)
+      const tip = ornek?.desenId ? 'desen' : 'renk'
+      return { id: 0, malzemeId: 0, kumasGrupId: id, kumasGrup: { id, kod: `#${id}`, tip } }
+    })
+  }
+  const fallbackBedenler = (satirlar: RenkBedenRow[]): ModelBeden[] => {
+    const ids = [...new Set(satirlar.flatMap((r) => Object.keys(r.miktarlar).map(Number)))].filter((n) => Number.isFinite(n))
+    return ids.map((id, i) => ({ id: 0, malzemeId: 0, bedenId: id, sira: i, beden: { id, kod: `#${id}`, sira: i } }))
+  }
+  const mergeRowsWithDefs = (satirlar: RenkBedenRow[], gruplar: ModelKumasGrup[], bedenler: ModelBeden[]) =>
+    satirlar.map((r) => {
+      const renkler = { ...r.renkler }
+      for (const g of gruplar) {
+        if (!renkler[g.kumasGrupId]) renkler[g.kumasGrupId] = { renkId: null, renkAd: '', renkHex: '', desenId: null }
+      }
+      const miktarlar = { ...r.miktarlar }
+      const fiyatlar = { ...r.fiyatlar }
+      const aciklamalar = { ...r.aciklamalar }
+      const barkodlar = { ...r.barkodlar }
+      for (const b of bedenler) {
+        if (miktarlar[b.bedenId] === undefined) miktarlar[b.bedenId] = ''
+        if (fiyatlar[b.bedenId] === undefined) fiyatlar[b.bedenId] = ''
+        if (aciklamalar[b.bedenId] === undefined) aciklamalar[b.bedenId] = ''
+        if (barkodlar[b.bedenId] === undefined) barkodlar[b.bedenId] = ''
+      }
+      return { ...r, renkler, miktarlar, fiyatlar, aciklamalar, barkodlar }
+    })
+
   const handleModelSelect = (row: ModelRow | null, rowsOverride?: Record<string, RenkBedenRow[]>) => {
     if (!row) {
       setSelectedModelKey(null)
@@ -1337,26 +1397,44 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     // Satır değişince panel önceki modelin renk/beden satırlarını göstermemeli.
     setRenkBedenRows(initialRows)
     if (!row.malzemeId) {
+      // Model bağlı değilse bile kayıtlı satırlardan kolon türet ki veri görünür kalsın.
+      const finalBedenler = fallbackBedenler(initialRows)
+      const finalGruplar = fallbackGruplar(initialRows)
+      setModelBedenler(finalBedenler)
+      setKumasGruplari(finalGruplar)
+      if (!initialRows.length) {
+        setRenkBedenRows([emptyRenkBedenRow(finalGruplar, finalBedenler)])
+      } else {
+        setRenkBedenRows(mergeRowsWithDefs(initialRows, finalGruplar, finalBedenler))
+      }
       lastLoadedRef.current = { key: row.key, malzemeId: undefined }
       return
     }
     setLoading(true)
-    Promise.all([
-      modelBedenApi.getByMalzeme(row.malzemeId).catch(() => [] as ModelBeden[]),
-      modelKumasGrupApi.getByMalzeme(row.malzemeId!).catch(() => [] as ModelKumasGrup[]),
+    Promise.allSettled([
+      modelBedenApi.getByMalzeme(row.malzemeId),
+      modelKumasGrupApi.getByMalzeme(row.malzemeId),
     ])
-      .then(([bedenler, gruplar]) => {
-        setModelBedenler(bedenler)
-        setKumasGruplari(gruplar)
-        if (!initialRows.length) {
-          setRenkBedenRows([emptyRenkBedenRow(gruplar, bedenler)])
+      .then(([bedenRes, grupRes]) => {
+        const bedenler = bedenRes.status === 'fulfilled' ? bedenRes.value : []
+        const gruplar = grupRes.status === 'fulfilled' ? grupRes.value : []
+        if (bedenRes.status === 'rejected' || grupRes.status === 'rejected') {
+          message.warning('Model varyant/beden bilgileri yüklenemedi')
         }
-        lastLoadedRef.current = { key: row.key, malzemeId: row.malzemeId }
-      })
-      .catch(() => {
-        message.warning('Model varyant/beden bilgileri yüklenemedi')
+        // Model tanımı boş/dönemediyse ya da kayıtlı satırlarda tanımda olmayan id'ler varsa
+        // (tanım sonradan değişmiş olabilir) kolonları kayıp etmemek için fallback ile birleştir.
+        const fbBedenler = fallbackBedenler(initialRows)
+        const fbGruplar = fallbackGruplar(initialRows)
+        const bedenIds = new Set(bedenler.map((b) => b.bedenId))
+        const grupIds = new Set(gruplar.map((g) => g.kumasGrupId))
+        const finalBedenler = [...bedenler, ...fbBedenler.filter((b) => !bedenIds.has(b.bedenId))]
+        const finalGruplar = [...gruplar, ...fbGruplar.filter((g) => !grupIds.has(g.kumasGrupId))]
+        setModelBedenler(finalBedenler)
+        setKumasGruplari(finalGruplar)
         if (!initialRows.length) {
-          setRenkBedenRows([emptyRenkBedenRow([], [])])
+          setRenkBedenRows([emptyRenkBedenRow(finalGruplar, finalBedenler)])
+        } else {
+          setRenkBedenRows((prev) => mergeRowsWithDefs(prev.length ? prev : initialRows, finalGruplar, finalBedenler))
         }
         lastLoadedRef.current = { key: row.key, malzemeId: row.malzemeId }
       })
@@ -1369,7 +1447,9 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
 
   const handleModelSelectionChanged = (e: { api: { getSelectedRows: () => ModelRow[] } }) => {
     const sel = e.api.getSelectedRows()
-    handleModelSelect(sel[0] ?? null)
+    // rowData yenilenince AG Grid seçimi sıfırlar ve boş selectionChanged fırlatır;
+    // bu sırada yüklenmiş renk/beden satırlarını silmemek için boş seçimi yoksay.
+    if (sel.length > 0) handleModelSelect(sel[0])
   }
 
  const updateRenkBedenRow = useCallback((key: string, patch: Partial<RenkBedenRow>) =>
@@ -1789,7 +1869,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
             defaultActiveKey="renkBeden"
             size="small"
             tabBarGutter={2}
-            className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 [&_.ant-tabs-content-holder]:!flex [&_.ant-tabs-content-holder]:!flex-col [&_.ant-tabs-content-holder]:!flex-1 [&_.ant-tabs-content-holder]:!min-h-0 [&_.ant-tabs-content]:!flex [&_.ant-tabs-content]:!flex-col [&_.ant-tabs-content]:!flex-1 [&_.ant-tabs-content]:!min-h-0 [.ant-tabs-body]:!h-full [.ant-tabs-body]:!flex [.ant-tabs-body]:!flex-col [.ant-tabs-body-top]:!h-full [&_[role=tabpanel]]:!h-full [&_[role=tabpanel]]:!flex [&_[role=tabpanel]]:!flex-col [&_.ant-tabs-tabpane]:!h-full [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
+            className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 [&_.ant-tabs-content-holder]:!flex [&_.ant-tabs-content-holder]:!flex-col [&_.ant-tabs-content-holder]:!flex-1 [&_.ant-tabs-content-holder]:!min-h-0 [&_.ant-tabs-content]:!flex [&_.ant-tabs-content]:!flex-col [&_.ant-tabs-content]:!flex-1 [&_.ant-tabs-content]:!min-h-0 [&_.ant-tabs-body]:!h-full [&_.ant-tabs-body]:!flex [&_.ant-tabs-body]:!flex-col [&_.ant-tabs-body-top]:!h-full [&_[role=tabpanel]]:!h-full [&_[role=tabpanel]]:!flex [&_[role=tabpanel]]:!flex-col [&_.ant-tabs-tabpane]:!h-full [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
             items={[
               {
                 key: 'renkBeden',

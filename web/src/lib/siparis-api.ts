@@ -22,9 +22,11 @@ export interface SiparisRenkBeden {
 export interface SiparisRenkKumasGrup {
   id?: number
   kumasGrupId: number
-  kumasGrup?: { id: number; kod: string } | null
+  kumasGrup?: { id: number; kod: string; tip?: string | null } | null
   renkId?: number | null
   renk?: { id: number; kod: string; ad: string; renk?: string | null } | null
+  desenId?: number | null
+  desen?: { id: number; kod: string; ad: string } | null
 }
 
 export interface SiparisRenk {

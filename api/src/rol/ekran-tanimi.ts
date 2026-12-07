@@ -56,6 +56,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'model-kartlari', ad: 'Model Kartları' },
       { key: 'renk-kartlari', ad: 'Renk Kartları' },
       { key: 'boyahane-renk-kartlari', ad: 'Boyahane Renk Kartları' },
+      { key: 'baski-desen-kartlari', ad: 'Desen Kartları' },
       { key: 'marka-kartlari', ad: 'Marka Kartları' },
       { key: 'grup-kartlari', ad: 'Grup Kartları' },
       { key: 'maliyet-grup-kartlari', ad: 'Maliyet Grup Kartları' },
@@ -172,6 +173,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
     ekranlar: [
       { key: 'pos-satis', ad: 'POS Satış' },
       { key: 'pos-terminaller', ad: 'POS Terminalleri' },
+      { key: 'pos-kampanyalar', ad: 'Kampanya Tanımları' },
     ],
   },
 ]

@@ -1630,6 +1630,7 @@ model ReceteOlcu {
 model KumasGrup {
   id                Int      @id @default(autoincrement())
   kod               String   @unique @db.VarChar(50)
+  tip               String   @default("renk") @db.VarChar(20)
   kullanimda        Boolean  @default(true)
 
   createdAt         DateTime @default(now()) @map("created_at")
@@ -1639,6 +1640,19 @@ model KumasGrup {
   siparisRenkKumasGruplar SiparisRenkKumasGrup[] @relation("SiparisRenkKumasGrupRef")
 
   @@map("kumas_grup")
+}
+
+model BaskiDesen {
+  id         Int      @id @default(autoincrement())
+  kod        String   @unique @db.VarChar(50)
+  ad         String   @db.VarChar(200)
+  kullanimda Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  siparisRenkKumasGruplar SiparisRenkKumasGrup[] @relation("SiparisRenkDesenRef")
+
+  @@map("baski_desen")
 }
 
 model MalzemeKumasGrup {
@@ -1862,6 +1876,8 @@ model SiparisRenkKumasGrup {
   kumasGrup         KumasGrup? @relation("SiparisRenkKumasGrupRef", fields: [kumasGrupId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   renkId            Int?     @map("renk_id")
   renk              Renk?    @relation("SiparisRenkRenkRef", fields: [renkId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  desenId           Int?     @map("desen_id")
+  desen             BaskiDesen? @relation("SiparisRenkDesenRef", fields: [desenId], references: [id], onUpdate: NoAction, onDelete: NoAction)
 
   createdAt         DateTime @default(now()) @map("created_at")
 

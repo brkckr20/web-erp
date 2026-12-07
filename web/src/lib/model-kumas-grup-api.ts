@@ -6,7 +6,7 @@ export interface ModelKumasGrup {
   id: number
   malzemeId: number
   kumasGrupId: number
-  kumasGrup: { id: number; kod: string }
+  kumasGrup: { id: number; kod: string; tip?: string | null }
 }
 
 export const modelKumasGrupApi = {

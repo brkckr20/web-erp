@@ -39,6 +39,7 @@ const MasrafYeriKarti = dinamikEkran(() => import('@/components/pages/MasrafYeri
 const MasrafYeriListesi = dinamikEkran(() => import('@/components/pages/MasrafYeriListesi'))
 const OdemeSekilleriListesi = dinamikEkran(() => import('@/components/pages/OdemeSekilleriListesi'))
 const PosTerminalleriListesi = dinamikEkran(() => import('@/components/pages/PosTerminalleriListesi'))
+const KampanyaTanilari = dinamikEkran(() => import('@/components/pages/KampanyaTanilari'))
 const OdemeSekliKarti = dinamikEkran(() => import('@/components/pages/OdemeSekliKarti'))
 const PosEkran = dinamikEkran(() => import('@/components/pages/PosEkran'))
 const HesapPlaniListesi = dinamikEkran(() => import('@/components/pages/HesapPlaniListesi'))
@@ -83,6 +84,8 @@ const RenkKarti = dinamikEkran(() => import('@/components/pages/RenkKarti'))
 const RenkListesi = dinamikEkran(() => import('@/components/pages/RenkListesi'))
 const BoyahaneRenkKarti = dinamikEkran(() => import('@/components/pages/BoyahaneRenkKarti'))
 const BoyahaneRenkListesi = dinamikEkran(() => import('@/components/pages/BoyahaneRenkListesi'))
+const BaskiDesenKarti = dinamikEkran(() => import('@/components/pages/BaskiDesenKarti'))
+const BaskiDesenListesi = dinamikEkran(() => import('@/components/pages/BaskiDesenListesi'))
 const ModelKarti = dinamikEkran(() => import('@/components/pages/ModelKarti'))
 const ModelListesi = dinamikEkran(() => import('@/components/pages/ModelListesi'))
 const MarkaKarti = dinamikEkran(() => import('@/components/pages/MarkaKarti'))
@@ -1212,6 +1215,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setActiveTab(key)
   }, [])
 
+  const openBaskiDesenKarti = useCallback((kod: string) => {
+    const key = 'baski-desen-karti-' + kod
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Desen Kartı - ' + kod, moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniBaskiDesen = useCallback(() => {
+    const key = 'baski-desen-karti-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni Desen Kartı', moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
   const openGrupKarti = useCallback((kod: string) => {
     const key = 'grup-karti-' + kod
     setTabs((prev) => {
@@ -1467,6 +1492,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'pos-terminaller') {
       return <PosTerminalleriListesi />
+    }
+    if (tab.key === 'pos-kampanyalar') {
+      return <KampanyaTanilari />
     }
     if (tab.key === 'hesap-plani') {
       return <HesapPlaniListesi onSelect={openHesapPlaniKarti} onNew={openYeniHesapPlani} />
@@ -1905,6 +1933,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key.startsWith('boyahane-renk-karti-')) {
       return <BoyahaneRenkKarti kod={tab.key.replace('boyahane-renk-karti-', '')} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key === 'baski-desen-kartlari') {
+      return <BaskiDesenListesi onSelect={openBaskiDesenKarti} onNew={openYeniBaskiDesen} />
+    }
+    if (tab.key === 'baski-desen-karti-yeni') {
+      return <BaskiDesenKarti isNew onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('baski-desen-karti-')) {
+      return <BaskiDesenKarti kod={tab.key.replace('baski-desen-karti-', '')} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'model-kartlari') {
       return <ModelListesi onSelect={openModelKarti} onNew={openYeniModel} />

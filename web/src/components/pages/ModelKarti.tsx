@@ -27,6 +27,7 @@ import type { ModelRecete, ReceteKalem, ReceteOlcu } from '@/lib/model-recete-ap
 import { modelBedenApi } from '@/lib/model-beden-api'
 import type { ModelBeden } from '@/lib/model-beden-api'
 import { modelKumasGrupApi, type ModelKumasGrup } from '@/lib/model-kumas-grup-api'
+import { kumasGrupApi } from '@/lib/kumas-grup-api'
 import { gtipApi } from '@/lib/gtip-api'
 import { malzemeEkApi } from '@/lib/malzeme-ek-api'
 import type { MalzemeEk } from '@/lib/malzeme-ek-api'
@@ -1108,18 +1109,38 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           {kumasGruplari.map((g) => (
             <div key={g.id} className="!flex !items-center !justify-between !px-2 !py-1 hover:!bg-gray-50">
               <span className="!text-[11px] !text-[#333]">{g.kumasGrup?.kod ?? `#${g.kumasGrupId}`}</span>
-              <button
-                className="!text-[11px] !text-red-500 !cursor-pointer !border-none !bg-transparent hover:!text-red-700"
-                onClick={() => handleKumasGrupSil(g.kumasGrupId)}
-              >
-                Sil
-              </button>
+              <div className="!flex !items-center !gap-2">
+                <Select
+                  size="small"
+                  value={(g.kumasGrup?.tip as string) ?? 'renk'}
+                  style={{ width: 90 }}
+                  className="!text-[11px]"
+                  options={[{ value: 'renk', label: 'Renk' }, { value: 'desen', label: 'Desen' }]}
+                  onChange={async (v) => {
+                    try {
+                      await kumasGrupApi.update(g.kumasGrupId, { tip: v })
+                      setKumasGruplari((prev) => prev.map((x) => x.kumasGrupId === g.kumasGrupId ? { ...x, kumasGrup: { ...x.kumasGrup, tip: v } } : x))
+                    } catch {
+                      message.error('Varyant grubu tipi güncellenemedi')
+                    }
+                  }}
+                />
+                <button
+                  className="!text-[11px] !text-red-500 !cursor-pointer !border-none !bg-transparent hover:!text-red-700"
+                  onClick={() => handleKumasGrupSil(g.kumasGrupId)}
+                >
+                  Sil
+                </button>
+              </div>
             </div>
           ))}
         </div>
       </div>
     </div>
   )
+
+  const renkGruplari = kumasGruplari.filter((g) => (g.kumasGrup?.tip ?? 'renk') === 'renk')
+  const desenGruplari = kumasGruplari.filter((g) => g.kumasGrup?.tip === 'desen')
 
   const kumasColDefs = useMemo<ColDef<KumasRow>[]>(() => [
     {
@@ -1188,7 +1209,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           />
         ) : null,
     },
-    { headerName: 'Varyant-1', field: 'variant1', width: 130,
+    { headerName: 'Varyant-1 (Renk)', field: 'variant1', width: 140,
       cellRenderer: (p: any) =>
         p.data ? (
           <Select
@@ -1201,14 +1222,33 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             className="!w-full !text-[11px]"
             variant="borderless"
             allowClear
-            options={kumasGruplari.map((g) => ({
+            options={renkGruplari.map((g) => ({
               value: g.kumasGrup?.kod ?? `#${g.kumasGrupId}`,
               label: g.kumasGrup?.kod ?? `#${g.kumasGrupId}`,
             }))}
           />
         ) : null,
     },
-    { headerName: 'Varyant-2', field: 'variant2', width: 100, editable: true, cellEditor: 'agTextCellEditor' },
+    { headerName: 'Varyant-2 (Desen)', field: 'variant2', width: 140,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <Select
+            size="small"
+            value={p.data.variant2 || undefined}
+            onChange={(v) => {
+              updateKumasKalem(p.data.key, { variant2: v ?? '' })
+              persistKalemField(p.data.backendId, 'variant2', v ?? '')
+            }}
+            className="!w-full !text-[11px]"
+            variant="borderless"
+            allowClear
+            options={desenGruplari.map((g) => ({
+              value: g.kumasGrup?.kod ?? `#${g.kumasGrupId}`,
+              label: g.kumasGrup?.kod ?? `#${g.kumasGrupId}`,
+            }))}
+          />
+        ) : null,
+    },
     { headerName: 'Süsleme Seçimi', field: 'suslemeSecimi', width: 120, editable: true, cellEditor: 'agTextCellEditor' },
     { headerName: 'Beden Seçimi', field: 'bedenSecimi', width: 110,
       cellRenderer: (p: any) =>

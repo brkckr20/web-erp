@@ -5,6 +5,7 @@ import { api } from './api'
 export interface KumasGrup {
   id: number
   kod: string
+  tip?: string | null
   kullanimda: boolean
   createdAt: string
   updatedAt: string

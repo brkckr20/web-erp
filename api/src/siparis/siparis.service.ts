@@ -81,7 +81,7 @@ const FULL_INCLUDE = {
       renkler: {
         orderBy: { sira: 'asc' },
         include: {
-          kumasGruplari: { include: { kumasGrup: true, renk: true } },
+          kumasGruplari: { include: { kumasGrup: true, renk: true, desen: true } },
           bedenler: {
             orderBy: { sira: 'asc' },
             include: { beden: true, stickerler: { orderBy: { sira: 'asc' } } },
@@ -455,7 +455,7 @@ export class SiparisService {
             });
             if (Array.isArray(kumasGruplari)) {
               for (const g of kumasGruplari) {
-                const { id: _gid, kumasGrup: _kg, renk: _rk, ...grupData } = g;
+                const { id: _gid, kumasGrup: _kg, renk: _rk, desen: _ds, ...grupData } = g;
                 await tx.siparisRenkKumasGrup.create({
                   data: { ...grupData, siparisRenkId: renk.id },
                 });

@@ -44,6 +44,7 @@ export function izinliModuller(izinler?: string[] | null): Module[] {
 const KART_ONEKLERI: { onek: string; ekran: string }[] = [
   { onek: 'aksesuar-tipi-karti', ekran: 'aksesuar-tipi-kartlari' },
   { onek: 'boyahane-renk-karti', ekran: 'boyahane-renk-kartlari' },
+  { onek: 'baski-desen-karti', ekran: 'baski-desen-kartlari' },
   { onek: 'malzeme-yonetim-fisi', ekran: 'stok-hareket-fisleri' },
   { onek: 'kalite-kontrol-karti', ekran: 'kalite-kontrol-giris' },
   { onek: 'numarator-karti', ekran: 'numarator-tanimlari' },

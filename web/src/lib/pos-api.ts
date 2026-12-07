@@ -41,6 +41,7 @@ export interface PosUrun {
   barkod: string | null
   pluKodu: string | null
   hesapBirimi: string | null
+  kampanyaGrubu?: string | null
   renk: string | null
   renkId?: number | null
   renkHex: string | null
@@ -70,7 +71,7 @@ export interface PosSatisSonuc {
 
 export interface PosSatisPayload {
   cariHesapKodu?: string | null
-  kalemler: { malzemeId: number; miktar: number; birimFiyat?: number | null; renkId?: number | null; beden?: string | null }[]
+  kalemler: { malzemeId: number; miktar: number; birimFiyat?: number | null; iskontoTutari?: number | null; renkId?: number | null; beden?: string | null }[]
   odemeler: { odemeSekliId: number; tutar: number }[]
   aciklama?: string | null
   terminalId?: number | null

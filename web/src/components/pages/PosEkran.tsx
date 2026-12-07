@@ -9,6 +9,7 @@ import { cariHesapApi, type CariHesap, type CariHesapAdres } from '@/lib/cari-he
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
 import { odemeSekliApi, type OdemeSekli } from '@/lib/odeme-sekli-api'
 import { posApi, type PosAyar, type PosTarihceSatiri, type PosUrun } from '@/lib/pos-api'
+import { KAMPANYA_TIP_AD, kampanyaApi, kampanyaHesapla, type Kampanya, type KampanyaIzleme } from '@/lib/kampanya-api'
 import { depoBazliStokApi, type DepoBazliStokSatir } from '@/lib/depo-bazli-stok-api'
 import CariHesapKarti from './CariHesapKarti'
 
@@ -22,6 +23,7 @@ interface SepetSatir {
   ad: string
   miktar: number
   birimFiyat: number
+  kampanyaGrubu?: string | null
   barkod?: string | null
   renk?: string | null
   renkId?: number | null
@@ -33,6 +35,15 @@ interface SepetSatir {
 let kalemSayac = 0
 let odemeKalemSayac = 0
 
+const kur = (v: number) => Math.round(v * 100)
+const brutKurusu = (liste: SepetSatir[]) => liste.reduce((a, s) => a + kur(s.miktar * s.birimFiyat), 0)
+// Sunucu matematiği ile birebir: satır kuru bazında net = brüt − min(iskonto, brüt).
+const netKurusHesapla = (liste: SepetSatir[], isk: Map<string, number>) =>
+  liste.reduce((a, s) => {
+    const brut = kur(s.miktar * s.birimFiyat)
+    return a + brut - Math.min(kur(isk.get(s.key) ?? 0), brut)
+  }, 0)
+
 interface Props {
   onOpenCariKarti?: (kod: string) => void
 }
@@ -41,6 +52,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const { message } = App.useApp()
   const [ayar, setAyar] = useState<PosAyar | null>(null)
   const [sekiller, setSekiller] = useState<OdemeSekli[]>([])
+  const [kampanyalar, setKampanyalar] = useState<Kampanya[]>([])
   const [cari, setCari] = useState<CariHesap | null>(null)
   const [cariAdres, setCariAdres] = useState<CariHesapAdres | null>(null)
 
@@ -79,15 +91,118 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
 
   const barkodRef = useRef<InputRef>(null)
 
-  const toplam = useMemo(() => sepet.reduce((a, s) => a + s.miktar * s.birimFiyat, 0), [sepet])
+  const brutKurus = useMemo(() => brutKurusu(sepet), [sepet])
+  const toplam = brutKurus / 100
   const odenen = useMemo(() => odemeler.reduce((a, o) => a + o.tutar, 0), [odemeler])
-  const kalan = useMemo(() => Math.round((toplam - odenen) * 100) / 100, [toplam, odenen])
-  const indirim = 0
   const kdvOrani = 20
-  const genelToplam = Math.round((toplam - indirim) * 100) / 100
+  const sadakatPuani = 0
+
+  const [uygulananKampanyaIds, setUygulananKampanyaIds] = useState<number[]>([])
+  const [kampanyaModali, setKampanyaModali] = useState<{ id: number; uygulandiMi: boolean; izleme: KampanyaIzleme } | null>(null)
+
+  const sepetKampanyaSatirlari = useMemo(
+    () => sepet.map((s) => ({ key: s.key, malzemeId: s.malzemeId, kod: s.kod, ad: s.ad, kampanyaGrubu: s.kampanyaGrubu, miktar: s.miktar, birimFiyat: s.birimFiyat })),
+    [sepet],
+  )
+
+  // Takip: okutulan ürünlerdeki POTANSIYEL kampanyalar (panel kartları buna dayanır).
+  const takipOzeti = useMemo(() => kampanyaHesapla(sepetKampanyaSatirlari, kampanyalar), [sepetKampanyaSatirlari, kampanyalar])
+
+  // Uygulanan: yalnızca kullanıcının onayladığı kampanyalar sepet tutarlarına işlenir.
+  const uygulananOzet = useMemo(
+    () => kampanyaHesapla(sepetKampanyaSatirlari, kampanyalar.filter((k) => uygulananKampanyaIds.includes(k.id))),
+    [sepetKampanyaSatirlari, kampanyalar, uygulananKampanyaIds],
+  )
+
+  // Onay bekleyen her kampanya için "uygulananlar + bu kampanya" yığınındaki ön izleme.
+  const onizlemeHaritasi = useMemo(() => {
+    const m = new Map<number, KampanyaIzleme | null>()
+    const temel = kampanyalar.filter((k) => uygulananKampanyaIds.includes(k.id))
+    takipOzeti.izlemeler
+      .filter((iz) => !uygulananKampanyaIds.includes(iz.kampanyaId))
+      .forEach((iz) => {
+        const k = kampanyalar.find((x) => x.id === iz.kampanyaId)
+        if (!k) return
+        const sonuc = kampanyaHesapla(sepetKampanyaSatirlari, [...temel, k])
+        m.set(iz.kampanyaId, sonuc.izlemeler.find((z) => z.kampanyaId === k.id) ?? null)
+      })
+    return m
+  }, [takipOzeti, kampanyalar, uygulananKampanyaIds, sepetKampanyaSatirlari])
+
+  const satirKampanya = useMemo(() => {
+    const m = new Map<string, { ad: string; tutar: number }[]>()
+    uygulananOzet.izlemeler.forEach((iz) =>
+      iz.urunler.forEach((u) => {
+        if (u.indirim > 0) m.set(u.key, [...(m.get(u.key) ?? []), { ad: iz.kampanyaAd, tutar: u.indirim }])
+      }),
+    )
+    return m
+  }, [uygulananOzet])
+
+  const iskRowTl = useMemo(() => {
+    const m = new Map<string, number>()
+    satirKampanya.forEach((liste, key) => m.set(key, liste.reduce((a, x) => a + x.tutar, 0)))
+    return m
+  }, [satirKampanya])
+
+  const netKurus = useMemo(() => netKurusHesapla(sepet, iskRowTl), [sepet, iskRowTl])
+  const netToplam = netKurus / 100
+
+  // Onaylanan kampanya iskontosu tahsilata dahildir; sunucu ödemeyi netle doğrular ve satır iskonto yazar.
+  const indirim = Math.round((toplam - netToplam) * 100) / 100
+  const kalan = Math.round(netKurus - odemeler.reduce((a, o) => a + kur(o.tutar), 0)) / 100
+  const genelToplam = netToplam
   const kdvTutari = Math.round((genelToplam - genelToplam / (1 + kdvOrani / 100)) * 100) / 100
   const odenecek = Math.round((genelToplam - odenen) * 100) / 100
-  const sadakatPuani = 0
+
+  // Hesap makinesi varsayılanı: net − ödenen (sepet değişimi ve kampanya onay/geri alma sonrası).
+  const kampanyaIskMap = (liste: SepetSatir[], ids: number[]) => {
+    const ozet = kampanyaHesapla(
+      liste.map((s) => ({ key: s.key, malzemeId: s.malzemeId, kod: s.kod, ad: s.ad, kampanyaGrubu: s.kampanyaGrubu, miktar: s.miktar, birimFiyat: s.birimFiyat })),
+      kampanyalar.filter((k) => ids.includes(k.id)),
+    )
+    const m = new Map<string, number>()
+    ozet.izlemeler.forEach((iz) =>
+      iz.urunler.forEach((u) => {
+        if (u.indirim > 0) m.set(u.key, (m.get(u.key) ?? 0) + u.indirim)
+      }),
+    )
+    return m
+  }
+  const hesapVarsayilan = (liste: SepetSatir[], ids: number[], odenenListe: { tutar: number }[]) =>
+    fmtTutar(Math.max(0, (netKurusHesapla(liste, kampanyaIskMap(liste, ids)) - odenenListe.reduce((a, o) => a + kur(o.tutar), 0)) / 100))
+
+  const kampanyaTikla = (izleme: KampanyaIzleme) => {
+    const uygulandiMi = uygulananKampanyaIds.includes(izleme.kampanyaId)
+    const anlik = uygulandiMi
+      ? uygulananOzet.izlemeler.find((z) => z.kampanyaId === izleme.kampanyaId) ?? izleme
+      : onizlemeHaritasi.get(izleme.kampanyaId) ?? izleme
+    if (!uygulandiMi && !anlik.uygulandi) {
+      message.info('Kampanya şartları henüz sağlanmadı')
+      return
+    }
+    setKampanyaModali({ id: izleme.kampanyaId, uygulandiMi, izleme: anlik })
+  }
+
+  const kampanyaUygula = () => {
+    if (!kampanyaModali) return
+    const yeniIds = [...uygulananKampanyaIds, kampanyaModali.id]
+    setUygulananKampanyaIds(yeniIds)
+    message.success(`"${kampanyaModali.izleme.kampanyaAd}" uygulandı — −${para(kampanyaModali.izleme.toplamIndirim)} ₺`)
+    const netYeni = netKurusHesapla(sepet, kampanyaIskMap(sepet, yeniIds))
+    setHesapDeger(fmtTutar(Math.max(0, (netYeni - odemeler.reduce((a, o) => a + kur(o.tutar), 0)) / 100)))
+    setKampanyaModali(null)
+  }
+
+  const kampanyaKaldir = () => {
+    if (!kampanyaModali) return
+    const yeniIds = uygulananKampanyaIds.filter((x) => x !== kampanyaModali.id)
+    setUygulananKampanyaIds(yeniIds)
+    message.info(`"${kampanyaModali.izleme.kampanyaAd}" kaldırıldı`)
+    const netYeni = netKurusHesapla(sepet, kampanyaIskMap(sepet, yeniIds))
+    setHesapDeger(fmtTutar(Math.max(0, (netYeni - odemeler.reduce((a, o) => a + kur(o.tutar), 0)) / 100)))
+    setKampanyaModali(null)
+  }
 
   useEffect(() => {
     // Lokasyon sunucu tarafında çözülür: giriş yapan kullanıcının bağlı POS terminali.
@@ -110,6 +225,10 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
       .list(true)
       .then((l) => setSekiller(l))
       .catch(() => setSekiller([]))
+    kampanyaApi
+      .list()
+      .then((l) => setKampanyalar(l))
+      .catch(() => setKampanyalar([]))
   }, [message])
 
   useEffect(() => {
@@ -119,13 +238,13 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const [sonOdemeSekilId, setSonOdemeSekilId] = useState<number | null>(null)
   const [hesapDeger, setHesapDeger] = useState('')
 
-  const sepetToplami = (liste: SepetSatir[]) => Math.round(liste.reduce((a, s) => a + s.miktar * s.birimFiyat, 0) * 100) / 100
 
   const sepeteEkle = (m: {
     id: number
     kod: string
     ad: string
     fiyat?: number | null
+    kampanyaGrubu?: string | null
     barkod?: string | null
     renk?: string | null
     renkId?: number | null
@@ -151,6 +270,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
             ad: m.ad,
             miktar: 1,
             birimFiyat: m.fiyat ?? 0,
+            kampanyaGrubu: m.kampanyaGrubu ?? null,
             barkod: m.barkod ?? null,
             renk: m.renk ?? null,
             renkId: m.renkId ?? null,
@@ -160,7 +280,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
           },
         ]
     setSepet(yeni)
-    setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
+    setHesapDeger(hesapVarsayilan(yeni, uygulananKampanyaIds, odemeler))
   }
 
   const barkodOkut = async (ham: string) => {
@@ -202,7 +322,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
       setSeciliSatirKey(null)
       setSonOkuma(null)
     }
-    setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
+    setHesapDeger(hesapVarsayilan(yeni, uygulananKampanyaIds, odemeler))
   }
 
   const santralTus = (t: string) =>
@@ -229,7 +349,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
       yeni = sepet.map((x) => (x.key === santral.key ? { ...x, birimFiyat: Math.round(birimFiyat * 100) / 100 } : x))
     }
     setSepet(yeni)
-    setHesapDeger(fmtTutar(sepetToplami(yeni) - odenen))
+    setHesapDeger(hesapVarsayilan(yeni, uygulananKampanyaIds, odemeler))
     setSantral(null)
     setTimeout(() => barkodRef.current?.focus(), 0)
   }
@@ -266,7 +386,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
 
   const hesapTutar = () => (hesapDeger ? Number(hesapDeger.replace(',', '.')) : Math.max(0, kalan))
 
-  const odemeOnaysiz = (liste: typeof odemeler) => Math.round((toplam - liste.reduce((a, o) => a + o.tutar, 0)) * 100) / 100
+  const odemeOnaysiz = (liste: typeof odemeler) => Math.round(netKurus - liste.reduce((a, o) => a + kur(o.tutar), 0)) / 100
 
   /** Ödeme yöntemine tıklanınca: ekrandaki tutarla (değişmediyse kalanla) ödeme ekler; kapanış SATIŞ butonuyla yapılır. */
   const odemeEkle = (sekilId: number, tutarOverride?: number) => {
@@ -294,6 +414,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const yeniSatis = () => {
     setSepet([])
     setOdemeler([])
+    setUygulananKampanyaIds([])
     setSonOkuma(null)
     setSonOdemeSekilId(null)
     setHesapDeger('')
@@ -326,12 +447,16 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     try {
       const sonuc = await posApi.satis({
         cariHesapKodu: cari?.kod ?? hedefCari,
-        kalemler: sepet.map((s) => ({ malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat, renkId: s.renkId ?? null, beden: s.ebat ?? null })),
+        kalemler: sepet.map((s) => {
+          const isk = Math.round((iskRowTl.get(s.key) ?? 0) * 100) / 100
+          return { malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat, iskontoTutari: isk > 0 ? isk : null, renkId: s.renkId ?? null, beden: s.ebat ?? null }
+        }),
         odemeler: liste.map((o) => ({ odemeSekliId: o.odemeSekliId, tutar: o.tutar })),
       })
       message.success(`Satış tamam — İrsaliye No: ${sonuc.irsaliyeNo} (${para(sonuc.toplam)} ₺)`)
       setSepet([])
       setOdemeler([])
+      setUygulananKampanyaIds([])
       setSonOkuma(null)
       setSonOdemeSekilId(null)
       setHesapDeger('')
@@ -449,19 +574,6 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
         {/* Kolon 1: Müşteri */}
         <div className={panelSinif} style={{ width: '30%', minWidth: 280 }}>
           <div className={ustBar}>
-            {ayar?.terminal && (
-              <span
-                className="!inline-flex !items-center !gap-1 !px-2 !py-0.5 !rounded-full !bg-emerald-50 !border !border-emerald-200 !text-[11px] !font-bold !text-emerald-700"
-                title={`Terminal: ${ayar.terminal.kod}`}
-              >
-                🧾 {ayar.terminal.ad}
-              </span>
-            )}
-            {ayar?.depo && (
-              <span className="!inline-flex !items-center !gap-1 !px-2 !py-0.5 !rounded-full !bg-sky-50 !border !border-sky-200 !text-[11px] !font-bold !text-sky-700">
-                📦 Depo: {ayar.depo.ad}
-              </span>
-            )}
             <Button size="small" className="!text-[11px] !h-7" onClick={acYeniCariModal}>Yeni Müşteri</Button>
             <Button size="small" className="!text-[11px] !h-7" onClick={() => acMusteriModal(cari?.ad ?? '')}>Değiştir</Button>
             <Button size="small" type="primary" className="!text-[11px] !h-7" onClick={() => acMusteriModal('', true)}>Müşteri Ara</Button>
@@ -531,6 +643,23 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
             </span>
           </div>
           <div className="!p-2 !flex !flex-col !gap-2">
+            {(ayar?.terminal || ayar?.depo) && (
+              <div className="!flex !items-center !gap-1.5 !flex-wrap">
+                {ayar?.terminal && (
+                  <span
+                    className="!inline-flex !items-center !gap-1 !px-2 !py-0.5 !rounded-full !bg-emerald-50 !border !border-emerald-200 !text-[11px] !font-bold !text-emerald-700"
+                    title={`Terminal: ${ayar.terminal.kod}`}
+                  >
+                    🧾 {ayar.terminal.ad}
+                  </span>
+                )}
+                {ayar?.depo && (
+                  <span className="!inline-flex !items-center !gap-1 !px-2 !py-0.5 !rounded-full !bg-sky-50 !border !border-sky-200 !text-[11px] !font-bold !text-sky-700">
+                    📦 Depo: {ayar.depo.ad}
+                  </span>
+                )}
+              </div>
+            )}
             <Input
               ref={barkodRef}
               size="large"
@@ -546,6 +675,11 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                 <div className="!text-[14px] !font-bold">{sonOkuma.kod}</div>
                 <div className="!text-[12px] !text-[#374151]">{sonOkuma.ad}</div>
                 <div className="!mt-1.5 !flex !flex-wrap !gap-1 !items-center">
+                  {sonOkuma.barkod && (
+                    <span className="!inline-flex !items-center !gap-1 !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-300 !text-[10px] !font-semibold !text-[#92400e] !tabular-nums">
+                      Barkod: {sonOkuma.barkod}
+                    </span>
+                  )}
                   {sonOkuma.mamul && (
                     <span className="!inline-flex !items-center !px-1.5 !py-0.5 !rounded-full !bg-white !border !border-amber-200 !text-[10px] !text-[#374151]" title={sonOkuma.mamul.ad}>
                       Mamül: {sonOkuma.mamul.kod}
@@ -623,14 +757,42 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                   <span className="!text-[11px] !text-gray-400 !flex-shrink-0">×</span>
                   <button
                     className="!cursor-pointer !min-w-[86px] !h-7 !px-1.5 !text-right !rounded !border !border-gray-300 !bg-white hover:!border-amber-400 hover:!bg-amber-50 !text-[13px] !font-semibold !tabular-nums !flex-shrink-0"
-                    title="Fiyatı değiştirmek için tıklayın"
+                    title={(() => {
+                      const ind = Math.round((satirKampanya.get(s.key) ?? []).reduce((a, k) => a + k.tutar, 0) * 100) / 100
+                      return ind > 0
+                        ? `Fiyatı değiştirmek için tıklayın — kampanya sonrası birim: ${para(Math.max(0, s.birimFiyat - ind / s.miktar))} ₺`
+                        : 'Fiyatı değiştirmek için tıklayın'
+                    })()}
                     onClick={() => setSantral({ key: s.key, tip: 'fiyat', deger: String(s.birimFiyat).replace('.', ',') })}
                   >
                     {para(s.birimFiyat)}
                   </button>
-                  <span className="!inline-flex !items-center !px-2.5 !py-1 !rounded-full !bg-green-100 !text-green-800 !text-[13px] !font-bold !tabular-nums !flex-shrink-0">
-                    {para(s.miktar * s.birimFiyat)} ₺
-                  </span>
+                  {(() => {
+                    const kirilim = satirKampanya.get(s.key) ?? []
+                    const brut = s.miktar * s.birimFiyat
+                    const ind = Math.round(kirilim.reduce((a, k) => a + k.tutar, 0) * 100) / 100
+                    if (ind <= 0) {
+                      return (
+                        <span className="!inline-flex !items-center !px-2.5 !py-1 !rounded-full !bg-green-100 !text-green-800 !text-[13px] !font-bold !tabular-nums !flex-shrink-0">
+                          {para(brut)} ₺
+                        </span>
+                      )
+                    }
+                    return (
+                      <span
+                        className="!flex !flex-col !items-end !gap-0.5 !flex-shrink-0 !min-w-[96px]"
+                        title={kirilim.map((k) => `${k.ad}: −${para(k.tutar)} ₺`).join('\n')}
+                      >
+                        <span className="!inline-flex !items-center !px-2.5 !py-1 !rounded-full !bg-green-100 !text-green-800 !text-[13px] !font-bold !tabular-nums">
+                          {para(Math.max(0, brut - ind))} ₺
+                        </span>
+                        <span className="!inline-flex !items-center !gap-1 !text-[10px] !leading-none">
+                          <span className="!text-[#9ca3af] !line-through !tabular-nums">{para(brut)}</span>
+                          <span className="!text-green-700 !font-bold !tabular-nums">−{para(ind)} ₺</span>
+                        </span>
+                      </span>
+                    )
+                  })()}
                   <Button
                     danger
                     type="text"
@@ -655,15 +817,102 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
             <span className="!text-[10px] !font-bold !uppercase !text-[#333]">Kampanyalar</span>
           </div>
           <div className="!p-2 !flex !flex-col !gap-1.5 !overflow-auto !min-h-0">
-            <div className="!p-2 !rounded-md !border !border-dashed !border-gray-200 !bg-gray-50">
-              <div className="!text-[11px] !font-bold !text-gray-600">%10 Sepet indirimi</div>
-              <div className="!text-[10px] !text-gray-400 !uppercase !tracking-wide !mt-0.5">Yakında</div>
-            </div>
-            <div className="!p-2 !rounded-md !border !border-dashed !border-gray-200 !bg-gray-50">
-              <div className="!text-[11px] !font-bold !text-gray-600">3 Al 2 Öde</div>
-              <div className="!text-[10px] !text-gray-400 !uppercase !tracking-wide !mt-0.5">Yakında</div>
-            </div>
-            <div className="!text-[10px] !text-[#9ca3af] !mt-auto">Kampanya tanımları Faz 2&apos;de bağlanacak.</div>
+            {(() => {
+              const izlemeler = takipOzeti.izlemeler
+              if (!izlemeler.length) {
+                return (
+                  <div className="!text-[11px] !text-[#9ca3af]">
+                    {sepet.length === 0 ? (
+                      <>Ürün okutun —<br />kampanyalar okuttukça burada görünür.</>
+                    ) : (
+                      'Okutulan ürünlerde kampanya yok.'
+                    )}
+                  </div>
+                )
+              }
+              return izlemeler.map((iz) => {
+                const k = kampanyalar.find((x) => x.id === iz.kampanyaId)
+                const detay = !k
+                  ? ''
+                  : k.tip === 'yuzde'
+                    ? `%${k.yuzdeOrani ?? 0}`
+                    : k.tip === 'tutar'
+                      ? `${para(k.indirimTutari ?? 0)} ₺${k.minSepetTutari ? ` (min ${para(k.minSepetTutari)} ₺)` : ''}`
+                      : `${k.alimAdedi} Al ${k.odemeAdedi} Öde`
+                const uygulandiMi = uygulananKampanyaIds.includes(iz.kampanyaId)
+                const aktif = uygulananOzet.izlemeler.find((z) => z.kampanyaId === iz.kampanyaId)
+                const potansiyel = onizlemeHaritasi.get(iz.kampanyaId) ?? null
+                const calisiyor = uygulandiMi && !!aktif?.uygulandi
+                const hazir = !uygulandiMi && !!potansiyel?.uygulandi
+                const tiklanabilir = uygulandiMi || hazir
+                return (
+                  <div
+                    key={iz.kampanyaId}
+                    onClick={() => tiklanabilir && kampanyaTikla(iz)}
+                    className={`!p-2 !rounded-md !border !transition-colors ${
+                      calisiyor
+                        ? '!border-green-400 !bg-green-50/80'
+                        : uygulandiMi
+                          ? '!border-amber-300 !bg-amber-50/70'
+                          : hazir
+                            ? '!border-amber-300 !bg-amber-50 !cursor-pointer hover:!border-amber-500 hover:!shadow-sm'
+                            : '!border-gray-200 !bg-gray-50'
+                    }`}
+                    title={tiklanabilir ? (uygulandiMi ? 'Uygulamayı gör / kaldır' : 'Uygulamak için tıkla') : iz.kampanyaKod}
+                  >
+                    <div className="!flex !items-start !justify-between !gap-1">
+                      <div className="!text-[11px] !font-bold !text-gray-700 !leading-tight !truncate" title={iz.kampanyaAd}>{iz.kampanyaAd}</div>
+                      {calisiyor && <span className="!text-[11px] !font-extrabold !text-green-700 !tabular-nums !flex-shrink-0">−{para(aktif!.toplamIndirim)} ₺</span>}
+                      {hazir && (
+                        <span className="!text-[11px] !font-bold !text-amber-600 !tabular-nums !flex-shrink-0" title="Onaylayınca uygulanacak">−{para(potansiyel!.toplamIndirim)} ₺</span>
+                      )}
+                      {uygulandiMi && !calisiyor && (
+                        <span className="!text-[10px] !font-bold !text-amber-600 !uppercase !tracking-wide !flex-shrink-0">durdu</span>
+                      )}
+                    </div>
+                    <div className="!text-[10px] !text-gray-500 !mt-0.5">{detay || KAMPANYA_TIP_AD[iz.tip]}</div>
+                    {iz.urunler.slice(0, 3).map((u) => {
+                      const aInd = calisiyor ? (aktif?.urunler.find((a) => a.key === u.key)?.indirim ?? 0) : 0
+                      return (
+                        <div key={u.key} className="!text-[10px] !flex !justify-between !gap-1 !mt-0.5">
+                          <span className="!truncate !text-gray-500" title={u.ad || u.kod}>
+                            {u.ad || u.kod} <span className="!font-bold">×{u.adet}</span>
+                          </span>
+                          {aInd > 0 && <span className="!text-green-700 !font-semibold !tabular-nums !flex-shrink-0">−{para(aInd)} ₺</span>}
+                        </div>
+                      )
+                    })}
+                    {iz.urunler.length > 3 && <div className="!text-[10px] !text-gray-400">+{iz.urunler.length - 3} ürün daha</div>}
+                    {!calisiyor && iz.ilerleme && iz.ilerleme.okunan > 0 && (
+                      <div className="!text-[10px] !font-semibold !mt-1">
+                        {iz.ilerleme.kalan > 0 ? (
+                          <span className="!text-amber-700">
+                            {iz.ilerleme.okunan}/{iz.ilerleme.grup} ürün — hak için {iz.ilerleme.kalan} ürün daha
+                          </span>
+                        ) : (
+                          <span className="!text-green-700">{iz.ilerleme.tamamlananGrup}. hak tamamlandı ✓</span>
+                        )}
+                      </div>
+                    )}
+                    {!calisiyor && iz.esik && !iz.esik.asildi && iz.esik.min > 0 && (
+                      <div className="!text-[10px] !text-amber-700 !font-semibold !mt-1">
+                        Eşik: {para(iz.esik.tutar)} / {para(iz.esik.min)} ₺
+                      </div>
+                    )}
+                    {hazir && <div className="!text-[10px] !font-bold !text-amber-700 !uppercase !tracking-wide !mt-1">▶ Uygulamak için tıkla</div>}
+                    {calisiyor && <div className="!text-[10px] !font-bold !text-green-700 !mt-1">Uygulandı — görmek/kaldırmak için tıkla</div>}
+                    {uygulandiMi && !calisiyor && <div className="!text-[10px] !font-semibold !text-amber-700 !mt-1">Şartlar şu an sağlanmıyor — kaldırmak için tıkla</div>}
+                  </div>
+                )
+              })
+            })()}
+            {indirim > 0 && (
+              <div className="!mt-auto !pt-1 !border-t !border-green-200 !text-[11px] !font-bold !text-green-700 !flex !justify-between">
+                <span>Uygulanan indirim</span>
+                <span className="!tabular-nums">−{para(indirim)} ₺</span>
+              </div>
+            )}
+            <div className="!text-[10px] !text-[#9ca3af] !mt-1">Kampanya onaylanınca indirim sepete ve tahsilata işlenir; satışta irsaliye satırlarına iskonto olarak yazılır.</div>
           </div>
         </div>
 
@@ -675,7 +924,11 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
               <span className="!text-[10px] !font-bold !uppercase !text-[#333]">Ödeme Yöntemleri</span>
             </div>
             <span className="!text-[11px] !text-gray-600">
-              Toplam: <b className="!tabular-nums">{para(toplam)}</b> · Ödenen: <b className="!tabular-nums">{para(odenen)}</b> · Kalan:{' '}
+              Toplam: <b className="!tabular-nums">{para(toplam)}</b>
+              {indirim > 0 && (
+                <span title="Onaylanan kampanya iskontosu — tahsilat net üzerinden alınır"> · Kampanya: <b className="!tabular-nums !text-green-700">−{para(indirim)}</b></span>
+              )}
+              {' · '}Ödenen: <b className="!tabular-nums">{para(odenen)}</b> · Kalan:{' '}
               <b className={`!tabular-nums ${kalan > 0 ? '!text-red-600' : '!text-green-700'}`}>{para(Math.max(0, kalan))}</b>
             </span>
           </div>
@@ -731,7 +984,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
             </div>
             {indirim > 0 && (
               <div className="!flex !items-center !justify-between !text-[12px] !text-green-700">
-                <span>İndirim</span>
+                <span title="Onaylanan kampanya iskontosu — tahsilat net üzerinden alınır">Kampanya indirimi</span>
                 <b className="!tabular-nums">-{para(indirim)} ₺</b>
               </div>
             )}
@@ -890,13 +1143,80 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                 key: 'ek',
                 width: 90,
                 render: (_: unknown, m: Malzeme) => (
-                  <Button size="small" onClick={() => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null })}>Sepete Ekle</Button>
+                  <Button size="small" onClick={() => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null, kampanyaGrubu: m.kampanyaGrubu })}>Sepete Ekle</Button>
                 ),
               },
             ] as ColumnsType<Malzeme>
           }
-          onRow={(m) => ({ onDoubleClick: () => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null }) })}
+          onRow={(m) => ({ onDoubleClick: () => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null, kampanyaGrubu: m.kampanyaGrubu }) })}
         />
+      </Modal>
+
+      {/* Kampanya önizleme / onay modalı */}
+      <Modal
+        open={!!kampanyaModali}
+        title={kampanyaModali ? `${kampanyaModali.uygulandiMi ? 'Uygulanmış Kampanya' : 'Kampanya Uygulama Önizleme'}` : ''}
+        onCancel={() => setKampanyaModali(null)}
+        width={520}
+        destroyOnHidden
+        footer={
+          kampanyaModali?.uygulandiMi
+            ? [
+                <Button key="v" onClick={() => setKampanyaModali(null)}>Kapat</Button>,
+                <Button key="k" danger type="primary" onClick={kampanyaKaldir}>Kampanyayı Kaldır</Button>,
+              ]
+            : [
+                <Button key="v" onClick={() => setKampanyaModali(null)}>Vazgeç</Button>,
+                <Button key="t" type="primary" onClick={kampanyaUygula}>Tamam, Uygula</Button>,
+              ]
+        }
+      >
+        {kampanyaModali &&
+          (() => {
+            const iz = kampanyaModali.izleme
+            const k = kampanyalar.find((x) => x.id === kampanyaModali.id)
+            const kural = !k
+              ? iz.kampanyaAd
+              : k.tip === 'yuzde'
+                ? `Kapsamdaki ürünlere %${k.yuzdeOrani ?? 0} indirim uygulanacak.`
+                : k.tip === 'tutar'
+                  ? `Sepet toplamuna ${para(k.indirimTutari ?? 0)} ₺ indirim${k.minSepetTutari ? ` (min. ${para(k.minSepetTutari)} ₺ sepet)` : ''} uygulanacak.`
+                  : `${k.alimAdedi} Al ${k.odemeAdedi} Öde — ${iz.ilerleme?.tamamlananGrup ?? 0} hak kazanıldı${iz.ilerleme && iz.ilerleme.kalan > 0 ? `, sonraki hak için ${iz.ilerleme.kalan} ürün daha` : ''}.`
+            return (
+              <div className="!flex !flex-col !gap-3 !pt-1">
+                <div className="!text-[12px] !text-gray-600 !bg-amber-50/70 !border !border-amber-100 !rounded !p-2.5">
+                  <b>{iz.kampanyaAd}</b> <span className="!text-gray-400">({iz.kampanyaKod})</span>
+                  <div className="!mt-0.5">{kural}</div>
+                </div>
+                <div className="!border !border-gray-200 !rounded !overflow-hidden">
+                  <div className="!grid !grid-cols-[1fr_auto_auto] !gap-2 !bg-gray-50 !px-3 !py-1.5 !text-[11px] !font-bold !text-gray-500 !uppercase !tracking-wide">
+                    <span>Ürün</span>
+                    <span className="!text-right">Miktar</span>
+                    <span className="!text-right !w-24">İndirim</span>
+                  </div>
+                  <div className="!max-h-[240px] !overflow-auto">
+                    {iz.urunler.map((u) => (
+                      <div key={u.key} className="!grid !grid-cols-[1fr_auto_auto] !gap-2 !px-3 !py-1.5 !text-[12px] !border-t !border-gray-100 !items-center">
+                        <span className="!truncate" title={u.ad || u.kod}>
+                          {u.ad || u.kod} {u.kod && <span className="!text-gray-400 !text-[11px]">({u.kod})</span>}
+                        </span>
+                        <span className="!text-right !tabular-nums !font-semibold">{u.adet}</span>
+                        <span className="!text-right !tabular-nums !w-24 !font-semibold !text-green-700">{u.indirim > 0 ? `−${para(u.indirim)} ₺` : '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="!grid !grid-cols-[1fr_auto_auto] !gap-2 !px-3 !py-2 !text-[12px] !border-t !border-gray-200 !bg-green-50/60 !font-bold !items-center">
+                    <span>Toplam indirim</span>
+                    <span />
+                    <span className="!text-right !tabular-nums !w-24 !text-green-700">−{para(iz.toplamIndirim)} ₺</span>
+                  </div>
+                </div>
+                {!kampanyaModali.uygulandiMi && (
+                  <div className="!text-[11px] !text-gray-400">“Tamam, Uygula” ile bu indirim sepetteki yukarıdaki ürünlere işlenir. Sepet değişirse tutar güncellenir.</div>
+                )}
+              </div>
+            )
+          })()}
       </Modal>
 
       {/* Stok modalı */}

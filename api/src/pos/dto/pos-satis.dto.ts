@@ -2,6 +2,7 @@ export class PosKalemDto {
   malzemeId: number
   miktar: number | string
   birimFiyat?: number | string | null
+  iskontoTutari?: number | string | null
   aciklama?: string | null
   renkId?: number | null
   beden?: string | null

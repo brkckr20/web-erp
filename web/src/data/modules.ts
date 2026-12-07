@@ -99,6 +99,7 @@ export const modules: Module[] = [
           { key: 'model-kartlari', label: 'Model Kartları', isForm: true },
           { key: 'renk-kartlari', label: 'Renk Kartları', isForm: true },
           { key: 'boyahane-renk-kartlari', label: 'Boyahane Renk Kartları', isForm: true },
+          { key: 'baski-desen-kartlari', label: 'Desen Kartları', isForm: true },
           { key: 'marka-kartlari', label: 'Marka Kartları', isForm: true },
           { key: 'grup-kartlari', label: 'Grup Kartları', isForm: true },
           { key: 'maliyet-grup-kartlari', label: 'Maliyet Grup Kartları', isForm: true },
@@ -245,6 +246,7 @@ export const modules: Module[] = [
         title: 'Tanımlamalar',
         items: [
           { key: 'pos-terminaller', label: 'POS Terminalleri', isForm: true },
+          { key: 'pos-kampanyalar', label: 'Kampanya Tanımları', isForm: true },
         ],
       },
     ],

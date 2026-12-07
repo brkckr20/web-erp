@@ -173,7 +173,7 @@ export class PosService {
     const varyant = await this.prisma.mamulVaryant.findFirst({
       where: { barkod: aranan, mamul: { kullanimda: true, tip: 7 } },
       include: {
-        mamul: { select: { id: true, kod: true, ad: true, hesapBirimi: true, kategori: true, sezon: true } },
+        mamul: { select: { id: true, kod: true, ad: true, hesapBirimi: true, kategori: true, sezon: true, kampanyaGrubu: true } },
         renk: true,
         beden: true,
       },
@@ -191,6 +191,7 @@ export class PosService {
         barkod: varyant.barkod,
         pluKodu: null as string | null,
         hesapBirimi: varyant.mamul.hesapBirimi,
+        kampanyaGrubu: varyant.mamul.kampanyaGrubu as string | null,
         renk: varyant.renk.ad,
         renkId: varyant.renkId,
         renkHex: varyant.renk.renk,
@@ -209,7 +210,7 @@ export class PosService {
       this.prisma.malzeme.findFirst({
         where: { kullanimda: true, ...where },
         orderBy: { id: 'asc' },
-        select: { id: true, kod: true, ad: true, barkod: true, pluKodu: true, hesapBirimi: true, renk: true, ebat: true, kategori: true, sezon: true, ozelKod: true },
+        select: { id: true, kod: true, ad: true, barkod: true, pluKodu: true, hesapBirimi: true, renk: true, ebat: true, kategori: true, sezon: true, ozelKod: true, kampanyaGrubu: true },
       })
     const malzeme = (await bul({ barkod: aranan })) ?? (await bul({ kod: aranan })) ?? (await bul({ pluKodu: aranan }))
     if (!malzeme) throw new NotFoundException(`Barkod/kod bulunamadı: ${aranan}`)
@@ -274,6 +275,7 @@ export class PosService {
       kdv: number | null
       kdvDahil: boolean | null
       satirTutari: Prisma.Decimal
+      iskontoTutari: Prisma.Decimal
     }[] = []
     for (const k of dto.kalemler) {
       const miktar = Number(k.miktar)
@@ -298,7 +300,18 @@ export class PosService {
         birim = fiyat?.fiyat != null ? Number(fiyat.fiyat) : 0
       }
       if (!Number.isFinite(birim) || birim < 0) throw new BadRequestException('Birim fiyat geçersiz')
-      toplamKur = Math.round(toplamKur + Math.round(miktar * birim * 100))
+
+      // Satır iskontosu (₺): KDV dahil brütten düşülür, satır tutarı ve sepet neti buna göre hesaplanır.
+      const brutKurus = Math.round(miktar * birim * 100)
+      let iskontoKurus = 0
+      if (k.iskontoTutari != null && String(k.iskontoTutari).trim() !== '') {
+        const isk = Number(k.iskontoTutari)
+        if (!Number.isFinite(isk) || isk < 0) throw new BadRequestException('Satır iskontosu geçersiz')
+        iskontoKurus = Math.round(isk * 100)
+        if (iskontoKurus > brutKurus) iskontoKurus = brutKurus
+      }
+      const netKurus = brutKurus - iskontoKurus
+      toplamKur += netKurus
       const olcuBirimi = (malzeme.hesapBirimi ?? '').trim() || 'Adet'
       kalemler.push({
         malzemeId: malzeme.id,
@@ -309,9 +322,10 @@ export class PosService {
         adet: Number.isFinite(miktar) && miktar === Math.round(miktar) ? Math.round(miktar) : null,
         olcuBirimi: olcuBirimi.slice(0, 20),
         kdv: kdvOrani(malzeme.kdvGenel),
-        // Perakende satış fiyatları KDV dahil kabul edilir.
+        // Perakende satış fiyatları KDV dahil kabul edilir; iskonto düşülmüş net üzerinden KDV üretilir.
         kdvDahil: true,
-        satirTutari: new Prisma.Decimal(para(miktar * birim)),
+        iskontoTutari: new Prisma.Decimal(iskontoKurus / 100),
+        satirTutari: new Prisma.Decimal(netKurus / 100),
       })
     }
 

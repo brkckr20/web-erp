@@ -2,6 +2,7 @@ export class SiparisRenkKumasGrupDto {
   id?: number;
   kumasGrupId?: number;
   renkId?: number | null;
+  desenId?: number | null;
 }
 
 export class SiparisStickerDto {

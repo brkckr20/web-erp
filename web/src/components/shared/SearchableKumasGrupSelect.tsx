@@ -12,9 +12,10 @@ interface SearchableKumasGrupSelectProps {
   placeholder?: string
   widthClass?: string
   excludeIds?: number[]
+  createTip?: string
 }
 
-export default function SearchableKumasGrupSelect({ value, onChange, placeholder = 'Kumaş grubu ara...', widthClass = '!w-48', excludeIds = [] }: SearchableKumasGrupSelectProps) {
+export default function SearchableKumasGrupSelect({ value, onChange, placeholder = 'Kumaş grubu ara...', widthClass = '!w-48', excludeIds = [], createTip = 'renk' }: SearchableKumasGrupSelectProps) {
   const { message } = App.useApp()
   const [options, setOptions] = useState<KumasGrup[]>([])
   const [loading, setLoading] = useState(false)
@@ -40,7 +41,7 @@ export default function SearchableKumasGrupSelect({ value, onChange, placeholder
     if (!searchText.trim()) return
     setLoading(true)
     try {
-      const created = await kumasGrupApi.create({ kod: searchText.trim(), kullanimda: true })
+      const created = await kumasGrupApi.create({ kod: searchText.trim(), tip: createTip, kullanimda: true })
       setOptions((prev) => [...prev, created])
       onChange?.(created.id, created)
       setSearchText('')
