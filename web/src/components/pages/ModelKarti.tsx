@@ -1109,29 +1109,12 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           {kumasGruplari.map((g) => (
             <div key={g.id} className="!flex !items-center !justify-between !px-2 !py-1 hover:!bg-gray-50">
               <span className="!text-[11px] !text-[#333]">{g.kumasGrup?.kod ?? `#${g.kumasGrupId}`}</span>
-              <div className="!flex !items-center !gap-2">
-                <Select
-                  size="small"
-                  value={(g.kumasGrup?.tip as string) ?? 'renk'}
-                  style={{ width: 90 }}
-                  className="!text-[11px]"
-                  options={[{ value: 'renk', label: 'Renk' }, { value: 'desen', label: 'Desen' }]}
-                  onChange={async (v) => {
-                    try {
-                      await kumasGrupApi.update(g.kumasGrupId, { tip: v })
-                      setKumasGruplari((prev) => prev.map((x) => x.kumasGrupId === g.kumasGrupId ? { ...x, kumasGrup: { ...x.kumasGrup, tip: v } } : x))
-                    } catch {
-                      message.error('Varyant grubu tipi güncellenemedi')
-                    }
-                  }}
-                />
-                <button
-                  className="!text-[11px] !text-red-500 !cursor-pointer !border-none !bg-transparent hover:!text-red-700"
-                  onClick={() => handleKumasGrupSil(g.kumasGrupId)}
-                >
-                  Sil
-                </button>
-              </div>
+              <button
+                className="!text-[11px] !text-red-500 !cursor-pointer !border-none !bg-transparent hover:!text-red-700"
+                onClick={() => handleKumasGrupSil(g.kumasGrupId)}
+              >
+                Sil
+              </button>
             </div>
           ))}
         </div>

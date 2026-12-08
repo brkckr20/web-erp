@@ -47,6 +47,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'e-irsaliye-listesi', ad: 'e-İrsaliye Listesi' },
       { key: 'depo-bazli-stok', ad: 'Depo Bazlı Stok' },
       { key: 'depo-stok-detay', ad: 'Depo Stok Detayı' },
+      { key: 'barkod-ekstresi', ad: 'Barkod Ekstresi' },
     ],
   },
   {
@@ -159,6 +160,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'logo-yonetimi', ad: 'Logo Yönetimi' },
       { key: 'rapor-tasarimi', ad: 'Rapor Tasarımı' },
       { key: 'renk-karti-transferi', ad: 'Renk Kartı Transferi' },
+      { key: 'baski-desen-karti-transferi', ad: 'Baskı Desen Kartı Transferi' },
       { key: 'cari-hesap-transferi', ad: 'Cari Hesap Kartı Transferi' },
       { key: 'muhasebe-hesap-transferi', ad: 'Muhasebe Hesap Kartı Transferi' },
       { key: 'malzeme-yonetim-parametreleri', ad: 'Malzeme Yönetim Parametreleri' },

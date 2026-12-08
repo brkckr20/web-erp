@@ -25,6 +25,11 @@ export class RaporController {
     return this.raporService.malzemeStokEkstresi(malzemeKod);
   }
 
+  @Get('barkod-ekstresi/:barkod')
+  barkodEkstresi(@Param('barkod') barkod: string) {
+    return this.raporService.barkodEkstresi(barkod);
+  }
+
   @Get('yevmiye-defteri')
   yevmiyeDefteri(
     @Query('baslangic') baslangic?: string,

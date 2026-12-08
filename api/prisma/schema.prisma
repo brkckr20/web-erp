@@ -554,6 +554,7 @@ model CariHesap {
   adresler        CariHesapAdres[] @relation("CariHesapAdresler")
   kkFisler          KaliteKontrol[] @relation("KKFisCariHesap")
   renkler           Renk[] @relation("RenkCariHesap")
+  baskiDesenleri    BaskiDesen[] @relation("BaskiDesenCariHesap")
   malzemeler        Malzeme[] @relation("MalzemeUreticiFirma")
   irsaliyeler       Irsaliye[] @relation("IrsaliyeCariHesap")
   faturalar         Fatura[] @relation("FaturaCariHesap")
@@ -1643,13 +1644,21 @@ model KumasGrup {
 }
 
 model BaskiDesen {
-  id         Int      @id @default(autoincrement())
-  kod        String   @unique @db.VarChar(50)
-  ad         String   @db.VarChar(200)
-  kullanimda Boolean  @default(true)
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  id          Int       @id @default(autoincrement())
+  kod         String    @unique @db.VarChar(50)
+  ad          String    @db.VarChar(200)
+  aciklama    String?   @db.VarChar(1000)
+  renk        String?   @db.VarChar(50)
+  cariKodu    String?   @map("cari_kodu") @db.VarChar(50)
+  talepTarihi DateTime? @map("talep_tarihi")
+  okeyTarihi  DateTime? @map("okey_tarihi")
+  fiyat       Decimal?  @db.Decimal(18, 4)
+  dovizCinsi  String?   @map("doviz_cinsi") @db.VarChar(10)
+  kullanimda  Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
+  cariHesap               CariHesap?             @relation("BaskiDesenCariHesap", fields: [cariKodu], references: [kod])
   siparisRenkKumasGruplar SiparisRenkKumasGrup[] @relation("SiparisRenkDesenRef")
 
   @@map("baski_desen")

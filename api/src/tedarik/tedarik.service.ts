@@ -436,11 +436,11 @@ export class TedarikService {
       LEFT JOIN recete_kalem rk ON rk.id = ti.recete_kalem_id
       OUTER APPLY (
         SELECT
-          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.brut_agirlik, 0), ik2.net_agirlik, 0)
-                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.brut_agirlik, 0), ik2.net_agirlik, 0)
+          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.net_agirlik, 0), ik2.brut_agirlik, 0)
+                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.net_agirlik, 0), ik2.brut_agirlik, 0)
                    ELSE 0 END) AS kg,
-          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.brut_metre, 0), ik2.net_metre, 0)
-                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.brut_metre, 0), ik2.net_metre, 0)
+          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.net_metre, 0), ik2.brut_metre, 0)
+                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.net_metre, 0), ik2.brut_metre, 0)
                    ELSE 0 END) AS mt,
           SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN ISNULL(ik2.adet, 0)
                    WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -ISNULL(ik2.adet, 0)
@@ -455,11 +455,11 @@ export class TedarikService {
       ) rs
       OUTER APPLY (
         SELECT
-          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.brut_agirlik, 0), ik2.net_agirlik, 0)
-                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.brut_agirlik, 0), ik2.net_agirlik, 0)
+          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.net_agirlik, 0), ik2.brut_agirlik, 0)
+                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.net_agirlik, 0), ik2.brut_agirlik, 0)
                    ELSE 0 END) AS kg,
-          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.brut_metre, 0), ik2.net_metre, 0)
-                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.brut_metre, 0), ik2.net_metre, 0)
+          SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.net_metre, 0), ik2.brut_metre, 0)
+                   WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -COALESCE(NULLIF(ik2.net_metre, 0), ik2.brut_metre, 0)
                    ELSE 0 END) AS mt,
           SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN ISNULL(ik2.adet, 0)
                    WHEN i2.irsaliye_tipi IN ${CIKIS} THEN -ISNULL(ik2.adet, 0)
@@ -536,6 +536,9 @@ export class TedarikService {
       renkliStok: number
       hamStok: number
       bagliHam: number
+      bagliHamKg: number
+      bagliHamMt: number
+      bagliHamAdet: number
       tahsisEdilen: number
     }
 
@@ -568,9 +571,18 @@ export class TedarikService {
         guncelMi: Number(r.bayat ?? 0) === 0,
         birim: r.birim,
         renkliStok: yuvarla(birimeGore(r.renkliStokKg, r.renkliStokMt, r.renkliStokAdet)),
+        renkliStokKg: yuvarla(sayi(r.renkliStokKg)),
+        renkliStokMt: yuvarla(sayi(r.renkliStokMt)),
+        renkliStokAdet: yuvarla(sayi(r.renkliStokAdet)),
         hamStok: yuvarla(birimeGore(r.hamStokKg, r.hamStokMt, r.hamStokAdet)),
+        hamStokKg: yuvarla(sayi(r.hamStokKg)),
+        hamStokMt: yuvarla(sayi(r.hamStokMt)),
+        hamStokAdet: yuvarla(sayi(r.hamStokAdet)),
         // Aşağıda (doğrudan bağ + tahsis) doldurulur; renksiz ihtiyaçta 0 kalır.
         bagliHam: 0,
+        bagliHamKg: 0,
+        bagliHamMt: 0,
+        bagliHamAdet: 0,
         tahsisEdilen: 0,
       }
     })
@@ -600,8 +612,8 @@ export class TedarikService {
       { siparisKalemId: number; malzemeId: number; kg: unknown; mt: unknown; adet: unknown }[]
     >(`
       SELECT ik2.siparis_kalem_id AS siparisKalemId, m2.id AS malzemeId,
-        SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.brut_agirlik, 0), ik2.net_agirlik, 0) ELSE 0 END) AS kg,
-        SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.brut_metre, 0), ik2.net_metre, 0) ELSE 0 END) AS mt,
+        SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.net_agirlik, 0), ik2.brut_agirlik, 0) ELSE 0 END) AS kg,
+        SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN COALESCE(NULLIF(ik2.net_metre, 0), ik2.brut_metre, 0) ELSE 0 END) AS mt,
         SUM(CASE WHEN i2.irsaliye_tipi IN ${GIRIS} THEN ISNULL(ik2.adet, 0) ELSE 0 END) AS adet
       FROM irsaliye_kalem ik2
       JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
@@ -676,11 +688,17 @@ export class TedarikService {
       if (s.siparisKalemId == null || s.malzemeId == null || s.varyant1RenkId == null) continue
       const key = `${s.siparisKalemId}:${s.malzemeId}`
       const d = dogrudanMap.get(key)
-      const dagitilan =
-        d && (kalemGereken.get(key) ?? 0) > 0
-          ? yuvarla((birimSec(s.birim, d.kg, d.mt, d.adet) * s.gereken) / (kalemGereken.get(key) ?? 1))
-          : 0
+      const gerekenToplam = kalemGereken.get(key) ?? 0
+      const oran = d && gerekenToplam > 0 ? s.gereken / gerekenToplam : 0
+      const dagitilanKg = d ? sayi(d.kg) * oran : 0
+      const dagitilanMt = d ? sayi(d.mt) * oran : 0
+      const dagitilanAdet = d ? sayi(d.adet) * oran : 0
+      const dagitilan = birimSec(s.birim, dagitilanKg, dagitilanMt, dagitilanAdet)
       const tahsis = tahsisRenkMap.get(`${key}:${s.varyant1RenkId}`) ?? 0
+      const b = s.birim.toLowerCase()
+      s.bagliHamKg = yuvarla(Math.max(0, dagitilanKg + (b.includes('kg') ? tahsis : 0)))
+      s.bagliHamMt = yuvarla(Math.max(0, dagitilanMt + (!b.includes('kg') && !b.includes('adet') ? tahsis : 0)))
+      s.bagliHamAdet = yuvarla(Math.max(0, dagitilanAdet + (b.includes('adet') ? tahsis : 0)))
       s.bagliHam = yuvarla(Math.max(0, dagitilan + tahsis))
       // Satıra elle yapılmış free stok tahsisi (doğrudan bağ hariç).
       s.tahsisEdilen = yuvarla(tahsis)
@@ -711,53 +729,124 @@ export class TedarikService {
       list.push(s)
       siparisKalemIndex.set(s.siparisKalemId, list)
     }
-    const boyaGiden = new Map<PlanSatir, number>()
-    for (const g of cikisMap.values()) {
-      if (g.miktar <= 0) continue
-      const hedefler: { satir: PlanSatir; agirlik: number }[] = []
-      for (const t of g.tahsis) {
-        const ilgili = (siparisKalemIndex.get(t.siparisKalemId) ?? []).filter(
-          (s) => s.malzemeId == null || s.malzemeId === g.malzemeId,
-        )
-        if (ilgili.length === 0) continue
-        const ilgiliGereken = ilgili.reduce((s, r) => s + r.gereken, 0)
-        for (const r of ilgili) {
-          const agirlik = ilgiliGereken > 0 ? t.miktar * (r.gereken / ilgiliGereken) : t.miktar / ilgili.length
-          hedefler.push({ satir: r, agirlik })
+    const boyaGiden134 = new Map<PlanSatir, number>()
+    const satiraPayDagit = (
+      hedef: Map<PlanSatir, number>,
+      gruplar: Map<number, { malzemeId: number; varyant1RenkId: number | null; miktar: number; tahsis: { siparisKalemId: number; miktar: number }[] }>,
+    ) => {
+      for (const g of gruplar.values()) {
+        if (g.miktar <= 0) continue
+        const hedefler: { satir: PlanSatir; agirlik: number }[] = []
+        for (const t of g.tahsis) {
+          const ilgili = (siparisKalemIndex.get(t.siparisKalemId) ?? []).filter(
+            (s) => s.malzemeId == null || s.malzemeId === g.malzemeId,
+          )
+          if (ilgili.length === 0) continue
+          const ilgiliGereken = ilgili.reduce((s, r) => s + r.gereken, 0)
+          for (const r of ilgili) {
+            const agirlik = ilgiliGereken > 0 ? t.miktar * (r.gereken / ilgiliGereken) : t.miktar / ilgili.length
+            hedefler.push({ satir: r, agirlik })
+          }
         }
-      }
-      if (hedefler.length === 0) {
-        for (const r of malzemeSatirlari.get(g.malzemeId) ?? []) {
-          if (r.varyant1RenkId == null) continue
-          if (g.varyant1RenkId != null && r.varyant1RenkId !== g.varyant1RenkId) continue
-          hedefler.push({ satir: r, agirlik: r.gereken })
+        if (hedefler.length === 0) {
+          for (const r of malzemeSatirlari.get(g.malzemeId) ?? []) {
+            if (r.varyant1RenkId == null) continue
+            if (g.varyant1RenkId != null && r.varyant1RenkId !== g.varyant1RenkId) continue
+            hedefler.push({ satir: r, agirlik: r.gereken })
+          }
         }
+        if (hedefler.length === 0) continue
+        const toplamAgirlik = hedefler.reduce((s, h) => s + h.agirlik, 0)
+        if (toplamAgirlik <= 0) continue
+        let kalan = g.miktar
+        hedefler.forEach((h, idx) => {
+          const pay = idx === hedefler.length - 1 ? kalan : yuvarla((g.miktar * h.agirlik) / toplamAgirlik)
+          hedef.set(h.satir, yuvarla((hedef.get(h.satir) ?? 0) + pay))
+          kalan = yuvarla(kalan - pay)
+        })
       }
-      if (hedefler.length === 0) continue
-      const toplamAgirlik = hedefler.reduce((s, h) => s + h.agirlik, 0)
-      if (toplamAgirlik <= 0) continue
-      let kalan = g.miktar
-      hedefler.forEach((h, idx) => {
-        const pay = idx === hedefler.length - 1 ? kalan : yuvarla((g.miktar * h.agirlik) / toplamAgirlik)
-        boyaGiden.set(h.satir, yuvarla((boyaGiden.get(h.satir) ?? 0) + pay))
-        kalan = yuvarla(kalan - pay)
-      })
     }
+    satiraPayDagit(boyaGiden134, cikisMap)
+
+    // 11-Fasondan Giriş dönüşleri: 134'e bağlı (kaynakKalemId) veya tahsisli; boyada bekleyeni düşer.
+    const donusKalemleri = await this.prisma.$queryRawUnsafe<
+      {
+        kalemId: number
+        malzemeId: number
+        varyant1RenkId: number | null
+        kaynakKalemId: number | null
+        miktar: unknown
+        tahsisSiparisKalemId: number | null
+        tahsisMiktar: unknown
+      }[]
+    >(
+      `
+      SELECT
+        ik.id       AS kalemId,
+        ik.malzeme_id AS malzemeId,
+        ik.varyant1_renk_id AS varyant1RenkId,
+        ik.kaynak_kalem_id AS kaynakKalemId,
+        COALESCE(NULLIF(ik.brut_metre, 0), NULLIF(ik.net_metre, 0), ik.miktar, 0) AS miktar,
+        t.siparis_kalem_id AS tahsisSiparisKalemId,
+        t.miktar   AS tahsisMiktar
+      FROM irsaliye_kalem ik
+      JOIN irsaliye i ON i.id = ik.irsaliye_id
+      LEFT JOIN irsaliye_kalem_tahsis t ON t.irsaliye_kalem_id = ik.id
+      WHERE i.irsaliye_tipi = '11' AND i.tamamlandi = 1
+    `,
+    )
+    const donusMap = new Map<
+      number,
+      { malzemeId: number; varyant1RenkId: number | null; miktar: number; tahsis: { siparisKalemId: number; miktar: number }[] }
+    >()
+    // kaynakKalemId (11->134) varsa 134'ün sipariş tahsislerini devral (doğru satıra düşmesi için).
+    const cikisTahsisByKalem = new Map<number, { siparisKalemId: number; miktar: number }[]>()
+    for (const [kId, g] of cikisMap.entries()) cikisTahsisByKalem.set(kId, g.tahsis)
+    for (const c of donusKalemleri) {
+      let g = donusMap.get(c.kalemId)
+      if (!g) {
+        g = { malzemeId: c.malzemeId, varyant1RenkId: c.varyant1RenkId, miktar: 0, tahsis: [] }
+        donusMap.set(c.kalemId, g)
+      }
+      g.miktar = sayi(c.miktar)
+      if (c.tahsisSiparisKalemId != null && sayi(c.tahsisMiktar) > 0) {
+        g.tahsis.push({ siparisKalemId: c.tahsisSiparisKalemId, miktar: sayi(c.tahsisMiktar) })
+      } else if (c.kaynakKalemId != null && (cikisTahsisByKalem.get(c.kaynakKalemId)?.length ?? 0) > 0) {
+        g.tahsis = (cikisTahsisByKalem.get(c.kaynakKalemId) ?? []).map((t) => ({ ...t }))
+        // 11'in varyantı boşsa 134'ün varyantını referans al
+        if (g.varyant1RenkId == null) g.varyant1RenkId = cikisMap.get(c.kaynakKalemId)?.varyant1RenkId ?? null
+      }
+    }
+    const donus11 = new Map<PlanSatir, number>()
+    satiraPayDagit(donus11, donusMap)
 
     return satirlar.map((s) => {
-      const boyaGidenMiktar = boyaGiden.get(s) ?? 0
+      const boyaGidenMiktar = boyaGiden134.get(s) ?? 0
+      const iadeMiktar = donus11.get(s) ?? 0
+      const boyadaBekleyen = yuvarla(Math.max(0, boyaGidenMiktar - iadeMiktar))
       const freeMiktar = freeStok.get(s) ?? 0
-      const acikMiktar = yuvarla(Math.max(0, s.gereken - s.renkliStok - boyaGidenMiktar - s.bagliHam))
+      // Ham: 134'e giden miktar bağlı hamdan düşer (boyaya çıktı). 11 dönüş ham'a dönmez, renkliye girer.
+      const gidenHam = Math.min(s.bagliHam, boyaGidenMiktar)
+      const oranHam = s.bagliHam > 0 ? gidenHam / s.bagliHam : 0
+      const kalanHam = yuvarla(Math.max(0, s.bagliHam - gidenHam))
+      const kalanHamKg = yuvarla(Math.max(0, s.bagliHamKg * (1 - oranHam)))
+      const kalanHamMt = yuvarla(Math.max(0, s.bagliHamMt * (1 - oranHam)))
+      const kalanHamAdet = yuvarla(Math.max(0, s.bagliHamAdet * (1 - oranHam)))
+      // Açık: gereken - renkliStok (11 dönüşü giriş olarak içerir) - kalanHam. boyadaBekleyen ayrıca düşülmez (çifte sayım).
+      const acikMiktar = yuvarla(Math.max(0, s.gereken - s.renkliStok - kalanHam))
+      const acikOran = s.gereken > 0 ? acikMiktar / s.gereken : 0
       const oneri: 'STOK' | 'BOYADA' | 'HAM_BOYA' | 'FREE_TAHSIS' | 'TEMIN' =
-        s.renkliStok >= s.gereken
-          ? 'STOK'
-          : acikMiktar > 0
-            ? freeMiktar > 0
-              ? 'FREE_TAHSIS'
-              : 'TEMIN'
-            : boyaGidenMiktar > 0
+        acikMiktar <= 0
+          ? s.renkliStok >= s.gereken
+            ? 'STOK'
+            : boyadaBekleyen > 0
               ? 'BOYADA'
               : 'HAM_BOYA'
+          : acikOran <= 0.05
+            ? 'STOK'
+            : freeMiktar > 0
+              ? 'FREE_TAHSIS'
+              : 'TEMIN'
       return {
         siparisNo: s.siparisNo,
         musteriSiparisNo: s.musteriSiparisNo,
@@ -779,15 +868,21 @@ export class TedarikService {
         guncelMi: s.guncelMi,
         birim: s.birim,
         renkliStok: s.renkliStok,
-        // Bu siparişe bağlı ham (doğrudan bağ + elle tahsis). Fason aktarımı bunu kullanır.
-        hamStok: s.bagliHam,
+        renkliStokKg: (s as any).renkliStokKg ?? 0,
+        renkliStokMt: (s as any).renkliStokMt ?? 0,
+        renkliStokAdet: (s as any).renkliStokAdet ?? 0,
+        // Bu siparişe bağlı hamın boyada-bekleyen düşülmüş kalanı.
+        hamStok: kalanHam,
+        hamStokKg: kalanHamKg,
+        hamStokMt: kalanHamMt,
+        hamStokAdet: kalanHamAdet,
         // Malzemenin hiçbir siparişe bağlı olmayan ham stoğu (tahsis kaynağı).
         freeStok: freeMiktar,
         // Bu satıra elle tahsis edilen free stok (bağlı hamın tahsis kısmı).
         tahsisEdilen: s.tahsisEdilen,
-        hamPay: s.bagliHam,
-        // Boyaya gönderilmiş miktar (134 çıkışından tahsis oranıyla paylaştırılmış).
-        boyaGiden: boyaGidenMiktar,
+        hamPay: kalanHam,
+        // Boyada bekleyen: 134 giden - 11 dönen (tamamlanmış).
+        boyaGiden: boyadaBekleyen,
         acikMiktar,
         oneri,
       }
@@ -925,24 +1020,34 @@ export class TedarikService {
     // Sadece bu siparişe (ve verilmişse renge) bağlı hareketler: kalem doğrudan sipariş
     // kalemine bağlıysa ya da bu sipariş kalemi + renge stok tahsisi yapılmışsa.
     // Renksiz girişler renk satırlarında görünür (kaleme bağlıysa pro-rata dağıtılır).
+    // Sadece ilgili varyant: kalem varyantı eşleşir ya da (renksiz kalem) tahsis/bağ o renge ait olmalı.
     const renkFiltresi = Prisma.sql`AND (
-      (${renkId ?? null} IS NULL AND st.renk_id IS NULL)
+      (${renkId ?? null} IS NULL)
       OR st.renk_id = ${renkId ?? null}
     )`
+    const varyantKalem = Prisma.sql`(${renkId ?? null} IS NULL OR ik.varyant1_renk_id IS NULL OR ik.varyant1_renk_id = ${renkId ?? null})`
     const kalemFiltresi =
       siparisKalemId != null
         ? Prisma.sql`AND (
-            (ik.siparis_kalem_id = ${siparisKalemId}
-              AND (${renkId ?? null} IS NULL OR ik.varyant1_renk_id IS NULL
-                   OR ik.varyant1_renk_id = ${renkId ?? null}))
-            OR EXISTS (
+            (ik.siparis_kalem_id = ${siparisKalemId} AND ${varyantKalem})
+            OR (EXISTS (
               SELECT 1 FROM stok_tahsis st
               WHERE st.irsaliye_kalem_id = ik.id
                 AND st.siparis_kalem_id = ${siparisKalemId}
                 ${renkFiltresi}
-            )
+            ) AND ${varyantKalem})
+            OR (EXISTS (
+              SELECT 1 FROM irsaliye_kalem_tahsis it
+              WHERE it.irsaliye_kalem_id = ik.id
+                AND it.siparis_kalem_id = ${siparisKalemId}
+            ) AND ${varyantKalem})
+            OR (i.irsaliye_tipi = '10' AND ik.takip_no IS NOT NULL AND ${varyantKalem} AND EXISTS (
+              SELECT 1 FROM kalite_kontrol_kalem kkk
+              JOIN is_emri ie ON ie.is_emri_no = kkk.is_emri_no
+              WHERE kkk.barkod = ik.takip_no AND ie.siparis_no = ${siparisNo}
+            ))
           )`
-        : Prisma.empty
+        : Prisma.sql`AND ${varyantKalem}`
     const rows = await this.prisma.$queryRaw<
       {
         kalemId: number

@@ -40,10 +40,12 @@ const fisTipiAdlari: Record<string, string> = {
   '5': 'Konsinye Giriş İrsaliyesi',
   '6': 'Fasona Giriş İrsaliyesi',
   '9': 'Müstahsil İrsaliyesi',
+  '10': 'Üretim Fişi',
   '11': 'Fasondan Giriş İrsaliyesi',
   '22': 'Alınan Hizmet İrsaliyesi',
   '122': 'Mal Alım İade İrsaliyesi',
   '133': 'Fasona Giriş İade İrsaliyesi',
+  '134': 'Fason Çıkış İrsaliyesi',
   '201': 'Satın Alma Siparişi',
   '202': 'Fason Talimat Fişi',
 }
@@ -74,7 +76,7 @@ const varsayilanTahsisSecimi = (
   return secimler
 }
 
-export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, onIsEmriAc, onUretimeCikis }: {
+export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, onIsEmriAc, onUretimeCikis, onHareketDetayAc }: {
   onYeniSatinalmaSiparis?: (kalemler: IrsaliyeBaslangicKalem[]) => void
   /** Fason Talimatı (202) açar; fasonId fiş alt tipi olarak gelir. */
   onFasonTalimat?: (fasonTipiId: number, kalemler: IrsaliyeBaslangicKalem[]) => void
@@ -82,6 +84,8 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
   onIsEmriAc?: (isEmriNo: string) => void
   /** Seçili planlama satırlarıyla 140-Üretime Çıkış Fişi açar. */
   onUretimeCikis?: (kalemler: StokFisiBaslangicKalem[]) => void
+  /** Hareket detayından fişi yeni sekmede açar. */
+  onHareketDetayAc?: (irsaliyeId: number, fisTipi: string) => void
 }) {
   const [satirlar, setSatirlar] = useState<KumasPlanlamaSatir[]>([])
   const [arama, setArama] = useState('')
@@ -144,6 +148,11 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
     ]
   }, [karsilamaSatir])
 
+  const detayaGit = useCallback((r: KumasHareketSatiri) => {
+    setHareketSatir(null)
+    onHareketDetayAc?.(r.irsaliyeId, r.fisTipi, r.fisNo)
+  }, [onHareketDetayAc])
+
   const hareketColumns = useMemo<ColumnsType<KumasHareketSatiri>>(() => [
     {
       title: 'Fiş No',
@@ -153,7 +162,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
     {
       title: 'Fiş Tipi',
       dataIndex: 'fisTipi',
-      width: 200,
+      width: 220,
       ellipsis: true,
       render: (v: string) => (fisTipiAdlari[v] ? `${v} - ${fisTipiAdlari[v]}` : v),
     },
@@ -196,7 +205,18 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       dataIndex: 'aciklama',
       ellipsis: true,
     },
-  ], [])
+    {
+      title: '',
+      key: 'detay',
+      width: 110,
+      fixed: 'right' as const,
+      render: (_: unknown, r: KumasHareketSatiri) => (
+        <Button size="small" icon={<ExportOutlined />} onClick={() => detayaGit(r)}>
+          Detaya Git
+        </Button>
+      ),
+    },
+  ], [detayaGit])
 
   const load = useCallback(() => {
     return tedarikApi
@@ -403,6 +423,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       render: (_: unknown, r) => `${r.malzemeKod} - ${r.malzemeAd}`,
     },
     { title: 'Fiş No', dataIndex: 'fisNo', width: 110 },
+    { title: 'Fiş Tipi', dataIndex: 'fisTipi', width: 180, ellipsis: true, render: (v: string) => (fisTipiAdlari[v] ? `${v} - ${fisTipiAdlari[v]}` : v) },
     {
       title: 'Tarih',
       dataIndex: 'fisTarihi',
@@ -500,23 +521,52 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
         Number(p.value).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
     },
     {
-      headerName: 'Renkli Stok',
-      field: 'renkliStok',
-      width: 110,
+      headerName: 'Renkli Stok (Kg)',
+      field: 'renkliStokKg',
+      width: 120,
       type: 'rightAligned',
       resizable: true,
-      valueFormatter: (p) =>
-        Number(p.value).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
     },
     {
-      headerName: 'Ham Stok',
-      field: 'hamStok',
+      headerName: 'Renkli Stok (Mt)',
+      field: 'renkliStokMt',
+      width: 120,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Renkli Stok (Adet)',
+      field: 'renkliStokAdet',
+      width: 125,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Ham Stok (Kg)',
+      field: 'hamStokKg',
       width: 110,
       type: 'rightAligned',
       resizable: true,
-      valueFormatter: (p) =>
-        Number(p.value).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
-      cellStyle: (p) => (Number(p.value) < 0 ? { backgroundColor: '#fee2e2', color: '#991b1b', fontWeight: 600 } : undefined),
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Ham Stok (Mt)',
+      field: 'hamStokMt',
+      width: 110,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Ham Stok (Adet)',
+      field: 'hamStokAdet',
+      width: 115,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
     },
     {
       headerName: 'Tahsis Edilen',
@@ -538,9 +588,9 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       cellStyle: (p) => (Number(p.value || 0) > 0 ? { backgroundColor: '#cffafe', color: '#155e75', fontWeight: 600 } : undefined),
     },
     {
-      headerName: 'Boya Giden',
+      headerName: 'Boyada Bekleyen',
       field: 'boyaGiden',
-      width: 110,
+      width: 130,
       type: 'rightAligned',
       resizable: true,
       valueFormatter: (p) =>
@@ -560,16 +610,16 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       headerName: 'Öneri',
       width: 150,
       resizable: true,
-      valueGetter: (p) =>
-        p.data?.oneri === 'STOK'
-          ? 'Stoktan Karşıla'
-          : p.data?.oneri === 'BOYADA'
-            ? 'Boyada Bekliyor'
-            : p.data?.oneri === 'HAM_BOYA'
-              ? 'Hamı Boyaya Gönder'
-              : p.data?.oneri === 'FREE_TAHSIS'
-                ? 'Free Stoktan Tahsis Et'
-                : 'Temin Gerekli',
+      valueGetter: (p) => {
+        if (p.data?.oneri === 'STOK') {
+          const acik = Number(p.data?.acikMiktar ?? 0)
+          return acik > 0 ? 'Stoktan Karşıla' : 'Stoktan Karşıla'
+        }
+        if (p.data?.oneri === 'BOYADA') return 'Boyada Bekliyor'
+        if (p.data?.oneri === 'HAM_BOYA') return 'Hamı Boyaya Gönder'
+        if (p.data?.oneri === 'FREE_TAHSIS') return 'Free Stoktan Tahsis Et'
+        return 'Temin Gerekli'
+      },
       cellStyle: (p) => {
         if (p.data?.oneri === 'STOK') return { backgroundColor: '#dcfce7', color: '#166534', fontWeight: 600 }
         if (p.data?.oneri === 'BOYADA') return { backgroundColor: '#ede9fe', color: '#5b21b6', fontWeight: 600 }

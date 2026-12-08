@@ -76,8 +76,14 @@ export interface KumasPlanlamaSatir {
   guncelMi: boolean
   /** Serbest stok karşılaması (satır birimiyle): aynı malzeme+renk. */
   renkliStok: number
+  renkliStokKg?: number
+  renkliStokMt?: number
+  renkliStokAdet?: number
   /** Bu siparişe bağlı ham stok (doğrudan bağ + elle tahsis), satır birimiyle. */
   hamStok: number
+  hamStokKg?: number
+  hamStokMt?: number
+  hamStokAdet?: number
   /** Malzemenin hiçbir siparişe bağlı olmayan ham stoğu; tahsis kaynağı. */
   freeStok: number
   /** Bu satıra elle tahsis edilen free stok (bağlı hamın tahsis kısmı), satır birimiyle. */

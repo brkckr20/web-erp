@@ -319,8 +319,15 @@ export class RaporService {
         depoAd: string;
         malzemeKod: string;
         malzemeAd: string;
+        varyant1RenkId: number | null;
         renkKod: string | null;
         renkAd: string | null;
+        varyant2RenkId: number | null;
+        varyant2RenkKod: string | null;
+        varyant2RenkAd: string | null;
+        boyahaneRenkId: number | null;
+        boyahaneRenkKod: string | null;
+        boyahaneRenkAd: string | null;
         partiNo: string | null;
         barkod: string | null;
         topNo: number | null;
@@ -383,8 +390,15 @@ export class RaporService {
         d.ad AS depoAd,
         m.kod AS malzemeKod,
         m.ad AS malzemeAd,
+        r.id AS varyant1RenkId,
         r.kod AS renkKod,
         r.ad AS renkAd,
+        r2.id AS varyant2RenkId,
+        r2.kod AS varyant2RenkKod,
+        r2.ad AS varyant2RenkAd,
+        br.id AS boyahaneRenkId,
+        br.kod AS boyahaneRenkKod,
+        br.ad AS boyahaneRenkAd,
         ik.parti_no AS partiNo,
         kk.barkod AS barkod,
         kk.top_no AS topNo,
@@ -415,6 +429,8 @@ export class RaporService {
       JOIN depo d ON d.id = i.depo_id
       JOIN malzeme m ON m.id = ik.malzeme_id
       LEFT JOIN renk r ON r.id = ik.varyant1_renk_id
+      LEFT JOIN renk r2 ON r2.id = ik.varyant2_renk_id
+      LEFT JOIN renk br ON br.id = ik.boyahane_renk_id
       LEFT JOIN barkod_kullanim bk ON bk.takipNo = kk.barkod
       JOIN stok_kalan s ON s.depoKod = d.kod
         AND s.malzemeKod = m.kod
@@ -438,8 +454,15 @@ export class RaporService {
       depoAd: r.depoAd,
       malzemeKod: r.malzemeKod,
       malzemeAd: r.malzemeAd,
+      varyant1RenkId: r.varyant1RenkId ?? null,
       renkKod: r.renkKod,
       renkAd: r.renkAd,
+      varyant2RenkId: (r as any).varyant2RenkId ?? null,
+      varyant2RenkKod: (r as any).varyant2RenkKod ?? null,
+      varyant2RenkAd: (r as any).varyant2RenkAd ?? null,
+      boyahaneRenkId: (r as any).boyahaneRenkId ?? null,
+      boyahaneRenkKod: (r as any).boyahaneRenkKod ?? null,
+      boyahaneRenkAd: (r as any).boyahaneRenkAd ?? null,
       partiNo: r.partiNo,
       barkod: r.barkod,
       topNo: r.topNo,
@@ -449,8 +472,148 @@ export class RaporService {
       fisNo: r.fisNo,
       birim: r.birim,
       toplam: Number(r.toplam) || 0,
-        kalan: Number(r.kalan) || 0,
+      kalan: Number(r.kalan) || 0,
     }));
+  }
+
+  async barkodEkstresi(barkod: string) {
+    type Row = {
+      tarih: Date;
+      irsaliyeId: number;
+      irsaliyeTipi: string;
+      irsaliyeNo: string;
+      depoKod: string | null;
+      depoAd: string | null;
+      cariAd: string | null;
+      malzemeKod: string | null;
+      malzemeAd: string | null;
+      renkKod: string | null;
+      renkAd: string | null;
+      partiNo: string | null;
+      brutAgirlik: unknown;
+      netAgirlik: unknown;
+      brutMetre: unknown;
+      netMetre: unknown;
+      adet: unknown;
+      olcuBirimi: string | null;
+      aciklama: string | null;
+      sira: number;
+    };
+
+    const rows = await this.prisma.$queryRaw<Row[]>`
+      SELECT
+        i.irsaliye_tarihi AS tarih,
+        i.id              AS irsaliyeId,
+        i.irsaliye_tipi   AS irsaliyeTipi,
+        i.irsaliye_no     AS irsaliyeNo,
+        d.kod             AS depoKod,
+        d.ad              AS depoAd,
+        ch.ad             AS cariAd,
+        m.kod             AS malzemeKod,
+        m.ad              AS malzemeAd,
+        r.kod             AS renkKod,
+        r.ad              AS renkAd,
+        ik.parti_no       AS partiNo,
+        ik.brut_agirlik   AS brutAgirlik,
+        ik.net_agirlik    AS netAgirlik,
+        ik.brut_metre     AS brutMetre,
+        ik.net_metre      AS netMetre,
+        ik.adet           AS adet,
+        ik.olcu_birimi    AS olcuBirimi,
+        ik.aciklama       AS aciklama,
+        ik.id             AS sira
+      FROM irsaliye_kalem ik
+      JOIN irsaliye i          ON i.id = ik.irsaliye_id
+      LEFT JOIN malzeme m      ON m.id = ik.malzeme_id
+      LEFT JOIN depo d         ON d.id = i.depo_id
+      LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
+      LEFT JOIN renk r         ON r.id = ik.varyant1_renk_id
+      WHERE ik.takip_no = ${barkod}
+        AND i.tamamlandi = 1
+      ORDER BY i.irsaliye_tarihi ASC, i.irsaliye_no ASC, ik.id ASC
+    `;
+
+    // KK'dan üretilen barkodlar (11 giriş vb.): barkod kalite_kontrol_kalem'da tutulur,
+    // irsaliye_kalem.takip_no boş olabilir. Bu yüzden KK kaydını da giriş olarak ekle.
+    const kkRows = await this.prisma.$queryRaw<Row[]>`
+      SELECT
+        i.irsaliye_tarihi AS tarih,
+        i.id              AS irsaliyeId,
+        i.irsaliye_tipi   AS irsaliyeTipi,
+        i.irsaliye_no     AS irsaliyeNo,
+        d.kod             AS depoKod,
+        d.ad              AS depoAd,
+        ch.ad             AS cariAd,
+        m.kod             AS malzemeKod,
+        m.ad              AS malzemeAd,
+        r.kod             AS renkKod,
+        r.ad              AS renkAd,
+        ik.parti_no       AS partiNo,
+        CAST(NULL AS decimal(18,4)) AS brutAgirlik,
+        kk.net_agirlik    AS netAgirlik,
+        CAST(NULL AS decimal(18,4)) AS brutMetre,
+        kk.net_metre      AS netMetre,
+        kk.adet           AS adet,
+        ik.olcu_birimi    AS olcuBirimi,
+        COALESCE(kk.aciklama, ik.aciklama) AS aciklama,
+        kk.id             AS sira
+      FROM kalite_kontrol_kalem kk
+      JOIN kalite_kontrol k       ON k.id = kk.fis_id
+      JOIN irsaliye i             ON i.id = k.irsaliye_id
+      LEFT JOIN irsaliye_kalem ik ON ik.id = kk.irsaliye_kalem_id
+      LEFT JOIN malzeme m         ON m.id = ik.malzeme_id
+      LEFT JOIN depo d            ON d.id = COALESCE(k.depo_id, i.depo_id)
+      LEFT JOIN cari_hesap ch     ON ch.id = COALESCE(k.cari_hesap_id, i.cari_hesap_id)
+      LEFT JOIN renk r            ON r.id = ik.varyant1_renk_id
+      WHERE kk.barkod = ${barkod}
+        AND kk.aktarildi = 1
+        AND i.tamamlandi = 1
+    `;
+
+    const merged = [...rows, ...kkRows].sort((a, b) => {
+      const ta = new Date(a.tarih).getTime() - new Date(b.tarih).getTime();
+      if (ta !== 0) return ta;
+      const no = String(a.irsaliyeNo).localeCompare(String(b.irsaliyeNo), 'tr');
+      if (no !== 0) return no;
+      return (a.sira ?? 0) - (b.sira ?? 0);
+    });
+
+    const girisTipleri = ['1', '5', '6', '9', '11', '22', '122', '124', '125', '133', '139', '10', '16', '17', '18', '20', '21', '40', '101'];
+    let bakiye = 0;
+    return merged.map((r) => {
+      const birim = (r.olcuBirimi || '').toUpperCase();
+      let miktar = 0;
+      if (birim === 'KG') miktar = Number(r.netAgirlik) || 0;
+      else if (birim === 'MT') miktar = Number(r.netMetre) || 0;
+      else if (birim === 'AD' || birim === 'ADET') miktar = Number(r.adet) || 0;
+      else miktar = Number(r.netAgirlik) || Number(r.netMetre) || Number(r.adet) || 0;
+      const yon: 'Giriş' | 'Çıkış' = girisTipleri.includes(r.irsaliyeTipi) ? 'Giriş' : 'Çıkış';
+      bakiye = yon === 'Giriş' ? bakiye + miktar : bakiye - miktar;
+      return {
+        tarih: r.tarih,
+        irsaliyeId: r.irsaliyeId,
+        irsaliyeTipi: r.irsaliyeTipi,
+        irsaliyeNo: r.irsaliyeNo,
+        depoKod: r.depoKod,
+        depoAd: r.depoAd,
+        cariAd: r.cariAd,
+        malzemeKod: r.malzemeKod,
+        malzemeAd: r.malzemeAd,
+        renkKod: r.renkKod,
+        renkAd: r.renkAd,
+        partiNo: r.partiNo,
+        brutKg: Number(r.brutAgirlik) || 0,
+        kg: Number(r.netAgirlik) || 0,
+        brutMt: Number(r.brutMetre) || 0,
+        mt: Number(r.netMetre) || 0,
+        adet: Number(r.adet) || 0,
+        olcuBirimi: r.olcuBirimi,
+        aciklama: r.aciklama,
+        yon,
+        miktar,
+        bakiye,
+      };
+    });
   }
 
   async yevmiyeDefteri(params: { baslangic?: string; bitis?: string; fisTipi?: string }) {

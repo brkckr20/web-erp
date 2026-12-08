@@ -70,6 +70,7 @@ interface FisKartiProps {
   baslangicKalemler?: StokFisiBaslangicKalem[]
   /** Kaydedilmemiş değişiklik durumu AppLayout'taki sekme rozeti için bildirilir. */
   onKirliChange?: (kirli: boolean) => void
+  onBarkodEkstresi?: (barkod: string) => void
 }
 
 interface KalemRow {
@@ -86,6 +87,9 @@ interface KalemRow {
   varyant2RenkId: number | null
   varyant2RenkKod: string
   varyant2RenkAd: string
+  boyahaneRenkId: number | null
+  boyahaneRenkKod: string
+  boyahaneRenkAd: string
   brutKg: number
   kg: number
   brutMt: number
@@ -111,6 +115,9 @@ const emptyKalem = (): KalemRow => ({
   varyant2RenkId: null,
   varyant2RenkKod: '',
   varyant2RenkAd: '',
+  boyahaneRenkId: null,
+  boyahaneRenkKod: '',
+  boyahaneRenkAd: '',
   brutKg: 0,
   kg: 0,
   brutMt: 0,
@@ -278,7 +285,7 @@ const baslangicKalemToRow = (k: StokFisiBaslangicKalem): KalemRow => ({
   aciklama: k.aciklama ?? '',
 })
 
-export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKalemler, onDeleted, onKirliChange }: FisKartiProps) {
+export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKalemler, onDeleted, onKirliChange, onBarkodEkstresi }: FisKartiProps) {
   const { message } = App.useApp()
   const { modal } = App.useApp()
   const { kullanici } = useAuth()
@@ -401,6 +408,9 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             varyant2RenkId: k.varyant2RenkId ?? k.varyant2Renk?.id ?? null,
             varyant2RenkKod: k.varyant2Renk?.kod ?? '',
             varyant2RenkAd: k.varyant2Renk?.ad ?? '',
+            boyahaneRenkId: (k as any).boyahaneRenkId ?? (k as any).boyahaneRenk?.id ?? null,
+            boyahaneRenkKod: (k as any).boyahaneRenk?.kod ?? '',
+            boyahaneRenkAd: (k as any).boyahaneRenk?.ad ?? '',
             ebat: (k as unknown as { malzeme?: { ebat?: string | null } }).malzeme?.ebat ?? null,
             mamulKod: (k as unknown as { malzeme?: { ozelKod?: string | null } }).malzeme?.ozelKod ?? null,
             brutKg: Number(k.brutAgirlik) || 0,
@@ -519,6 +529,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             takipNo: k.barkod || null,
             varyant1RenkId: k.varyant1RenkId ?? null,
             varyant2RenkId: k.varyant2RenkId ?? null,
+            boyahaneRenkId: k.boyahaneRenkId ?? null,
           }
         }),
       )
@@ -636,6 +647,15 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         malzemeKod: s.malzemeKod,
         malzemeAd: s.malzemeAd,
         barkod: s.barkod,
+        varyant1RenkId: s.varyant1RenkId ?? null,
+        varyant1RenkKod: s.renkKod ?? '',
+        varyant1RenkAd: s.renkAd ?? '',
+        varyant2RenkId: s.varyant2RenkId ?? null,
+        varyant2RenkKod: s.varyant2RenkKod ?? '',
+        varyant2RenkAd: s.varyant2RenkAd ?? '',
+        boyahaneRenkId: s.boyahaneRenkId ?? null,
+        boyahaneRenkKod: s.boyahaneRenkKod ?? '',
+        boyahaneRenkAd: s.boyahaneRenkAd ?? '',
         kg: birim === 'kg' ? kalan : (s.kg || 0),
         mt: birim === 'mt' ? kalan : (s.mt || 0),
         adet: birim === 'adet' ? kalan : (s.adet || 0),
@@ -925,6 +945,26 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
     },
     {
       headerName: 'Varyant 2 Ad', field: 'varyant2RenkAd', width: 150,
+      valueFormatter: (p) => p.value || '-',
+    },
+    {
+      headerName: 'Boyahane Renk Kod', field: 'boyahaneRenkKod', width: 140, cellClass: '!p-0',
+      cellRenderer: (p: { data: KalemRow }) => (
+        <SearchableRenkSelect
+          value={p.data.boyahaneRenkId}
+          adGoster={false}
+          widthClass="!w-full"
+          className="!w-full !h-full"
+          onChange={(id, rec) => updateKalem(p.data.key, {
+            boyahaneRenkId: id ?? null,
+            boyahaneRenkKod: rec?.kod ?? '',
+            boyahaneRenkAd: rec?.ad ?? '',
+          })}
+        />
+      ),
+    },
+    {
+      headerName: 'Boyahane Renk Adı', field: 'boyahaneRenkAd', width: 160,
       valueFormatter: (p) => p.value || '-',
     },
     {
@@ -1297,6 +1337,12 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
 
   const eIrsaliyeMenuItems: MenuProps['items'] = [
     {
+      key: 'e-irsaliye-goruntule',
+      label: 'e-İrsaliye Görüntüle',
+      disabled: !kayitliId || !eIrsaliye.eIrsaliyeNo,
+      onClick: () => setEIrsaliyeModal({ open: true, otomatik: false, yeniden: false }),
+    },
+    {
       key: 'e-irsaliye-olustur',
       label:
         eIrsaliye.eIrsaliyeNo && eIrsaliye.durum !== 'İptal'
@@ -1430,6 +1476,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             depoKod={depoKod}
             onClose={() => setBarkodSecimiModalAcik(false)}
             onSelect={handleBarkodSecimiEkle}
+            onBarkodEkstresi={onBarkodEkstresi}
           />
           <KKSecimModal
             open={kkSecimModalAcik}

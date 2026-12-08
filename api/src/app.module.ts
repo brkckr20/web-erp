@@ -37,6 +37,7 @@ import { SiparisModule } from './siparis/siparis.module';
 import { TedarikModule } from './tedarik/tedarik.module';
 import { ParametreModule } from './parametre/parametre.module';
 import { RenkTransferModule } from './renk-transfer/renk-transfer.module';
+import { BaskiDesenTransferModule } from './baski-desen-transfer/baski-desen-transfer.module';
 import { CariTransferModule } from './cari-transfer/cari-transfer.module';
 import { IadeTalepModule } from './iade-talep/iade-talep.module';
 import { KumasTalepModule } from './kumas-talep/kumas-talep.module';
@@ -69,7 +70,7 @@ import { PosModule } from './pos/pos.module';
 import { MamulModule } from './mamul/mamul.module';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), PrismaModule, DepoModule, DepoRafModule, KullaniciModule, AuthModule, MalzemeModule, MakinaModule, CariHesapModule, KolonSecimiModule, KaliteKontrolModule, HataTanimModule, IsEmriModule, NumaratorModule, OzellikKodlamaModule, RenkModule, MarkaModule, GrupModule, BedenModule, ModelReceteModule, ModelBedenModule, KumasGrupModule, BaskiDesenModule, ModelKumasGrupModule, GtipModule, AksesuarTipiModule, MalzemeEkModule, DovizModule, MalzemeFiyatModule, IrsaliyeModule, FaturaModule, FasonTipiModule, SiparisModule, TedarikModule, ParametreModule, RenkTransferModule, CariTransferModule, IadeTalepModule, KumasTalepModule, KesimModule, UretimHareketModule, BarkodModule, LogoModule, SablonModule, RaporModule, HizmetTalepModule, FiyatTeklifModule, IslemModule, RotaModule, AuditModule, SirketModule, NakliyeciModule, RolModule, KasaBankaHesapModule, OdemePlanModule,     CariHesapFisModule, BankaFisModule, MasrafYeriModule, MuhasebeHesapModule, MuhasebeFisModule, MuhasebeEntegrasyonModule, ModelMaliyetCalismaModule, MaliyetGrupModule, OdemeSekliModule, PosModule, MamulModule],
+  imports: [ScheduleModule.forRoot(), PrismaModule, DepoModule, DepoRafModule, KullaniciModule, AuthModule, MalzemeModule, MakinaModule, CariHesapModule, KolonSecimiModule, KaliteKontrolModule, HataTanimModule, IsEmriModule, NumaratorModule, OzellikKodlamaModule, RenkModule, MarkaModule, GrupModule, BedenModule, ModelReceteModule, ModelBedenModule, KumasGrupModule, BaskiDesenModule, ModelKumasGrupModule, GtipModule, AksesuarTipiModule, MalzemeEkModule, DovizModule, MalzemeFiyatModule, IrsaliyeModule, FaturaModule, FasonTipiModule, SiparisModule, TedarikModule, ParametreModule, RenkTransferModule, BaskiDesenTransferModule, CariTransferModule, IadeTalepModule, KumasTalepModule, KesimModule, UretimHareketModule, BarkodModule, LogoModule, SablonModule, RaporModule, HizmetTalepModule, FiyatTeklifModule, IslemModule, RotaModule, AuditModule, SirketModule, NakliyeciModule, RolModule, KasaBankaHesapModule, OdemePlanModule,     CariHesapFisModule, BankaFisModule, MasrafYeriModule, MuhasebeHesapModule, MuhasebeFisModule, MuhasebeEntegrasyonModule, ModelMaliyetCalismaModule, MaliyetGrupModule, OdemeSekliModule, PosModule, MamulModule],
   controllers: [AppController],
   providers: [AppService],
 })

@@ -231,20 +231,17 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
         setDetaySatirlar(detayList)
         const ihtiyacTopla = new Map<string, KumasIhtiyacSatir>()
         for (const s of satirlar) {
-          const key = s.malzemeKod
-          const varyant = s.kumasGrupKod ?? ''
           const renk = s.renkKod ? `${s.renkKod} - ${s.renkAd ?? ''}`.trim() : (s.renkAd ?? '')
+          const key = `${s.malzemeKod}|${renk}|${s.birim}`
           const mevcut = ihtiyacTopla.get(key)
           if (mevcut) {
             mevcut.netMetraj += Number(s.brutMiktar) || 0
             mevcut.kfMetraj += Number(s.netMiktar) || 0
-            mevcut.varyant = birlestirDeger(mevcut.varyant, varyant)
-            mevcut.renk = birlestirDeger(mevcut.renk, renk)
           } else {
             ihtiyacTopla.set(key, {
               kumasKod: s.malzemeKod,
               kumasAdi: s.malzemeAd,
-              varyant,
+              varyant: renk,
               renk,
               adet: 0,
               birim: s.birim,
@@ -254,7 +251,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
           }
         }
         const ihtiyacList = [...ihtiyacTopla.values()].sort((a, b) =>
-          a.kumasKod.localeCompare(b.kumasKod),
+          a.kumasKod.localeCompare(b.kumasKod) || a.renk.localeCompare(b.renk),
         )
         setIhtiyacSatirlar(ihtiyacList)
         return { detaySayisi: detayList.length, ihtiyacSayisi: ihtiyacList.length }
@@ -483,7 +480,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
     return [
       { headerName: 'Kumaş Kodu', field: 'kumasKod', width: 130 },
       { headerName: 'Kumaş Adı', field: 'kumasAdi', flex: 1, minWidth: 140 },
-      { headerName: 'Varyant-1', field: 'varyant', width: 110 },
+      { headerName: 'Renk', field: 'renk', width: 150 },
       { headerName: 'Miktar', field: 'netMetraj', width: 130, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },
       { headerName: 'Birim', field: 'birim', width: 80 },
       { headerName: 'KF Dahil (mt)', field: 'kfMetraj', width: 130, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },

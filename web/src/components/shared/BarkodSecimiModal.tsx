@@ -3,20 +3,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Button, Spin, message } from 'antd'
 import { AgGridReact } from 'ag-grid-react'
-import type { GridApi } from 'ag-grid-community'
+import type { CellContextMenuEvent, ColDef, GridApi } from 'ag-grid-community'
 import { antGridTheme } from '@/lib/ag-grid-theme'
 import { depoBarkodApi, DepoBarkodSatir } from '@/lib/depo-bazli-stok-api'
+import SagTikMenu from '@/components/shared/SagTikMenu'
 
 interface Props {
   open: boolean
   onClose: () => void
   onSelect: (rows: DepoBarkodSatir[]) => void
   depoKod: string
+  onBarkodEkstresi?: (barkod: string) => void
 }
 
-export default function BarkodSecimiModal({ open, onClose, onSelect, depoKod }: Props) {
+export default function BarkodSecimiModal({ open, onClose, onSelect, depoKod, onBarkodEkstresi }: Props) {
   const [loading, setLoading] = useState(false)
   const [rows, setRows] = useState<DepoBarkodSatir[]>([])
+  const [sagTik, setSagTik] = useState<{ x: number; y: number; barkod: string } | null>(null)
   const gridApiRef = useRef<GridApi | null>(null)
 
   useEffect(() => {
@@ -29,11 +32,12 @@ export default function BarkodSecimiModal({ open, onClose, onSelect, depoKod }: 
     }
   }, [open, depoKod])
 
-  const columnDefs = [
-    { headerName: '', field: 'select', width: 50, checkboxSelection: true, headerCheckboxSelection: true, suppressSizeToFit: true },
+  const columnDefs: ColDef<DepoBarkodSatir>[] = [
+    { headerName: '', width: 50, checkboxSelection: true, headerCheckboxSelection: true, suppressSizeToFit: true },
     { headerName: 'Malzeme', field: 'malzemeKod', width: 120 },
     { headerName: 'Ad', field: 'malzemeAd', flex: 1, minWidth: 180 },
     { headerName: 'Renk', field: 'renkKod', width: 100 },
+    { headerName: 'Renk Adı', field: 'renkAd', width: 120 },
     { headerName: 'Parti', field: 'partiNo', width: 100 },
     { headerName: 'Barkod', field: 'barkod', width: 150 },
     { headerName: 'Top No', field: 'topNo', width: 80 },
@@ -41,9 +45,9 @@ export default function BarkodSecimiModal({ open, onClose, onSelect, depoKod }: 
     { headerName: 'Kg', field: 'kg', width: 90, type: 'rightAligned' },
     { headerName: 'Adet', field: 'adet', width: 80, type: 'rightAligned' },
     { headerName: 'Toplam', field: 'toplam', width: 100, type: 'rightAligned',
-      valueFormatter: (p: any) => `${p.value ?? 0} ${p.data?.birim ?? ''}`.trim() },
+      valueFormatter: (p) => `${p.value ?? 0} ${p.data?.birim ?? ''}`.trim() },
     { headerName: 'Kalan', field: 'kalan', width: 100, type: 'rightAligned',
-      valueFormatter: (p: any) => `${p.value ?? 0} ${p.data?.birim ?? ''}`.trim() },
+      valueFormatter: (p) => `${p.value ?? 0} ${p.data?.birim ?? ''}`.trim() },
     { headerName: 'KK Fiş', field: 'fisNo', width: 100 },
   ]
 
@@ -84,9 +88,24 @@ export default function BarkodSecimiModal({ open, onClose, onSelect, depoKod }: 
             headerHeight={36}
             defaultColDef={{ sortable: true, filter: true, resizable: true }}
             onGridReady={(e) => { gridApiRef.current = e.api }}
+            onCellContextMenu={(e: CellContextMenuEvent<DepoBarkodSatir>) => {
+              const ev = e.event as MouseEvent | undefined
+              ev?.preventDefault?.()
+              if (e.data?.barkod) setSagTik({ x: ev?.clientX ?? 0, y: ev?.clientY ?? 0, barkod: e.data.barkod })
+            }}
+            preventDefaultOnContextMenu
           />
         )}
       </div>
+      {sagTik && (
+        <SagTikMenu
+          position={sagTik}
+          items={[
+            { key: 'ekstre', label: 'Barkod Ekstresi', onClick: () => { onBarkodEkstresi?.(sagTik.barkod); setSagTik(null) } },
+          ]}
+          onClose={() => setSagTik(null)}
+        />
+      )}
     </Modal>
   )
 }

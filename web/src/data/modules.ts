@@ -84,6 +84,7 @@ export const modules: Module[] = [
         items: [
           { key: 'depo-bazli-stok', label: 'Depo Bazlı Stok' },
           { key: 'depo-stok-detay', label: 'Depo Stok Detayı' },
+          { key: 'barkod-ekstresi', label: 'Barkod Ekstresi' },
         ],
       },
     ],
@@ -328,6 +329,7 @@ export const modules: Module[] = [
         title: 'Transferler',
         items: [
           { key: 'renk-karti-transferi', label: 'Renk Kartı Transferi' },
+          { key: 'baski-desen-karti-transferi', label: 'Baskı Desen Kartı Transferi' },
           { key: 'cari-hesap-transferi', label: 'Cari Hesap Kartı Transferi' },
           { key: 'muhasebe-hesap-transferi', label: 'Muhasebe Hesap Kartı Transferi' },
         ],

@@ -251,6 +251,8 @@ const SIPARIS_DURUM_RENK: Record<SiparisDurum, string> = {
   iptal: 'red',
 }
 
+type AltTabKey = 'renkBeden' | 'fiyat' | 'renkBedenAciklama' | 'renkBedenBarkod' | 'sticker'
+
 export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: SiparisKartiProps) {
   const { message, modal } = App.useApp()
   const { kullanici } = useAuth()
@@ -276,6 +278,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
   const [numaratorOptions, setNumaratorOptions] = useState<{ value: number; label: string }[]>([])
   const [kayitliId, setKayitliId] = useState<number | null>(null)
   const [raporModalAcik, setRaporModalAcik] = useState(false)
+  const [altTab, setAltTab] = useState<AltTabKey>('renkBeden')
   const lastLoadedRef = useRef<{ key: string; malzemeId: number | undefined } | null>(null)
 
   // toplamTutar/toplamDoviz satırlardan otomatik hesaplandığı için kirli takibine girmez.
@@ -283,7 +286,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
     form.siparisNo, form.ozelKod, form.numaratorId, form.musteriOrderNo, form.tarih, form.cariKod,
     form.cariHesapId, form.istemeTarih, form.mIstemeTarih, form.sertifika, form.kesimFazlasi,
     form.musteriTemsilcisi, rows, renkBedenCache, stickerData, aciklamalarMetin, tamamlandi,
-  ])
+  ], loading)
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
 
   // props'taki id (mevcut kayıt) yoksa, bu oturumda yeni kaydedilen kaydın id'si kullanılır
@@ -548,7 +551,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
 
       if (modelRows.length > 0) {
         lastLoadedRef.current = null
-        handleModelSelect(modelRows[0], cache)
+        await handleModelSelect(modelRows[0], cache)
       } else {
         setSelectedModelKey(null)
         setRenkBedenRows([])
@@ -556,11 +559,13 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
         setKumasGruplari([])
         lastLoadedRef.current = null
       }
+      // cascade effect'ler (miktar/tutar/toplam) otursun, sonra temizle
+      await new Promise<void>((r) => setTimeout(r, 0))
+      temizle()
     } catch {
       message.warning('Sipariş bulunamadı')
     } finally {
       setLoading(false)
-      temizle()
     }
   }
 
@@ -1368,7 +1373,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       return { ...r, renkler, miktarlar, fiyatlar, aciklamalar, barkodlar }
     })
 
-  const handleModelSelect = (row: ModelRow | null, rowsOverride?: Record<string, RenkBedenRow[]>) => {
+  const handleModelSelect = async (row: ModelRow | null, rowsOverride?: Record<string, RenkBedenRow[]>) => {
     if (!row) {
       setSelectedModelKey(null)
       setRenkBedenRows([])
@@ -1411,34 +1416,35 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       return
     }
     setLoading(true)
-    Promise.allSettled([
-      modelBedenApi.getByMalzeme(row.malzemeId),
-      modelKumasGrupApi.getByMalzeme(row.malzemeId),
-    ])
-      .then(([bedenRes, grupRes]) => {
-        const bedenler = bedenRes.status === 'fulfilled' ? bedenRes.value : []
-        const gruplar = grupRes.status === 'fulfilled' ? grupRes.value : []
-        if (bedenRes.status === 'rejected' || grupRes.status === 'rejected') {
-          message.warning('Model varyant/beden bilgileri yüklenemedi')
-        }
-        // Model tanımı boş/dönemediyse ya da kayıtlı satırlarda tanımda olmayan id'ler varsa
-        // (tanım sonradan değişmiş olabilir) kolonları kayıp etmemek için fallback ile birleştir.
-        const fbBedenler = fallbackBedenler(initialRows)
-        const fbGruplar = fallbackGruplar(initialRows)
-        const bedenIds = new Set(bedenler.map((b) => b.bedenId))
-        const grupIds = new Set(gruplar.map((g) => g.kumasGrupId))
-        const finalBedenler = [...bedenler, ...fbBedenler.filter((b) => !bedenIds.has(b.bedenId))]
-        const finalGruplar = [...gruplar, ...fbGruplar.filter((g) => !grupIds.has(g.kumasGrupId))]
-        setModelBedenler(finalBedenler)
-        setKumasGruplari(finalGruplar)
-        if (!initialRows.length) {
-          setRenkBedenRows([emptyRenkBedenRow(finalGruplar, finalBedenler)])
-        } else {
-          setRenkBedenRows((prev) => mergeRowsWithDefs(prev.length ? prev : initialRows, finalGruplar, finalBedenler))
-        }
-        lastLoadedRef.current = { key: row.key, malzemeId: row.malzemeId }
-      })
-      .finally(() => setLoading(false))
+    try {
+      const [bedenRes, grupRes] = await Promise.allSettled([
+        modelBedenApi.getByMalzeme(row.malzemeId),
+        modelKumasGrupApi.getByMalzeme(row.malzemeId),
+      ])
+      const bedenler = bedenRes.status === 'fulfilled' ? bedenRes.value : []
+      const gruplar = grupRes.status === 'fulfilled' ? grupRes.value : []
+      if (bedenRes.status === 'rejected' || grupRes.status === 'rejected') {
+        message.warning('Model varyant/beden bilgileri yüklenemedi')
+      }
+      // Model tanımı boş/dönemediyse ya da kayıtlı satırlarda tanımda olmayan id'ler varsa
+      // (tanım sonradan değişmiş olabilir) kolonları kayıp etmemek için fallback ile birleştir.
+      const fbBedenler = fallbackBedenler(initialRows)
+      const fbGruplar = fallbackGruplar(initialRows)
+      const bedenIds = new Set(bedenler.map((b) => b.bedenId))
+      const grupIds = new Set(gruplar.map((g) => g.kumasGrupId))
+      const finalBedenler = [...bedenler, ...fbBedenler.filter((b) => !bedenIds.has(b.bedenId))]
+      const finalGruplar = [...gruplar, ...fbGruplar.filter((g) => !grupIds.has(g.kumasGrupId))]
+      setModelBedenler(finalBedenler)
+      setKumasGruplari(finalGruplar)
+      if (!initialRows.length) {
+        setRenkBedenRows([emptyRenkBedenRow(finalGruplar, finalBedenler)])
+      } else {
+        setRenkBedenRows((prev) => mergeRowsWithDefs(prev.length ? prev : initialRows, finalGruplar, finalBedenler))
+      }
+      lastLoadedRef.current = { key: row.key, malzemeId: row.malzemeId }
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleModelRowClick = (e: RowClickedEvent<ModelRow>) => {
@@ -1865,179 +1871,169 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
           />
 
           {/* Alt tab grubu – bağımsız, kalan alanı kaplar */}
-          <Tabs
-            defaultActiveKey="renkBeden"
-            size="small"
-            tabBarGutter={2}
-            className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 [&_.ant-tabs-content-holder]:!flex [&_.ant-tabs-content-holder]:!flex-col [&_.ant-tabs-content-holder]:!flex-1 [&_.ant-tabs-content-holder]:!min-h-0 [&_.ant-tabs-content]:!flex [&_.ant-tabs-content]:!flex-col [&_.ant-tabs-content]:!flex-1 [&_.ant-tabs-content]:!min-h-0 [&_.ant-tabs-body]:!h-full [&_.ant-tabs-body]:!flex [&_.ant-tabs-body]:!flex-col [&_.ant-tabs-body-top]:!h-full [&_[role=tabpanel]]:!h-full [&_[role=tabpanel]]:!flex [&_[role=tabpanel]]:!flex-col [&_.ant-tabs-tabpane]:!h-full [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
-            items={[
-              {
-                key: 'renkBeden',
-                label: 'Renk / Beden Detayları',
-                children: (
-                  <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
-                    <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
-                      <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
-                        <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Renk / Beden Detayları</span>
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            if (!selectedModel) {
-                              message.warning('Önce üst tablodaki Model Bilgileri gridinden bir model satırı seçin')
-                              return
-                            }
-                            setRenkBedenRows((prev) => [...prev, emptyRenkBedenRow(kumasGruplari, modelBedenler)])
-                          }}
-                          className="!text-[11px]"
-                        >
-                          + Renk Ekle
-                        </Button>
-                      </div>
-                      {selectedModel ? (
-                        <DataGrid
-                          rowData={renkBedenRows}
-                          getRowId={(p) => p.data.key}
-                          columnDefs={renkBedenColDefs}
-                          defaultColDef={{ suppressKeyboardEvent: renkBedenEnterIleri }}
-                          rowSelection="single"
-                          suppressCellFocus={false}
-                          domLayout="normal"
-                          enableColumnChooser={false}
-                          enableExcelExport={false}
-                          wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
-                          onCellValueChanged={handleRenkBedenCellValueChanged}
-                        />
-                      ) : (
-                        <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
-                          Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
-                        </div>
-                      )}
+          <div className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0">
+            <Tabs
+              activeKey={altTab}
+              onChange={(k) => setAltTab(k as AltTabKey)}
+              size="small"
+              tabBarGutter={2}
+              className="!flex-shrink-0 [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
+              items={[
+                { key: 'renkBeden', label: 'Renk / Beden Detayları' },
+                { key: 'fiyat', label: 'Fiyat' },
+                { key: 'renkBedenAciklama', label: 'Renk / Beden Açıklamaları' },
+                { key: 'renkBedenBarkod', label: 'Renk / Beden Barkod' },
+                { key: 'sticker', label: 'Sticker Detayları' },
+              ]}
+            />
+            <div className="!flex-1 !min-h-0 !flex !flex-col">
+              {altTab === 'renkBeden' && (
+                <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
+                  <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
+                    <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
+                      <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Renk / Beden Detayları</span>
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          if (!selectedModel) {
+                            message.warning('Önce üst tablodaki Model Bilgileri gridinden bir model satırı seçin')
+                            return
+                          }
+                          setRenkBedenRows((prev) => [...prev, emptyRenkBedenRow(kumasGruplari, modelBedenler)])
+                        }}
+                        className="!text-[11px]"
+                      >
+                        + Renk Ekle
+                      </Button>
                     </div>
+                    {selectedModel ? (
+                      <DataGrid
+                        rowData={renkBedenRows}
+                        getRowId={(p) => p.data.key}
+                        columnDefs={renkBedenColDefs}
+                        defaultColDef={{ suppressKeyboardEvent: renkBedenEnterIleri }}
+                        rowSelection="single"
+                        suppressCellFocus={false}
+                        domLayout="normal"
+                        enableColumnChooser={false}
+                        enableExcelExport={false}
+                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        onCellValueChanged={handleRenkBedenCellValueChanged}
+                      />
+                    ) : (
+                      <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
+                        Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
+                      </div>
+                    )}
                   </div>
-                ),
-              },
-  {
-    key: 'fiyat',
-    label: 'Fiyat',
-    children: (
-      <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
-        <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
-          <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
-            <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Fiyat ({fiyatBirimi})</span>
-            <span className="!text-[10px] !text-gray-400">
-              Fiyatlar {fiyatBirimi} birimindedir; satır fiyatı miktara göre ağırlıklı ortalamadır, TL tutar kurdan çevrilir
-            </span>
-          </div>
-          {selectedModel ? (
-            <DataGrid
-              rowData={renkBedenRows}
-              getRowId={(p) => p.data.key}
-              columnDefs={fiyatColDefs}
-              domLayout="normal"
-              enableColumnChooser={false}
-              enableExcelExport={false}
-              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
-              onCellValueChanged={handleFiyatCellValueChanged}
-            />
-          ) : (
-            <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
-              Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
+                </div>
+              )}
+              {altTab === 'fiyat' && (
+                <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
+                  <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
+                    <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
+                      <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Fiyat ({fiyatBirimi})</span>
+                      <span className="!text-[10px] !text-gray-400">
+                        Fiyatlar {fiyatBirimi} birimindedir; satır fiyatı miktara göre ağırlıklı ortalamadır, TL tutar kurdan çevrilir
+                      </span>
+                    </div>
+                    {selectedModel ? (
+                      <DataGrid
+                        rowData={renkBedenRows}
+                        getRowId={(p) => p.data.key}
+                        columnDefs={fiyatColDefs}
+                        domLayout="normal"
+                        enableColumnChooser={false}
+                        enableExcelExport={false}
+                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        onCellValueChanged={handleFiyatCellValueChanged}
+                      />
+                    ) : (
+                      <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
+                        Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {altTab === 'renkBedenAciklama' && (
+                <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
+                  <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
+                    <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
+                      <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Renk / Beden Açıklamaları</span>
+                    </div>
+                    {selectedModel ? (
+                      <DataGrid
+                        rowData={renkBedenRows}
+                        getRowId={(p) => p.data.key}
+                        columnDefs={renkBedenAciklamaColDefs}
+                        domLayout="normal"
+                        enableColumnChooser={false}
+                        enableExcelExport={false}
+                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        onCellValueChanged={handleAciklamaCellValueChanged}
+                      />
+                    ) : (
+                      <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
+                        Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {altTab === 'renkBedenBarkod' && (
+                <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
+                  <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
+                    <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
+                      <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Renk / Beden Barkod</span>
+                    </div>
+                    {selectedModel ? (
+                      <DataGrid
+                        rowData={renkBedenRows}
+                        getRowId={(p) => p.data.key}
+                        columnDefs={renkBedenBarkodColDefs}
+                        domLayout="normal"
+                        enableColumnChooser={false}
+                        enableExcelExport={false}
+                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        onCellValueChanged={handleBarkodCellValueChanged}
+                      />
+                    ) : (
+                      <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
+                        Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {altTab === 'sticker' && (
+                <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
+                  <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
+                    <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
+                      <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Sticker Detayları</span>
+                      <span className="!text-[10px] !text-gray-400">Hücreye çift tıklayarak sticker değerlerini girin</span>
+                    </div>
+                    {selectedModel ? (
+                      <DataGrid
+                        rowData={renkBedenRows}
+                        getRowId={(p) => p.data.key}
+                        columnDefs={stickerColDefs}
+                        domLayout="normal"
+                        enableColumnChooser={false}
+                        enableExcelExport={false}
+                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        onCellDoubleClicked={handleStickerCellDoubleClicked}
+                      />
+                    ) : (
+                      <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
+                        Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
-    ),
-  },
-  {
-    key: 'renkBedenAciklama',
-    label: 'Renk / Beden Açıklamaları',
-    children: (
-      <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
-        <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
-          <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
-            <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Renk / Beden Açıklamaları</span>
           </div>
-          {selectedModel ? (
-            <DataGrid
-              rowData={renkBedenRows}
-              getRowId={(p) => p.data.key}
-              columnDefs={renkBedenAciklamaColDefs}
-              domLayout="normal"
-              enableColumnChooser={false}
-              enableExcelExport={false}
-              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
-              onCellValueChanged={handleAciklamaCellValueChanged}
-            />
-          ) : (
-            <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
-              Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
-            </div>
-          )}
-        </div>
-      </div>
-    ),
-  },
-  {
-    key: 'renkBedenBarkod',
-    label: 'Renk / Beden Barkod',
-    children: (
-      <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
-        <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
-          <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
-            <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Renk / Beden Barkod</span>
-          </div>
-          {selectedModel ? (
-            <DataGrid
-              rowData={renkBedenRows}
-              getRowId={(p) => p.data.key}
-              columnDefs={renkBedenBarkodColDefs}
-              domLayout="normal"
-              enableColumnChooser={false}
-              enableExcelExport={false}
-              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
-              onCellValueChanged={handleBarkodCellValueChanged}
-            />
-          ) : (
-            <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
-              Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
-            </div>
-          )}
-        </div>
-      </div>
-    ),
-  },
-  {
-    key: 'sticker',
-    label: 'Sticker Detayları',
-    children: (
-      <div className="!h-full !min-w-0 !flex !flex-col !gap-[2px]">
-        <div className="!flex-1 !min-h-0 !min-w-0 !border !border-gray-200 !rounded-sm !p-2 !flex !flex-col">
-          <div className="!flex !items-center !justify-between !mb-2 !flex-shrink-0">
-            <span className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Sticker Detayları</span>
-            <span className="!text-[10px] !text-gray-400">Hücreye çift tıklayarak sticker değerlerini girin</span>
-          </div>
-          {selectedModel ? (
-            <DataGrid
-              rowData={renkBedenRows}
-              getRowId={(p) => p.data.key}
-              columnDefs={stickerColDefs}
-              domLayout="normal"
-              enableColumnChooser={false}
-              enableExcelExport={false}
-              wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
-              onCellDoubleClicked={handleStickerCellDoubleClicked}
-            />
-          ) : (
-            <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
-              Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin
-            </div>
-          )}
-        </div>
-      </div>
-    ),
-  },
-]}
-          />
         </Spin>
         {stickerModal && <StickerModalComponent
           open={!!stickerModal}

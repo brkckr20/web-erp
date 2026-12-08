@@ -80,6 +80,7 @@ interface KalemRow {
   adet: number
   hataMiktar: number
   aciklama: string
+  siparisNo: string
   isEmriNo: string
   isEmriId: number | null
   isEmriKg: number
@@ -125,6 +126,7 @@ const emptyKalem = (): KalemRow => ({
   adet: 0,
   hataMiktar: 0,
   aciklama: '',
+  siparisNo: '',
   isEmriNo: '',
   isEmriId: null,
   isEmriKg: 0,
@@ -163,7 +165,7 @@ function TurkishNumberInput({ value, onChange, className, onEnter }: { value: nu
       }}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' || e.key === 'Tab') {
           e.preventDefault()
           onChange(parseTR(draft))
           onEnter?.()
@@ -182,6 +184,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
   const { kullanici } = useAuth()
   const kayitYapan = kullanici ? `${kullanici.kod} - ${kullanici.ad}` : null
   const [id, setId] = useState<number | null>(propId ?? null)
+  const [stokFisId, setStokFisId] = useState<number | null>(null)
   const [fisNo, setFisNo] = useState('')
   const [isEmriKod, setIsEmriKod] = useState<string>('')
   const [isEmriId, setIsEmriId] = useState<number | null>(null)
@@ -238,20 +241,9 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
           setIsEmriKod(f.isEmri?.isEmriNo ?? '')
           setIsEmriId(f.isEmriId ?? null)
           setSiparisNo(f.siparisNo ?? '')
-          if (f.isEmri?.isEmriNo) {
-            isEmriApi
-              .getByKod(f.isEmri.isEmriNo)
-              .then((ie: any) => {
-                setIsEmriMalzemeKodlari(
-                  (ie.kalemler ?? []).map((k: any) => k.malzemeKod).filter((c: any) => !!c),
-                )
-              })
-              .catch(() => setIsEmriMalzemeKodlari([]))
-          } else {
-            setIsEmriMalzemeKodlari([])
-          }
-          if (f.kalemler && f.kalemler.length > 0) {
-            setKalemler(f.kalemler.map((k: any) => ({
+          const kalemlerHam = f.kalemler ?? []
+          if (kalemlerHam.length > 0) {
+            setKalemler(kalemlerHam.map((k: any) => ({
               key: Math.random().toString(36).slice(2),
               kalemId: k.id ?? null,
               barkod: k.barkod ?? '',
@@ -266,7 +258,8 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
               adet: k.adet || 0,
               hataMiktar: k.hataMiktar || 0,
               aciklama: k.aciklama ?? '',
-              isEmriNo: k.isEmriNo ?? '',
+              siparisNo: f.siparisNo ?? '',
+              isEmriNo: k.isEmriNo ?? f.isEmri?.isEmriNo ?? '',
               isEmriId: null,
               isEmriKg: Number(k.isEmriKg) || 0,
               hatalar: (k.hatalar || []).map((h: any) => ({
@@ -280,6 +273,31 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
               aktarildi: !!k.aktarildi,
               aktarimTarihi: k.aktarimTarihi ?? null,
             })))
+          } else {
+            setKalemler([])
+          }
+          const isEmriKodlari = [...new Set(kalemlerHam.map((k: any) => k.isEmriNo ?? f.isEmri?.isEmriNo).filter(Boolean))] as string[]
+          if (isEmriKodlari.length > 0) {
+            Promise.allSettled(isEmriKodlari.map((kod) => isEmriApi.getByKod(kod).then((ie: any) => [kod, ie] as const)))
+              .then((sonuclar) => {
+                const sipMap = new Map<string, string>()
+                const malzKodlar: string[] = []
+                for (const r of sonuclar) {
+                  if (r.status !== 'fulfilled') continue
+                  const [kod, ie] = r.value
+                  if (ie?.siparisNo) sipMap.set(kod, ie.siparisNo)
+                  for (const mk of (ie?.kalemler ?? []).map((x: any) => x.malzemeKod).filter(Boolean)) malzKodlar.push(mk)
+                }
+                if (malzKodlar.length > 0) setIsEmriMalzemeKodlari((prev) => [...new Set([...prev, ...malzKodlar])])
+                if (sipMap.size > 0) {
+                  setKalemler((prev) => prev.map((k) => {
+                    const sn = k.isEmriNo ? sipMap.get(k.isEmriNo) : undefined
+                    return sn ? { ...k, siparisNo: sn } : k
+                  }))
+                }
+              })
+          } else {
+            setIsEmriMalzemeKodlari([])
           }
         })
         .catch((err) => message.error('Yüklenemedi: ' + (err?.message || err)))
@@ -310,10 +328,11 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
 
   const addKalem = async (fromRow?: KalemRow) => {
     const newRow = emptyKalem()
-    if (fromRow && fromRow.malzemeKod) {
+      if (fromRow && fromRow.malzemeKod) {
       newRow.malzemeId = fromRow.malzemeId
       newRow.malzemeKod = fromRow.malzemeKod
       newRow.malzemeAd = fromRow.malzemeAd
+      newRow.siparisNo = fromRow.siparisNo
       newRow.isEmriNo = fromRow.isEmriNo
       newRow.isEmriId = fromRow.isEmriId
       newRow.isEmriKg = fromRow.isEmriKg
@@ -347,22 +366,19 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
     return newRow
   }
   const handleIsEmriSecimi = async (secimler: { isEmriNo: string; isEmriId: number; malzemeId: number | null; malzemeKod: string; malzemeAd: string; kg: number; mt: number; adet: number }[], gelenIsEmriNo: string) => {
-    if (isEmriKod && gelenIsEmriNo !== isEmriKod) {
-      message.warning(`Bu fiş ${isEmriKod} iş emrine bağlı; farklı iş emrinden satır eklenemez`)
-      return
-    }
-    if (!isEmriKod) {
-      setIsEmriKod(gelenIsEmriNo)
-      try {
-        const ie = await isEmriApi.getByKod(gelenIsEmriNo)
-        setIsEmriId(ie.id)
-        setSiparisNo(ie.siparisNo ?? '')
-        setIsEmriMalzemeKodlari(
-          (ie.kalemler ?? []).map((k: any) => k.malzemeKod).filter(Boolean),
-        )
-      } catch {
-        // iş emri detayı alınamadı
-      }
+    let siparis = ''
+    if (!isEmriKod) setIsEmriKod(gelenIsEmriNo)
+    try {
+      const ie = await isEmriApi.getByKod(gelenIsEmriNo)
+      if (!isEmriId) setIsEmriId(ie.id)
+      siparis = ie.siparisNo ?? ''
+      if (siparis) setSiparisNo((prev) => prev || siparis)
+      setIsEmriMalzemeKodlari((prev) => {
+        const ek = (ie.kalemler ?? []).map((k: any) => k.malzemeKod).filter(Boolean)
+        return [...new Set([...prev, ...ek])]
+      })
+    } catch {
+      // iş emri detayı alınamadı
     }
     const existingKodlar = new Set(kalemler.map((k) => k.malzemeKod).filter(Boolean))
     const yeniKalemler = secimler
@@ -372,6 +388,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
         malzemeId: s.malzemeId,
         malzemeKod: s.malzemeKod,
         malzemeAd: s.malzemeAd,
+        siparisNo: siparis,
         isEmriNo: s.isEmriNo,
         isEmriId: s.isEmriId,
         isEmriKg: s.kg || s.mt || s.adet,
@@ -844,7 +861,8 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       tarih: fisTarihi.format('DD.MM.YYYY'),
       kullanici: htmlKacis(kayitYapan),
       is_emri: htmlKacis(isEmriKod),
-      siparis: htmlKacis(siparisNo),
+      siparis: htmlKacis(row.siparisNo || siparisNo),
+      siparis_no: htmlKacis(row.siparisNo || siparisNo),
     }
 
     return sablon.htmlIcerik.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (tam, anahtar: string) => {
@@ -869,8 +887,8 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       : ''
     const html = `<div class="barkod-etiket" style="width:100mm;height:150mm;box-sizing:border-box;padding:6mm 5mm;font-size:11px;font-family:Arial,sans-serif;display:flex;flex-direction:column;gap:4px;background:white">
       <div style="font-weight:bold;font-size:13px">KK FİŞ: ${fisNo}</div>
-      <div>İş Emri: ${isEmriKod || '-'}</div>
-      <div>Sipariş : ${siparisNo || '-'}</div>
+      <div>İş Emri: ${row.isEmriNo || isEmriKod || '-'}</div>
+      <div>Sipariş : ${row.siparisNo || siparisNo || '-'}</div>
       <div>Top No  : ${row.topNo ?? '-'}</div>
       <div>Tarih  : ${fisTarihi.format('DD.MM.YYYY')}</div>
       <hr style="width:100%;border:none;border-top:1px solid #999;margin:4px 0">
@@ -1067,7 +1085,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
   const focusCellEditor = (colId: string, rowIndex: number) => {
     const tryFocus = (attempt = 0) => {
       const cell = document.querySelector<HTMLElement>(
-        `.kk-grid .ag-row[row-index="${rowIndex}"] .ag-cell[col-id="${colId}"]`,
+        `.kalemler-grid .ag-row[row-index="${rowIndex}"] .ag-cell[col-id="${colId}"]`,
       )
       const focusable = cell?.querySelector<HTMLElement>(
         'input:not([type="hidden"]), textarea',
@@ -1086,7 +1104,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
   }
 
   const focusNextCell = (currentColId: string, rowIndex: number) => {
-    const editableCols = kolonDefs.map((c) => c.field as string).filter((f) => f && !['malzemeAd', 'isEmriNo', 'isEmriKg'].includes(f))
+    const editableCols = kolonDefs.map((c) => c.field as string).filter((f) => f && !['key', 'malzemeAd', 'siparisNo', 'isEmriNo', 'isEmriKg', 'topNo', 'irsaliyeNo'].includes(f))
     const idx = editableCols.indexOf(currentColId)
     if (idx === -1) return
     if (idx < editableCols.length - 1) {
@@ -1194,6 +1212,14 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       ),
     },
     {
+      headerName: 'Sipariş No', field: 'siparisNo', width: 120,
+      cellRenderer: (p: { data: KalemRow }) => (
+        <div className="!h-full !flex !items-center !px-2 !text-[12px] !text-[#6b7280]">
+          {p.data.siparisNo || '—'}
+        </div>
+      ),
+    },
+    {
       headerName: 'İş Emri Miktarı', field: 'isEmriKg', width: 110, type: 'rightAligned',
       cellRenderer: (p: { data: KalemRow }) => (
         <div className="!h-full !flex !items-center !px-2 !text-[12px] !text-[#6b7280] !justify-end">
@@ -1226,18 +1252,10 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
     {
       headerName: 'Adet', field: 'adet', width: 100, type: 'rightAligned', cellClass: '!p-0',
       cellRenderer: (p: { data: KalemRow }) => (
-        <Input
-          size="small"
-          variant="borderless"
-          type="number"
-          value={p.data.adet || ''}
-          onChange={(e) => updateKalem(p.data.key, { adet: Number(e.target.value) || 0 })}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              focusNextCell('adet', kalemler.indexOf(p.data))
-            }
-          }}
+        <TurkishNumberInput
+          value={p.data.adet}
+          onChange={(v) => updateKalem(p.data.key, { adet: v })}
+          onEnter={() => focusNextCell('adet', kalemler.indexOf(p.data))}
           className="!h-full !text-[12px] !rounded-none !px-2 !text-right"
         />
       ),
@@ -1538,7 +1556,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
                   tabToNextCell={(params) => {
                     const editableCols = kolonDefs
                       .map((c) => c.field as string)
-                      .filter((f) => f && !['key', 'malzemeAd', 'isEmriNo', 'isEmriKg'].includes(f))
+                      .filter((f) => f && !['key', 'malzemeAd', 'siparisNo', 'isEmriNo', 'isEmriKg', 'topNo', 'irsaliyeNo'].includes(f))
                     const prev = params.previousCellPosition
                     if (!prev) return params.nextCellPosition ?? false
                     const curCol = prev.column.getColId()
@@ -1565,7 +1583,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
                       const s = kalemler[e.rowIndex]
                       if (s) setSeciliSatirKey(s.key)
                     }
-                    if (colId && colId !== 'key' && colId !== 'malzemeAd' && colId !== 'isEmriNo' && colId !== 'isEmriKg' && e.rowIndex != null) {
+                    if (colId && !['key','malzemeAd','siparisNo','isEmriNo','isEmriKg','topNo','irsaliyeNo'].includes(colId) && e.rowIndex != null) {
                       focusCellEditor(colId, e.rowIndex)
                     }
                   }}

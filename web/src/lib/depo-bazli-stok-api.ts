@@ -41,8 +41,15 @@ export interface DepoBarkodSatir {
   depoAd: string
   malzemeKod: string
   malzemeAd: string
+  varyant1RenkId?: number | null
   renkKod: string | null
   renkAd: string | null
+  varyant2RenkId?: number | null
+  varyant2RenkKod?: string | null
+  varyant2RenkAd?: string | null
+  boyahaneRenkId?: number | null
+  boyahaneRenkKod?: string | null
+  boyahaneRenkAd?: string | null
   partiNo: string | null
   barkod: string | null
   topNo: number | null

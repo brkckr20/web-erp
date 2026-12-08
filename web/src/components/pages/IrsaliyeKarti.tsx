@@ -2575,12 +2575,15 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   }, [fasonGidenlerData, fasonGidenlerFiltreli, fasonGidenGirislerData, talimatVaryantlari, kalemler, fasonGidenArama, id])
 
   // Açık 202 talimatlarının kalemleri (134 formunda içe aktarma listesi).
+  // Seçili cari ile 202 carisi aynı değilse (veya cari seçilmemişse) liste boş gelir.
   const acikTalimatlariFiltreli = acikTalimatlariData.filter(
     (d) =>
-      !acikTalimatlariArama ||
-      `${d.irsaliyeNo} ${d.cariHesap?.ad ?? ''} ${d.cariHesap?.kod ?? ''} ${d.sevkNo ?? ''}`
-        .toLocaleLowerCase('tr-TR')
-        .includes(acikTalimatlariArama.toLocaleLowerCase('tr-TR')),
+      !!cariKod &&
+      d.cariHesap?.kod === cariKod &&
+      (!acikTalimatlariArama ||
+        `${d.irsaliyeNo} ${d.cariHesap?.ad ?? ''} ${d.cariHesap?.kod ?? ''} ${d.sevkNo ?? ''}`
+          .toLocaleLowerCase('tr-TR')
+          .includes(acikTalimatlariArama.toLocaleLowerCase('tr-TR'))),
   )
 
   const acikTalimatlariSatirlar = useMemo(() => {

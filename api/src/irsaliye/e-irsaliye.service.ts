@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { randomUUID } from 'crypto'
+import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 
 // e-İrsaliye oluşturulabilen tipler: depo çıkış fişleri + satış irsaliyelerinin
@@ -142,7 +143,35 @@ function xmlOlustur(params: {
   const satirlar: string[] = []
   const kalemler = Array.isArray(fis.kalemler) ? fis.kalemler : []
 
-  kalemler.forEach((k: any, i: number) => {
+
+  // 140 (Üretime Çıkış) için aynı mal/hizmet + order no + boyahane renk no satırlarını kümüle et.
+  const kumuleKalemler: any[] = []
+  const kumuleIndex = new Map<string, any>()
+  for (const k of kalemler) {
+    const key = fis.irsaliyeTipi === '140'
+      ? [
+          k.malzemeId ?? k.malzeme?.id ?? '',
+          k.malzeme?.kod ?? '',
+          k.siparis?.siparisNo ?? '',
+          k.boyahaneRenk?.kod ?? k.boyahaneRenkId ?? '',
+        ].join('|')
+      : null
+    if (key && kumuleIndex.has(key)) {
+      const t = kumuleIndex.get(key)
+      for (const alan of ['netAgirlik', 'brutAgirlik', 'netMetre', 'brutMetre', 'adet', 'miktar', 'topSayisi'] as const) {
+        const v = Number((k as any)[alan])
+        if (!Number.isNaN(v) && (k as any)[alan] != null) (t as any)[alan] = (Number((t as any)[alan]) || 0) + v
+      }
+      // top sayısı yoksa kümüle satır sayısı kadar say
+      if ((t as any).topSayisi == null && (k as any).topSayisi == null) (t as any).__topAdet = ((t as any).__topAdet || 1) + 1
+      continue
+    }
+    const kk = { ...k }
+    if (key) kumuleIndex.set(key, kk)
+    kumuleKalemler.push(kk)
+  }
+
+  kumuleKalemler.forEach((k: any, i: number) => {
     const { miktar, birim } = kalemMiktar(k)
     const renk = k.varyant1Renk
     const renkBilgi = renk ? `Renk: ${renk.kod}${renk.ad ? ' - ' + renk.ad : ''}` : ''
@@ -177,10 +206,11 @@ function xmlOlustur(params: {
         ekKimlik('SIPARIS_NO', k.siparis?.siparisNo),
         ekKimlik('MUSTERI_SIPARIS_NO', k.siparis?.musteriOrderNo),
         ekKimlik('BOYAHANE_RENK', k.boyahaneRenk?.kod),
+        ekKimlik('BOYAHANE_RENK_AD', k.boyahaneRenk?.ad),
         ekKimlik('KG', ilkSayi(k.netAgirlik, k.brutAgirlik)),
         ekKimlik('MT', ilkSayi(k.netMetre, k.brutMetre)),
         ekKimlik('ADET', ilkSayi(k.adet)),
-        ekKimlik('TOP', ilkSayi(k.topSayisi)),
+        ekKimlik('TOP', ilkSayi(k.topSayisi ?? (k as any).__topAdet ?? (k.takipNo ? 1 : null))),
         '        </cac:Item>',
         '      </cac:LineItem>',
         '    </cac:OrderLine>',
@@ -356,6 +386,34 @@ export class EIrsaliyeService {
     const siparisByKalem = new Map(siparisler.map((s) => [s.id, s.siparis]))
     for (const k of fis.kalemler) {
       ;(k as any).siparis = k.siparisKalemId != null ? siparisByKalem.get(k.siparisKalemId) ?? null : null
+    }
+
+    // Sipariş kalemi doğrudan bağlı değilse (örn. 140 barkodla seçilmiş satır),
+    // barkod (takip_no) üzerinden KK -> iş emri -> sipariş no'yu bul.
+    const eksik = fis.kalemler.filter((k: any) => !k.siparis && k.takipNo)
+    if (eksik.length > 0) {
+      const barkodlar = [...new Set(eksik.map((k: any) => String(k.takipNo)).filter(Boolean))]
+      if (barkodlar.length > 0) {
+        const kkRows = await this.prisma.$queryRaw<{ barkod: string; siparisNo: string | null; musteriOrderNo: string | null }[]>`
+          SELECT
+            kk.barkod AS barkod,
+            COALESCE(ie.siparis_no, s2.siparis_no) AS siparisNo,
+            COALESCE(ie.musteri_siparis_no, s2.musteri_order_no) AS musteriOrderNo
+          FROM kalite_kontrol_kalem kk
+          LEFT JOIN is_emri ie ON ie.is_emri_no = kk.is_emri_no
+          LEFT JOIN irsaliye_kalem ik ON ik.id = kk.irsaliye_kalem_id
+          LEFT JOIN siparis_kalem sk ON sk.id = ik.siparis_kalem_id
+          LEFT JOIN siparis s2 ON s2.id = sk.siparis_id
+          WHERE kk.barkod IN (${Prisma.join(barkodlar)})
+        `
+        const sipByBarkod = new Map(kkRows.filter((r) => r.siparisNo).map((r) => [r.barkod, { siparisNo: r.siparisNo, musteriOrderNo: r.musteriOrderNo }]))
+        for (const k of fis.kalemler as any[]) {
+          if (!k.siparis && k.takipNo) {
+            const s = sipByBarkod.get(String(k.takipNo))
+            if (s) k.siparis = s
+          }
+        }
+      }
     }
     return fis
   }

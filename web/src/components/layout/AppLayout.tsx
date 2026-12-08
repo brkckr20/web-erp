@@ -126,6 +126,7 @@ const SiparisParametreleri = dinamikEkran(() => import('@/components/pages/Sipar
 const ProgramParametreleri = dinamikEkran(() => import('@/components/pages/ProgramParametreleri'))
 const MuhasebeParametreleri = dinamikEkran(() => import('@/components/pages/MuhasebeParametreleri'))
 const RenkKartiTransferi = dinamikEkran(() => import('@/components/pages/RenkKartiTransferi'))
+const BaskiDesenKartiTransferi = dinamikEkran(() => import('@/components/pages/BaskiDesenKartiTransferi'))
 const CariHesapKartiTransferi = dinamikEkran(() => import('@/components/pages/CariHesapKartiTransferi'))
 const LogoYonetimi = dinamikEkran(() => import('@/components/pages/LogoYonetimi'))
 const SirketListesi = dinamikEkran(() => import('@/components/pages/SirketListesi'))
@@ -133,6 +134,7 @@ const SirketKarti = dinamikEkran(() => import('@/components/pages/SirketKarti'))
 const SablonListesi = dinamikEkran(() => import('@/components/pages/SablonListesi'))
 const SablonEditori = dinamikEkran(() => import('@/components/pages/SablonEditori'))
 const MalzemeStokEkstresi = dinamikEkran(() => import('@/components/pages/MalzemeStokEkstresi'))
+const BarkodEkstresi = dinamikEkran(() => import('@/components/pages/BarkodEkstresi'))
 const YevmiyeDefteri = dinamikEkran(() => import('@/components/pages/YevmiyeDefteri'))
 const MizanRaporu = dinamikEkran(() => import('@/components/pages/MizanRaporu'))
 const MuavinDefteri = dinamikEkran(() => import('@/components/pages/MuavinDefteri'))
@@ -805,6 +807,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       if (!exists) return [...prev, tab]
       return prev.map((t) => (t.key === key ? tab : t))
     })
+    setActiveTab(key)
+  }, [])
+
+  const openBarkodEkstresi = useCallback((barkod?: string) => {
+    const b = (barkod || '').trim()
+    const key = b ? 'barkod-ekstresi-' + b : 'barkod-ekstresi'
+    const tab: Tab = { key, label: b ? 'Barkod Ekstresi - ' + b : 'Barkod Ekstresi', moduleKey: 'stok', isForm: true }
+    setTabs((prev) => (prev.find((t) => t.key === key) ? prev : [...prev, tab]))
     setActiveTab(key)
   }, [])
 
@@ -1615,6 +1625,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (tab.key === 'renk-karti-transferi') {
       return <RenkKartiTransferi />
     }
+    if (tab.key === 'baski-desen-karti-transferi') {
+      return <BaskiDesenKartiTransferi />
+    }
     if (tab.key === 'cari-hesap-transferi') {
       return <CariHesapKartiTransferi />
     }
@@ -1786,6 +1799,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key.startsWith('malzeme-stok-ekstresi-')) {
       return <MalzemeStokEkstresi malzemeKod={tab.key.replace('malzeme-stok-ekstresi-', '')} depoKod={tab.depoKod ?? undefined} onFisAc={openFisKarti} />
+    }
+    if (tab.key === 'barkod-ekstresi') {
+      return <BarkodEkstresi onFisAc={openFisKarti} />
+    }
+    if (tab.key.startsWith('barkod-ekstresi-')) {
+      return <BarkodEkstresi barkod={tab.key.replace('barkod-ekstresi-', '')} onFisAc={openFisKarti} />
     }
     if (tab.key === 'yevmiye-defteri') {
       return <YevmiyeDefteri />
@@ -2050,6 +2069,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           onFasonTalimat={openFasonTalimat}
           onIsEmriAc={openIsEmriKarti}
           onUretimeCikis={openUretimeCikis}
+          onHareketDetayAc={(irsaliyeId, fisTipi, fisNo) => {
+            const tip = String(fisTipi)
+            const no = fisNo || String(irsaliyeId)
+            if (tip === '201' || tip === '202') return openIrsaliyeKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no, ekranAdi: 'satinalma-siparis' })
+            if (fisTipiLabelMap[tip]) return openMalzemeYonetimFisiKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no })
+            return openIrsaliyeKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no, ekranAdi: irsaliyeEkranAdi(tip) })
+          }}
         />
       )
     }

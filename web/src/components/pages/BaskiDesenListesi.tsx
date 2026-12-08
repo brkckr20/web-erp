@@ -14,8 +14,18 @@ interface BaskiDesenRow {
   id: number
   kod: string
   ad: string
+  aciklama: string
+  renk: string
+  cariKodu: string
+  cariAdi: string
+  talepTarihi: string
+  okeyTarihi: string
+  fiyat: number | null
+  dovizCinsi: string
   kullanimda: boolean
 }
+
+const fmtDate = (v?: string | null) => (v ? v.slice(0, 10).split('-').reverse().join('.') : '')
 
 interface BaskiDesenListesiProps {
   onSelect?: (kod: string) => void
@@ -38,6 +48,14 @@ export default function BaskiDesenListesi({ onSelect, onNew }: BaskiDesenListesi
           id: d.id,
           kod: d.kod,
           ad: d.ad,
+          aciklama: d.aciklama ?? '',
+          renk: d.renk ?? '',
+          cariKodu: d.cariKodu ?? '',
+          cariAdi: d.cariAdi ?? '',
+          talepTarihi: fmtDate(d.talepTarihi),
+          okeyTarihi: fmtDate(d.okeyTarihi),
+          fiyat: d.fiyat === null || d.fiyat === undefined ? null : Number(d.fiyat),
+          dovizCinsi: d.dovizCinsi ?? '',
           kullanimda: d.kullanimda,
         })),
       )
@@ -68,6 +86,19 @@ export default function BaskiDesenListesi({ onSelect, onNew }: BaskiDesenListesi
         cellStyle: { color: '#f57c00', fontWeight: 500 },
       },
       { headerName: 'Adı', field: 'ad', flex: 1, minWidth: 180 },
+      { headerName: 'Açıklama', field: 'aciklama', width: 180 },
+      { headerName: 'Renk', field: 'renk', width: 120 },
+      { headerName: 'Cari Kodu', field: 'cariKodu', width: 120 },
+      { headerName: 'Cari Adı', field: 'cariAdi', width: 180 },
+      { headerName: 'Talep Tarihi', field: 'talepTarihi', width: 110 },
+      { headerName: 'Okey Tarihi', field: 'okeyTarihi', width: 110 },
+      {
+        headerName: 'Fiyat',
+        field: 'fiyat',
+        width: 100,
+        valueFormatter: (p) => (p.value === null || p.value === undefined ? '' : Number(p.value).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })),
+      },
+      { headerName: 'Döviz', field: 'dovizCinsi', width: 80 },
       {
         headerName: 'Durum',
         field: 'kullanimda',

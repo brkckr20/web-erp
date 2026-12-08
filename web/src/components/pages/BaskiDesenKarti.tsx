@@ -1,21 +1,37 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { Input, Switch, App, Spin } from 'antd'
+import { Input, InputNumber, Switch, App, Spin, DatePicker, Select } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
+import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
 import { baskiDesenApi } from '@/lib/baski-desen-api'
 import { useKirli } from '@/lib/kirli'
 
 interface BaskiDesenFormData {
   kod: string
   ad: string
+  aciklama: string
+  renk: string
+  cariKodu: string
+  talepTarihi: string | null
+  okeyTarihi: string | null
+  fiyat: number | null
+  dovizCinsi: string
   kullanimda: boolean
 }
 
 const emptyData: BaskiDesenFormData = {
   kod: '',
   ad: '',
+  aciklama: '',
+  renk: '',
+  cariKodu: '',
+  talepTarihi: null,
+  okeyTarihi: null,
+  fiyat: null,
+  dovizCinsi: '',
   kullanimda: true,
 }
 
@@ -56,6 +72,13 @@ export default function BaskiDesenKarti({ isNew, kod, onKirliChange }: BaskiDese
       setForm({
         kod: found.kod,
         ad: found.ad,
+        aciklama: found.aciklama ?? '',
+        renk: found.renk ?? '',
+        cariKodu: found.cariKodu ?? '',
+        talepTarihi: found.talepTarihi ? found.talepTarihi.slice(0, 10) : null,
+        okeyTarihi: found.okeyTarihi ? found.okeyTarihi.slice(0, 10) : null,
+        fiyat: found.fiyat === null || found.fiyat === undefined ? null : Number(found.fiyat),
+        dovizCinsi: found.dovizCinsi ?? '',
         kullanimda: found.kullanimda,
       })
     } catch {
@@ -94,12 +117,24 @@ export default function BaskiDesenKarti({ isNew, kod, onKirliChange }: BaskiDese
       return
     }
     setSaving(true)
+    const payload = {
+      kod: form.kod,
+      ad: form.ad,
+      aciklama: form.aciklama || undefined,
+      renk: form.renk || undefined,
+      cariKodu: form.cariKodu || undefined,
+      talepTarihi: form.talepTarihi || undefined,
+      okeyTarihi: form.okeyTarihi || undefined,
+      fiyat: form.fiyat ?? undefined,
+      dovizCinsi: form.dovizCinsi || undefined,
+      kullanimda: form.kullanimda,
+    }
     try {
       if (id) {
-        await baskiDesenApi.update(id, form)
+        await baskiDesenApi.update(id, payload)
         message.success('Desen güncellendi')
       } else {
-        const created = await baskiDesenApi.create(form)
+        const created = await baskiDesenApi.create(payload)
         setId(created.id)
         message.success('Desen oluşturuldu')
       }
@@ -216,20 +251,61 @@ export default function BaskiDesenKarti({ isNew, kod, onKirliChange }: BaskiDese
           </div>
 
           <div className="!overflow-y-auto !overflow-x-hidden !flex-1 !p-3">
-            <div className="!w-full max-w-[600px]">
+            <div className="!w-full max-w-[900px]">
               <div className="!border !border-gray-200 !rounded-sm !p-3">
                 <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-3">Desen Detay</div>
-                <div className="!space-y-2.5">
-                  <FormField label="Kodu">
-                    <span className="!text-[11px] !text-[#374151]">{form.kod || '-'}</span>
+                <div className="!space-y-2.5 !max-w-[520px]">
+                  <FormField label="Açıklama">
+                    <Input size="small" value={form.aciklama} onChange={(e) => set('aciklama', e.target.value)} className="!w-full !text-[11px]" />
                   </FormField>
-                  <FormField label="Adı">
-                    <span className="!text-[11px] !text-[#374151]">{form.ad || '-'}</span>
+                  <FormField label="Renk">
+                    <Input size="small" value={form.renk} onChange={(e) => set('renk', e.target.value)} className="!w-full !text-[11px]" />
                   </FormField>
-                  <FormField label="Durum">
-                    <span className={`!text-[11px] ${form.kullanimda ? '!text-[#16a34a]' : '!text-[#9ca3af]'}`}>
-                      {form.kullanimda ? 'Aktif' : 'Pasif'}
-                    </span>
+                  <FormField label="Cari">
+                    <SearchableCariSelect value={form.cariKodu || undefined} onChange={(kod) => set('cariKodu', kod)} widthClass="!w-40" />
+                  </FormField>
+                  <FormField label="Talep Tarihi">
+                    <DatePicker
+                      size="small"
+                      format="DD.MM.YYYY"
+                      value={form.talepTarihi ? dayjs(form.talepTarihi) : null}
+                      onChange={(d) => set('talepTarihi', d ? d.format('YYYY-MM-DD') : null)}
+                      className="!w-36"
+                    />
+                  </FormField>
+                  <FormField label="Okey Tarihi">
+                    <DatePicker
+                      size="small"
+                      format="DD.MM.YYYY"
+                      value={form.okeyTarihi ? dayjs(form.okeyTarihi) : null}
+                      onChange={(d) => set('okeyTarihi', d ? d.format('YYYY-MM-DD') : null)}
+                      className="!w-36"
+                    />
+                  </FormField>
+                  <FormField label="Fiyat">
+                    <InputNumber
+                      size="small"
+                      min={0}
+                      controls={false}
+                      value={form.fiyat ?? undefined}
+                      onChange={(v) => set('fiyat', v === null ? null : Number(v))}
+                      className="!w-36 !text-[11px]"
+                    />
+                  </FormField>
+                  <FormField label="Döviz">
+                    <Select
+                      size="small"
+                      allowClear
+                      value={form.dovizCinsi || undefined}
+                      onChange={(v) => set('dovizCinsi', v || '')}
+                      className="!w-32 !text-[11px]"
+                      options={[
+                        { label: 'TRY', value: 'TRY' },
+                        { label: 'USD', value: 'USD' },
+                        { label: 'EUR', value: 'EUR' },
+                        { label: 'GBP', value: 'GBP' },
+                      ]}
+                    />
                   </FormField>
                 </div>
               </div>
