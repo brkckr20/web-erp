@@ -215,6 +215,7 @@ export class RaporService {
         tarih: Date;
         irsaliyeId: number;
         irsaliyeTipi: string;
+        fasonTipiAd: string | null;
         irsaliyeNo: string;
         depoKod: string | null;
         depoAd: string | null;
@@ -235,6 +236,7 @@ export class RaporService {
         i.irsaliye_tarihi   AS tarih,
         i.id                AS irsaliyeId,
         i.irsaliye_tipi     AS irsaliyeTipi,
+        ft.ad               AS fasonTipiAd,
         i.irsaliye_no       AS irsaliyeNo,
         d.kod               AS depoKod,
         d.ad                AS depoAd,
@@ -253,6 +255,7 @@ export class RaporService {
       FROM irsaliye_kalem ik
       JOIN irsaliye i          ON i.id = ik.irsaliye_id
       JOIN malzeme m           ON m.id = ik.malzeme_id
+      LEFT JOIN fason_tipi ft  ON ft.id = i.fason_tipi_id
       LEFT JOIN depo d         ON d.id = i.depo_id
       LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
       LEFT JOIN (
@@ -269,7 +272,7 @@ export class RaporService {
       ) a ON a.irsaliye_id = i.id AND a.malzeme_id = ik.malzeme_id
       WHERE m.kod = ${malzemeKod}
         AND i.tamamlandi = 1
-      GROUP BY i.id, i.irsaliye_tarihi, i.irsaliye_tipi, i.irsaliye_no, d.kod, d.ad, ch.ad
+      GROUP BY i.id, i.irsaliye_tarihi, i.irsaliye_tipi, ft.ad, i.irsaliye_no, d.kod, d.ad, ch.ad
       ORDER BY i.irsaliye_tarihi DESC, i.irsaliye_no DESC
     `;
 
@@ -290,6 +293,7 @@ export class RaporService {
         tarih: r.tarih,
         irsaliyeId: Number(r.irsaliyeId),
         irsaliyeTipi: r.irsaliyeTipi,
+        fasonTipiAd: r.fasonTipiAd ?? null,
         irsaliyeNo: r.irsaliyeNo,
         depoKod: r.depoKod,
         depoAd: r.depoAd,
@@ -310,9 +314,10 @@ export class RaporService {
     });
   }
 
-  async depoBarkodStok(depoKod: string) {
+  async depoBarkodStok(depoKod?: string) {
     const GIRIS = `('1','5','6','9','11','22','122','124','125','133','139','10','16','17','18','20','21','40','101')`
     const CIKIS = `('2','3','4','8','12','23','120','121','123','126','134','138','192','99','130','131','132','135','136','137','140')`
+    const depoFiltre = depoKod ? `AND d.kod = '${depoKod.replace(/'/g, "''")}'` : ''
     const rows = await this.prisma.$queryRawUnsafe<
       {
         depoKod: string;
@@ -338,6 +343,9 @@ export class RaporService {
         birim: 'mt' | 'kg' | 'adet';
         toplam: unknown;
         kalan: unknown;
+        kalanMt: unknown;
+        kalanKg: unknown;
+        kalanAdet: unknown;
       }[]
     >(`
       WITH stok_kalan AS (
@@ -358,7 +366,7 @@ export class RaporService {
         JOIN depo d ON d.id = i.depo_id
         JOIN malzeme m ON m.id = ik.malzeme_id
         LEFT JOIN renk r ON r.id = ik.varyant1_renk_id
-        WHERE i.tamamlandi = 1 AND d.kod = '${depoKod}'
+        WHERE i.tamamlandi = 1 ${depoFiltre}
         GROUP BY d.kod, m.kod, r.kod, ik.parti_no
         HAVING SUM(
           CASE
@@ -379,8 +387,8 @@ export class RaporService {
         FROM irsaliye_kalem ik2
         JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
         JOIN depo d2 ON d2.id = i2.depo_id
-        WHERE d2.kod = '${depoKod}'
-          AND i2.tamamlandi = 1
+        WHERE i2.tamamlandi = 1
+          ${depoKod ? `AND d2.kod = '${depoKod.replace(/'/g, "''")}'` : ''}
           AND i2.irsaliye_tipi IN ${CIKIS}
           AND ik2.takip_no IS NOT NULL
         GROUP BY ik2.takip_no
@@ -421,7 +429,10 @@ export class RaporService {
           WHEN ISNULL(kk.net_metre, 0) > 0 THEN kk.net_metre - ISNULL(bk.kullanilanMt, 0)
           WHEN ISNULL(kk.net_agirlik, 0) > 0 THEN kk.net_agirlik - ISNULL(bk.kullanilanKg, 0)
           ELSE ISNULL(kk.adet, 0) - ISNULL(bk.kullanilanAdet, 0)
-        END AS kalan
+        END AS kalan,
+        ISNULL(kk.net_metre, 0) - ISNULL(bk.kullanilanMt, 0) AS kalanMt,
+        ISNULL(kk.net_agirlik, 0) - ISNULL(bk.kullanilanKg, 0) AS kalanKg,
+        ISNULL(kk.adet, 0) - ISNULL(bk.kullanilanAdet, 0) AS kalanAdet
       FROM kalite_kontrol_kalem kk
       JOIN kalite_kontrol k ON k.id = kk.fis_id
       JOIN irsaliye_kalem ik ON ik.id = kk.irsaliye_kalem_id
@@ -436,17 +447,15 @@ export class RaporService {
         AND s.malzemeKod = m.kod
         AND ISNULL(s.renkKod,'') = ISNULL(r.kod,'')
         AND ISNULL(s.partiNo,'') = ISNULL(ik.parti_no,'')
-      WHERE d.kod = '${depoKod}'
-        AND i.tamamlandi = 1
+      WHERE i.tamamlandi = 1
+        ${depoFiltre}
         AND kk.aktarildi = 1
         AND kk.barkod IS NOT NULL
         AND (
-          CASE
-            WHEN ISNULL(kk.net_metre, 0) > 0 THEN kk.net_metre - ISNULL(bk.kullanilanMt, 0)
-            WHEN ISNULL(kk.net_agirlik, 0) > 0 THEN kk.net_agirlik - ISNULL(bk.kullanilanKg, 0)
-            ELSE ISNULL(kk.adet, 0) - ISNULL(bk.kullanilanAdet, 0)
-          END
-        ) > 0
+          (ISNULL(kk.net_metre, 0) - ISNULL(bk.kullanilanMt, 0)) > 0
+          OR (ISNULL(kk.net_agirlik, 0) - ISNULL(bk.kullanilanKg, 0)) > 0
+          OR (ISNULL(kk.adet, 0) - ISNULL(bk.kullanilanAdet, 0)) > 0
+        )
       ORDER BY m.kod, r.kod, ik.parti_no, kk.top_no
     `);
     return rows.map(r => ({
@@ -466,9 +475,9 @@ export class RaporService {
       partiNo: r.partiNo,
       barkod: r.barkod,
       topNo: r.topNo,
-      kg: Number(r.netKg) || 0,
-      mt: Number(r.netMt) || 0,
-      adet: Number(r.adet) || 0,
+      kg: Number(r.kalanKg ?? r.netKg) || 0,
+      mt: Number(r.kalanMt ?? r.netMt) || 0,
+      adet: Number(r.kalanAdet ?? r.adet) || 0,
       fisNo: r.fisNo,
       birim: r.birim,
       toplam: Number(r.toplam) || 0,
@@ -481,6 +490,7 @@ export class RaporService {
       tarih: Date;
       irsaliyeId: number;
       irsaliyeTipi: string;
+      fasonTipiAd: string | null;
       irsaliyeNo: string;
       depoKod: string | null;
       depoAd: string | null;
@@ -505,6 +515,7 @@ export class RaporService {
         i.irsaliye_tarihi AS tarih,
         i.id              AS irsaliyeId,
         i.irsaliye_tipi   AS irsaliyeTipi,
+        ft.ad             AS fasonTipiAd,
         i.irsaliye_no     AS irsaliyeNo,
         d.kod             AS depoKod,
         d.ad              AS depoAd,
@@ -524,6 +535,7 @@ export class RaporService {
         ik.id             AS sira
       FROM irsaliye_kalem ik
       JOIN irsaliye i          ON i.id = ik.irsaliye_id
+      LEFT JOIN fason_tipi ft  ON ft.id = i.fason_tipi_id
       LEFT JOIN malzeme m      ON m.id = ik.malzeme_id
       LEFT JOIN depo d         ON d.id = i.depo_id
       LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
@@ -540,6 +552,7 @@ export class RaporService {
         i.irsaliye_tarihi AS tarih,
         i.id              AS irsaliyeId,
         i.irsaliye_tipi   AS irsaliyeTipi,
+        ft.ad             AS fasonTipiAd,
         i.irsaliye_no     AS irsaliyeNo,
         d.kod             AS depoKod,
         d.ad              AS depoAd,
@@ -560,6 +573,7 @@ export class RaporService {
       FROM kalite_kontrol_kalem kk
       JOIN kalite_kontrol k       ON k.id = kk.fis_id
       JOIN irsaliye i             ON i.id = k.irsaliye_id
+      LEFT JOIN fason_tipi ft     ON ft.id = i.fason_tipi_id
       LEFT JOIN irsaliye_kalem ik ON ik.id = kk.irsaliye_kalem_id
       LEFT JOIN malzeme m         ON m.id = ik.malzeme_id
       LEFT JOIN depo d            ON d.id = COALESCE(k.depo_id, i.depo_id)
@@ -593,6 +607,7 @@ export class RaporService {
         tarih: r.tarih,
         irsaliyeId: r.irsaliyeId,
         irsaliyeTipi: r.irsaliyeTipi,
+        fasonTipiAd: r.fasonTipiAd ?? null,
         irsaliyeNo: r.irsaliyeNo,
         depoKod: r.depoKod,
         depoAd: r.depoAd,

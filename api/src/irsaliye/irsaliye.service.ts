@@ -199,7 +199,22 @@ export class IrsaliyeService {
       },
     })
     if (!irsaliye) throw new NotFoundException('İrsaliye bulunamadı')
-    return irsaliye
+    const kalemIds = irsaliye.kalemler.map((k) => k.id)
+    const bagliGiris = kalemIds.length
+      ? await this.prisma.irsaliyeKalem.findMany({
+          where: { kaynakKalemId: { in: kalemIds } },
+          select: { kaynakKalemId: true, irsaliye: { select: { id: true, irsaliyeNo: true, irsaliyeTipi: true } } },
+        })
+      : []
+    const map = new Map<number, { id: number; irsaliyeNo: string | null; irsaliyeTipi: string }[]>()
+    for (const b of bagliGiris) {
+      if (b.kaynakKalemId == null) continue
+      const arr = map.get(b.kaynakKalemId) ?? []
+      if (!arr.some((x) => x.id === b.irsaliye.id)) arr.push(b.irsaliye)
+      map.set(b.kaynakKalemId, arr)
+    }
+    const kalemler = irsaliye.kalemler.map((k) => ({ ...k, bagliGirisIrsaliyeleri: map.get(k.id) ?? [] }))
+    return { ...irsaliye, kalemler }
   }
 
   /**

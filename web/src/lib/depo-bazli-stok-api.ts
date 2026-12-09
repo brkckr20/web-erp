@@ -67,4 +67,5 @@ export interface DepoBarkodSatir {
 
 export const depoBarkodApi = {
   list: (depoKod: string) => api.get<DepoBarkodSatir[]>(`/rapor/depo-barkod-stok/${encodeURIComponent(depoKod)}`),
+  listAll: () => api.get<DepoBarkodSatir[]>(`/rapor/depo-barkod-stok`),
 }

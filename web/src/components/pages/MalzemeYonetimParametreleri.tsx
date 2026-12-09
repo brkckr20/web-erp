@@ -1,7 +1,9 @@
 'use client'
 
-import { Tabs } from 'antd'
+import { Switch, Tabs } from 'antd'
+import { useEffect, useState } from 'react'
 import FasonTipleri from '@/components/pages/FasonTipleri'
+import { getBarkodKumule, setBarkodKumule } from '@/lib/barkod-parametreleri'
 
 const tabItems = [
   { key: 'on-deger', label: 'Ön Değer' },
@@ -26,6 +28,22 @@ const tabClass =
   '[&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] ' +
   '[&_.ant-tabs-ink-bar]:!hidden'
 
+function BarkodParametreleri() {
+  const [kumule, setKumule] = useState(false)
+  useEffect(() => { setKumule(getBarkodKumule()) }, [])
+  return (
+    <div className="!p-4 !min-h-[300px]">
+      <div className="!flex !items-center !gap-3">
+        <Switch size="small" checked={kumule} onChange={(v) => { setKumule(v); setBarkodKumule(v) }} />
+        <span className="!text-[12px] !text-[#374151]">Aynı özellikli barkodları kümüle göster</span>
+      </div>
+      <div className="!mt-2 !text-[11px] !text-[#9ca3af]">
+        Açıkken Barkod Stok Raporu ve barkod seçiminde aynı depo/malzeme/renk/parti barkodları tek satırda toplanır. Detaylar sağ tık menüsünden düzenlenebilir.
+      </div>
+    </div>
+  )
+}
+
 export default function MalzemeYonetimParametreleri() {
   return (
     <div className="!h-full !flex !flex-col">
@@ -38,7 +56,10 @@ export default function MalzemeYonetimParametreleri() {
           items={tabItems.map((t) => ({
             key: t.key,
             label: t.label,
-            children: t.key === 'fason-tipleri' ? <FasonTipleri /> : <div className="!p-4 !min-h-[300px]">{t.label} içeriği</div>,
+            children:
+              t.key === 'fason-tipleri' ? <FasonTipleri /> :
+              t.key === 'barkod' ? <BarkodParametreleri /> :
+              <div className="!p-4 !min-h-[300px]">{t.label} içeriği</div>,
           }))}
         />
       </div>

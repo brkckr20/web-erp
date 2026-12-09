@@ -118,8 +118,12 @@ export default function MalzemeStokEkstresi({ malzemeKod, depoKod, onFisAc }: Ma
       {
         headerName: 'İşlem Tipi',
         field: 'irsaliyeTipi',
-        width: 180,
-        valueFormatter: (p) => irsaliyeTipiMap[p.value] || p.value,
+        width: 260,
+        valueGetter: (p) => {
+          const tip = irsaliyeTipiMap[p.data?.irsaliyeTipi ?? ''] ?? p.data?.irsaliyeTipi ?? '-'
+          const alt = p.data?.fasonTipiAd?.trim()
+          return alt ? `${tip} - ${alt}` : tip
+        },
       },
       { headerName: 'İrsaliye No', field: 'irsaliyeNo', width: 120 },
       { headerName: 'Depo', field: 'depoKod', width: 80, valueFormatter: (p) => p.value ?? '-' },

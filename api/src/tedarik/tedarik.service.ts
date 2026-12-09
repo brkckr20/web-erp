@@ -205,6 +205,10 @@ export class TedarikService {
           kg.id, kg.kod,
           g.renk_id, rn.kod, rn.ad,
           rk.id, sk.id
+        HAVING
+          CASE WHEN rk.miktar_bolen = 1
+               THEN ISNULL(SUM(ISNULL(srb.miktar, 0) / NULLIF(ro.miktar, 0)), 0)
+               ELSE SUM(ISNULL(ro.miktar, 0) * ISNULL(srb.miktar, 0)) END > 0.0001
       )
       SELECT
         d.malzeme_id          AS malzemeId,
@@ -312,6 +316,10 @@ export class TedarikService {
           kg.id, kg.kod,
           g.renk_id, rn.kod, rn.ad,
           rk.id, sk.id
+        HAVING
+          CASE WHEN rk.miktar_bolen = 1
+               THEN ISNULL(SUM(ISNULL(srb.miktar, 0) / NULLIF(ro.miktar, 0)), 0)
+               ELSE SUM(ISNULL(ro.miktar, 0) * ISNULL(srb.miktar, 0)) END > 0.0001
       )
       SELECT
         d.malzeme_id          AS malzemeId,

@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Delete, Body, Query } from '@nestjs/common'
+import { Controller, Get, Post, Put, Delete, Body, Query } from '@nestjs/common'
 import { ModelKumasGrupService } from './model-kumas-grup.service'
 import { CreateModelKumasGrupDto } from './dto/create-model-kumas-grup.dto'
+import { SiralamaModelKumasGrupDto } from './dto/siralama-model-kumas-grup.dto'
 
 @Controller('model-kumas-grup')
 export class ModelKumasGrupController {
@@ -14,6 +15,11 @@ export class ModelKumasGrupController {
   @Post()
   add(@Body() dto: CreateModelKumasGrupDto) {
     return this.service.add(dto)
+  }
+
+  @Put('sira')
+  sirala(@Body() dto: SiralamaModelKumasGrupDto) {
+    return this.service.sirala(dto)
   }
 
   @Delete()

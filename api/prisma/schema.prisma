@@ -1668,6 +1668,7 @@ model MalzemeKumasGrup {
   id                Int      @id @default(autoincrement())
   malzemeId         Int      @map("malzeme_id")
   kumasGrupId       Int      @map("kumas_grup_id")
+  sira              Int      @default(0)
 
   createdAt         DateTime @default(now()) @map("created_at")
 

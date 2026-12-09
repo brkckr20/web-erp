@@ -6,6 +6,7 @@ import { SearchOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
 import { renkApi, type Renk } from '@/lib/renk-api'
+import { invalidateRenkCache } from '@/components/shared/SearchableRenkSelect'
 import { useKirli } from '@/lib/kirli'
 import dayjs from 'dayjs'
 
@@ -121,10 +122,14 @@ export default function RenkKarti({ isNew, kod, tip = 1, onKirliChange }: RenkKa
       }
       if (id) {
         await renkApi.update(id, payload)
+        invalidateRenkCache(form.tip)
+        window.dispatchEvent(new CustomEvent('erp:renk-changed', { detail: { tip: form.tip } }))
         message.success('Renk güncellendi')
       } else {
         const created = await renkApi.create(payload)
         setId(created.id)
+        invalidateRenkCache(form.tip)
+        window.dispatchEvent(new CustomEvent('erp:renk-changed', { detail: { tip: form.tip } }))
         message.success('Renk oluşturuldu')
       }
     } catch (e: any) {
@@ -184,6 +189,8 @@ export default function RenkKarti({ isNew, kod, tip = 1, onKirliChange }: RenkKa
         setSaving(true)
         try {
           await renkApi.remove(id)
+          invalidateRenkCache(form.tip)
+          window.dispatchEvent(new CustomEvent('erp:renk-changed', { detail: { tip: form.tip } }))
           message.success('Renk silindi')
           handleYeni()
         } catch {

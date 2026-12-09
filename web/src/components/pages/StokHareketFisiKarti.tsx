@@ -3,6 +3,8 @@
 import { Tabs, Input, Select, DatePicker, Button, App, Tooltip, Popconfirm, Spin, Modal, Dropdown, Checkbox, Popover } from 'antd'
 import type { MenuProps } from 'antd'
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import BarkodDetayModal from '@/components/shared/BarkodDetayModal'
+import type { DepoBarkodSatir } from '@/lib/depo-bazli-stok-api'
 import { AgGridReact } from 'ag-grid-react'
 import { ModuleRegistry, AllCommunityModule, themeQuartz } from 'ag-grid-community'
 import type { ColDef, GridApi, CellFocusedEvent } from 'ag-grid-community'
@@ -273,12 +275,13 @@ const baslangicKalemToRow = (k: StokFisiBaslangicKalem): KalemRow => ({
   malzemeKod: k.malzemeKod,
   malzemeAd: k.malzemeAd,
   barkod: k.barkod ?? '',
+  partiNo: (k as any).partiNo ?? '',
   varyant1RenkId: k.varyant1RenkId ?? null,
   varyant1RenkKod: k.varyant1RenkKod ?? '',
   varyant1RenkAd: k.varyant1RenkAd ?? '',
-  brutKg: k.kg ?? 0,
+  brutKg: k.brutKg ?? k.kg ?? 0,
   kg: k.kg ?? 0,
-  brutMt: k.mt ?? 0,
+  brutMt: k.brutMt ?? k.mt ?? 0,
   mt: k.mt ?? 0,
   adet: k.adet ?? 0,
   hesapBirimi: k.hesapBirimi ?? 'kg',
@@ -656,9 +659,10 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         boyahaneRenkId: s.boyahaneRenkId ?? null,
         boyahaneRenkKod: s.boyahaneRenkKod ?? '',
         boyahaneRenkAd: s.boyahaneRenkAd ?? '',
-        kg: birim === 'kg' ? kalan : (s.kg || 0),
-        mt: birim === 'mt' ? kalan : (s.mt || 0),
-        adet: birim === 'adet' ? kalan : (s.adet || 0),
+        kg: Number(s.kg) || (birim === 'kg' ? kalan : 0),
+        mt: Number(s.mt) || (birim === 'mt' ? kalan : 0),
+        adet: Number(s.adet) || (birim === 'adet' ? kalan : 0),
+        hesapBirimi: birim === 'mt' ? 'mt' : birim === 'adet' ? 'adet' : 'kg',
         aciklama: s.barkod ? `Barkod:${s.barkod} Top:${s.topNo ?? ''}` : '',
       }
     })
@@ -747,6 +751,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
 
   const gridApiRef1 = useRef<GridApi<KalemRow> | null>(null)
   const gridApiRef2 = useRef<GridApi<KalemRow> | null>(null)
+  const [barkodDetay, setBarkodDetay] = useState<{ open: boolean; rowKey: string | null; rows: DepoBarkodSatir[] }>({ open: false, rowKey: null, rows: [] })
 
   const getActiveApi = useCallback(() => {
     return (isCikis || isGiris) ? gridApiRef1.current : gridApiRef2.current
@@ -1375,11 +1380,38 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
     },
   ]
 
+  const acBarkodDetay = () => {
+    const api = activeGridApi()
+    const row = api?.getSelectedRows?.()?.[0] as KalemRow | undefined
+    if (!row) { message.warning('Satır seçin'); return }
+    const barkodlar = (row.barkod || '').split('|').map((x) => x.trim()).filter(Boolean)
+    const rows: DepoBarkodSatir[] = (barkodlar.length > 0 ? barkodlar : [row.barkod || '']).map((b, i) => ({
+      depoKod: depoKod || '',
+      depoAd: '',
+      malzemeKod: row.malzemeKod,
+      malzemeAd: row.malzemeAd,
+      varyant1RenkId: row.varyant1RenkId ?? null,
+      renkKod: row.varyant1RenkKod || null,
+      renkAd: row.varyant1RenkAd || null,
+      partiNo: row.partiNo || null,
+      barkod: b || null,
+      topNo: null,
+      kg: row.kg || 0,
+      mt: row.mt || 0,
+      adet: row.adet || 0,
+      fisNo: '',
+      birim: (row.hesapBirimi === 'mt' ? 'mt' : row.hesapBirimi === 'adet' ? 'adet' : 'kg') as any,
+      toplam: 0,
+      kalan: 0,
+    }))
+    setBarkodDetay({ open: true, rowKey: row.key, rows })
+  }
+
   const contextMenuItems: MenuProps['items'] = isCikis
-    ? [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }, { key: 'stok-secimi', label: 'Stok Seçimi', onClick: handleStokSecimi }, { key: 'barkod-secimi', label: 'Barkod Seçimi', onClick: handleBarkodSecimi }, { key: 'e-irsaliye-islemleri', label: 'e-İrsaliye İşlemleri', icon: <FileTextOutlined />, children: eIrsaliyeMenuItems }]
+    ? [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }, { key: 'stok-secimi', label: 'Stok Seçimi', onClick: handleStokSecimi }, { key: 'barkod-secimi', label: 'Barkod Seçimi', onClick: handleBarkodSecimi }, { key: 'barkod-detay', label: 'Barkod Detayları', onClick: acBarkodDetay }, { key: 'e-irsaliye-islemleri', label: 'e-İrsaliye İşlemleri', icon: <FileTextOutlined />, children: eIrsaliyeMenuItems }]
     : isGiris
-    ? [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }, { key: 'kk-giris', label: 'Kalite Kontrol Girişleri', onClick: () => setKkSecimModalAcik(true) }]
-    : [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }]
+    ? [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }, { key: 'kk-giris', label: 'Kalite Kontrol Girişleri', onClick: () => setKkSecimModalAcik(true) }, { key: 'barkod-detay', label: 'Barkod Detayları', onClick: acBarkodDetay }]
+    : [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }, { key: 'barkod-detay', label: 'Barkod Detayları', onClick: acBarkodDetay }]
 
   const aktifVaryant = useMemo(
     () => kalemler.find((k) => k.key === aktifKalemKey && k.mamulKod) ?? null,
@@ -1490,6 +1522,25 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             yenidenOlustur={eIrsaliyeModal.yeniden}
             onClose={() => setEIrsaliyeModal({ open: false, otomatik: false, yeniden: false })}
             onChanged={eIrsaliyeTazele}
+          />
+          <BarkodDetayModal
+            open={barkodDetay.open}
+            title="Barkod Detayları"
+            rows={barkodDetay.rows}
+            onClose={() => setBarkodDetay({ open: false, rowKey: null, rows: [] })}
+            onAktar={(rows) => {
+              const key = barkodDetay.rowKey
+              if (!key) return
+              setKalemler((prev) => prev.map((k) => {
+                if (k.key !== key) return k
+                const tekBarkod = rows.length === 1 ? (rows[0].barkod || '') : (k.barkod || '')
+                const kg = rows.reduce((s, r) => s + (Number(r.kg) || 0), 0)
+                const mt = rows.reduce((s, r) => s + (Number(r.mt) || 0), 0)
+                const adet = rows.reduce((s, r) => s + (Number(r.adet) || 0), 0)
+                return { ...k, barkod: tekBarkod, kg, brutKg: kg, mt, brutMt: mt, adet, aciklama: tekBarkod ? `Barkod: ${tekBarkod}` : k.aciklama }
+              }))
+              setBarkodDetay({ open: false, rowKey: null, rows: [] })
+            }}
           />
       </div>
       <div className="!flex-1 !min-h-0 !flex !flex-col">

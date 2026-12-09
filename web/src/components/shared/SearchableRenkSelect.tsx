@@ -10,12 +10,23 @@ const renkListInflight = new Map<number, Promise<Renk[]>>()
 
 const renkCacheKey = (tip?: number) => (tip ?? -1)
 
-async function fetchRenkList(tip?: number): Promise<Renk[]> {
+export function invalidateRenkCache(tip?: number) {
+  if (tip == null) {
+    renkListCache.clear()
+    return
+  }
+  renkListCache.delete(renkCacheKey(tip))
+  renkListCache.delete(-1)
+}
+
+async function fetchRenkList(tip?: number, force = false): Promise<Renk[]> {
   const key = renkCacheKey(tip)
-  const cached = renkListCache.get(key)
-  if (cached) return cached
+  if (!force) {
+    const cached = renkListCache.get(key)
+    if (cached) return cached
+  }
   let pending = renkListInflight.get(key)
-  if (!pending) {
+  if (!pending || force) {
     pending = renkApi
       .list(tip)
       .then((list) => {
@@ -54,15 +65,16 @@ export default function SearchableRenkSelect({
   const [selectedAd, setSelectedAd] = useState<string>('')
 
   const load = async (force = false) => {
-    const cached = renkListCache.get(renkCacheKey(tip))
-    if (!force && cached) {
+    const key = renkCacheKey(tip)
+    const cached = !force ? renkListCache.get(key) : undefined
+    if (cached) {
       setOptions(cached)
       setLoading(false)
       return
     }
     setLoading(true)
     try {
-      setOptions(await fetchRenkList(tip))
+      setOptions(await fetchRenkList(tip, force))
     } catch {
       setOptions([])
     } finally {
@@ -72,6 +84,16 @@ export default function SearchableRenkSelect({
 
   useEffect(() => {
     load()
+  }, [tip])
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const changedTip = (e as CustomEvent<{ tip?: number }>).detail?.tip
+      if (changedTip != null && tip != null && changedTip !== tip) return
+      load(true)
+    }
+    window.addEventListener('erp:renk-changed', handler as EventListener)
+    return () => window.removeEventListener('erp:renk-changed', handler as EventListener)
   }, [tip])
 
   useEffect(() => {

@@ -5,7 +5,7 @@ import { Input, Switch, Select, DatePicker, App, Spin } from 'antd'
 import { SearchOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
-import SearchableRenkSelect from '@/components/shared/SearchableRenkSelect'
+import SearchableRenkSelect, { invalidateRenkCache } from '@/components/shared/SearchableRenkSelect'
 import { renkApi, type Renk } from '@/lib/renk-api'
 import { useKirli } from '@/lib/kirli'
 import dayjs from 'dayjs'
@@ -129,10 +129,14 @@ export default function BoyahaneRenkKarti({ isNew, kod, onKirliChange }: Boyahan
       }
       if (id) {
         await renkApi.update(id, payload)
+        invalidateRenkCache(2)
+        window.dispatchEvent(new CustomEvent('erp:renk-changed', { detail: { tip: 2 } }))
         message.success('Renk güncellendi')
       } else {
         const created = await renkApi.create(payload)
         setId(created.id)
+        invalidateRenkCache(2)
+        window.dispatchEvent(new CustomEvent('erp:renk-changed', { detail: { tip: 2 } }))
         message.success('Renk oluşturuldu')
       }
     } catch (e: any) {
@@ -192,6 +196,8 @@ export default function BoyahaneRenkKarti({ isNew, kod, onKirliChange }: Boyahan
         setSaving(true)
         try {
           await renkApi.remove(id)
+          invalidateRenkCache(2)
+          window.dispatchEvent(new CustomEvent('erp:renk-changed', { detail: { tip: 2 } }))
           message.success('Renk silindi')
           handleYeni()
         } catch {

@@ -22,10 +22,13 @@ export interface StokFisiBaslangicKalem {
   malzemeKod: string
   malzemeAd: string
   barkod?: string
+  partiNo?: string
   varyant1RenkId?: number | null
   varyant1RenkKod?: string
   varyant1RenkAd?: string
+  brutKg?: number
   kg?: number
+  brutMt?: number
   mt?: number
   adet?: number
   hesapBirimi?: string
@@ -37,11 +40,13 @@ export interface Tab {
   label: string
   moduleKey: string
   isForm?: boolean
+  closable?: boolean
   irsaliyeTipi?: string
   faturaTipi?: string
   ekranAdi?: string
   baslangicIrsaliyeIds?: number[]
   baslangicStokKalemleri?: StokFisiBaslangicKalem[]
+  baslangicIrsaliyeKalemleri?: any[]
   depoKod?: string | null
   hesapKodu?: string
   initialData?: any
@@ -84,6 +89,7 @@ export const modules: Module[] = [
         items: [
           { key: 'depo-bazli-stok', label: 'Depo Bazlı Stok' },
           { key: 'depo-stok-detay', label: 'Depo Stok Detayı' },
+          { key: 'barkod-stok-raporu', label: 'Barkod Stok Raporu' },
           { key: 'barkod-ekstresi', label: 'Barkod Ekstresi' },
         ],
       },

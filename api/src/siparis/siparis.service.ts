@@ -425,6 +425,17 @@ export class SiparisService {
           `Bağlı belgeler:\n${detay}\nÖnce ilgili belgeleri silmelisiniz.`,
       );
     }
+
+    const tedarikSayisi = await this.prisma.tedarikIhtiyac.count({
+      where: { siparisId: id },
+    });
+    if (tedarikSayisi > 0) {
+      throw new ConflictException(
+        `"${siparis.siparisNo}" siparişine ait ${tedarikSayisi} adet tedarik hesaplama kaydı bulunduğu için silinemez.\n` +
+          `Önce tedarik kayıtlarını silmelisiniz.`,
+      );
+    }
+
     return this.prisma.$transaction(async (tx) => {
       await tx.tedarikIhtiyac.deleteMany({ where: { siparisId: id } });
       await tx.siparisKalem.deleteMany({ where: { siparisId: id } });

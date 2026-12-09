@@ -99,6 +99,7 @@ function tarihMetni(t: string | Date | null | undefined): string {
 interface KumasRow {
   key: string
   backendId?: number
+  malzemeId?: number
   kumasKodu: string
   kumasAdi: string
   aciklama: string
@@ -166,6 +167,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [dragBedenId, setDragBedenId] = useState<number | null>(null)
   const [dragOverBedenId, setDragOverBedenId] = useState<number | null>(null)
   const [kumasGruplari, setKumasGruplari] = useState<ModelKumasGrup[]>([])
+  const [dragKumasGrupId, setDragKumasGrupId] = useState<number | null>(null)
+  const [dragOverKumasGrupId, setDragOverKumasGrupId] = useState<number | null>(null)
   const [kumasKalemler, setKumasKalemler] = useState<KumasRow[]>([])
   const [iplikKalemler, setIplikKalemler] = useState<IplikRow[]>([])
   const [aksesuarKalemler, setAksesuarKalemler] = useState<AksesuarRow[]>([])
@@ -190,20 +193,20 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [kopyaKod, setKopyaKod] = useState('')
   const [kopyaAd, setKopyaAd] = useState('')
   const [kopyaLoading, setKopyaLoading] = useState(false)
-  // Reçete alt satırlarının alan düzenlemeleri anında DB'ye yazılıyor; yalnızca
-  // henüz backendId'si olmayan (yeni eklenmiş) satırlar kaydedilmemiş sayılır.
-  // Beden listesi, varyant grupları ve reçete başlığı (auto-persist alt satırların
-  // üst bilgi referansı) da kirlilik sayılır.
-  const { kirli, temizle } = useKirli([
+  // Reçete alt satır değişiklikleri Kaydet ile yazılır (beden seçimi modalı hariç).
+  const [kalemKirli, setKalemKirli] = useState(false)
+  const { kirli: formKirli, temizle: temizleForm } = useKirli([
     model,
     dosyalar,
     bedenler,
     kumasGruplari,
     recete,
-    kumasKalemler.filter((k) => !k.backendId),
-    iplikKalemler.filter((k) => !k.backendId),
-    aksesuarKalemler.filter((k) => !k.backendId),
   ], loading)
+  const temizle = useCallback(() => {
+    setKalemKirli(false)
+    temizleForm()
+  }, [temizleForm])
+  const kirli = formKirli || kalemKirli
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
 
   const handleDosyaSec = () => fileInputRef.current?.click()
@@ -348,7 +351,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           } else if (k.tip === 3) {
             iRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
           } else {
-            kRows.push({ ...shared, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
+            kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
           }
         })
         setKumasKalemler(kRows)
@@ -423,20 +426,92 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         setEkList((prev) => [...uploaded, ...prev])
         setDosyalar([])
       }
-      // Reçete başlığı backend'de otomatik açılır; kaydetme sonrası state'e al ki
-      // kartı kapatıp açmadan Reçete-Kumaş satırı eklenebilsin.
+
       if (currentId) {
-        try {
-          const data = await modelReceteApi.getByMalzeme(currentId)
-          if (data) setRecete(data)
-        } catch { /* reçete ilk satır eklenirken açılır */ }
+        let aktifRecete = recete
+        if (!aktifRecete) {
+          try {
+            const data = await modelReceteApi.getByMalzeme(currentId)
+            if (data) { aktifRecete = data; setRecete(data) }
+          } catch { /* recete yoksa asagida olusturulabilir */ }
+        }
+
+        const tumKalemler = [
+          ...kumasKalemler.map((k) => ({ tip: 2 as const, row: k })),
+          ...iplikKalemler.map((k) => ({ tip: 3 as const, row: k })),
+          ...aksesuarKalemler.map((k) => ({ tip: 4 as const, row: k })),
+        ]
+        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeri' in row && row.kullanimYeri) || ('suslemeSecimi' in row && row.suslemeSecimi))
+
+        if (kaydedilecek.length > 0) {
+          if (!aktifRecete) {
+            const data = await modelReceteApi.getByMalzeme(currentId)
+            if (data) { aktifRecete = data; setRecete(data) }
+          }
+          if (aktifRecete) {
+            for (const { tip, row } of kaydedilecek) {
+              const payload: any = {
+                malzemeId: row.malzemeId ?? null,
+                aciklama: row.aciklama || null,
+                islem: row.islem || null,
+                variant1: row.variant1 || null,
+              }
+              if ('variant2' in row) payload.variant2 = row.variant2 || null
+              if ('suslemeSecimi' in row) payload.suslemeSecimi = row.suslemeSecimi || null
+              if ('kesilecek' in row) payload.kesilecek = row.kesilecek === 'true'
+              if ('tedarikHesaplanmayacak' in row) payload.tedarikHesaplanmayacak = row.tedarikHesaplanmayacak === 'true'
+              if ('kullanimYeri' in row) payload.kullanimYeri = row.kullanimYeri || null
+              if ('miktarBolen' in row) payload.miktarBolen = row.miktarBolen === 'true'
+
+              if (row.backendId) {
+                await modelReceteApi.updateKalem(row.backendId, payload)
+              } else {
+                await modelReceteApi.createKalem({ receteId: aktifRecete.id, tip, ...payload })
+              }
+            }
+
+            const fresh = await modelReceteApi.getByMalzeme(currentId)
+            if (fresh) {
+              setRecete(fresh)
+              const kRows: KumasRow[] = []
+              const iRows: IplikRow[] = []
+              const aRows: AksesuarRow[] = []
+              fresh.kalemler.forEach((k: ReceteKalem) => {
+                const shared = {
+                  key: `recete-${k.id}`,
+                  backendId: k.id,
+                  aciklama: k.aciklama ?? '',
+                  islem: k.islem ?? '',
+                  variant1: k.variant1 ?? '',
+                  bedenSecimi: k.olculer.length > 0
+                    ? JSON.stringify(Object.fromEntries(k.olculer.map((o) => [o.bedenId, o.miktar ?? 0])))
+                    : '',
+                }
+                if (k.tip === 4) {
+                  aRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
+                } else if (k.tip === 3) {
+                  iRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
+                } else {
+                  kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
+                }
+              })
+              setKumasKalemler(kRows)
+              setIplikKalemler(iRows)
+              setAksesuarKalemler(aRows)
+            }
+          }
+        } else if (aktifRecete) {
+          const fresh = await modelReceteApi.getByMalzeme(currentId)
+          if (fresh) setRecete(fresh)
+        }
       }
+
       message.success('Model kaydedildi')
+      temizle()
     } catch (err: unknown) {
       message.error(err instanceof Error ? err.message : 'Kayıt sırasında hata oluştu')
     } finally {
       setSaving(false)
-      temizle()
     }
   }
 
@@ -528,10 +603,13 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setKumasKalemler((prev) => prev.filter((k) => k.key !== key))
   }
 
-  const updateKumasKalem = (key: string, patch: Partial<KumasRow>) =>
+  const updateKumasKalem = (key: string, patch: Partial<KumasRow>) => {
+    setKalemKirli(true)
     setKumasKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
+  }
 
   const addIplikKalem = () => {
+    setKalemKirli(true)
     setIplikKalemler((prev) => [...prev, {
       key: `iplik-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       iplikKodu: '',
@@ -544,13 +622,17 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   }
 
   const removeIplikKalem = (key: string) => {
+    setKalemKirli(true)
     setIplikKalemler((prev) => prev.filter((k) => k.key !== key))
   }
 
-  const updateIplikKalem = (key: string, patch: Partial<IplikRow>) =>
+  const updateIplikKalem = (key: string, patch: Partial<IplikRow>) => {
+    setKalemKirli(true)
     setIplikKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
+  }
 
   const addAksesuarKalem = () => {
+    setKalemKirli(true)
     setAksesuarKalemler((prev) => [...prev, {
       key: `aksesuar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       aksesuarKodu: '',
@@ -564,27 +646,13 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   }
 
   const removeAksesuarKalem = (key: string) => {
+    setKalemKirli(true)
     setAksesuarKalemler((prev) => prev.filter((k) => k.key !== key))
   }
 
-  const updateAksesuarKalem = (key: string, patch: Partial<AksesuarRow>) =>
+  const updateAksesuarKalem = (key: string, patch: Partial<AksesuarRow>) => {
+    setKalemKirli(true)
     setAksesuarKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
-
-  const persistKalemField = (backendId: number | undefined, field: string, value: unknown) => {
-    if (!backendId) return
-    let v = value
-    if (field === 'kesilecek' || field === 'tedarikHesaplanmayacak') v = value === 'true'
-    modelReceteApi.updateKalem(backendId, { [field]: v })
-  }
-
-  const persistIplikKalemField = (backendId: number | undefined, field: string, value: unknown) => {
-    if (!backendId) return
-    modelReceteApi.updateKalem(backendId, { [field]: value })
-  }
-
-  const persistAksesuarKalemField = (backendId: number | undefined, field: string, value: unknown) => {
-    if (!backendId) return
-    modelReceteApi.updateKalem(backendId, { [field]: value })
   }
 
   const openBedenModal = (rowKey: string, kalemler: KumasRow[] | IplikRow[] | AksesuarRow[]) => {
@@ -628,11 +696,11 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         kalemId = created.id
         const patch = { backendId: created.id }
         if (bedenModalFor === 'kumas') {
-          updateKumasKalem(bedenModalRowKey, patch as any)
+          setKumasKalemler((prev) => prev.map((k) => (k.key === bedenModalRowKey ? { ...k, ...patch } : k)))
         } else if (bedenModalFor === 'iplik') {
-          updateIplikKalem(bedenModalRowKey, patch as any)
+          setIplikKalemler((prev) => prev.map((k) => (k.key === bedenModalRowKey ? { ...k, ...patch } : k)))
         } else {
-          updateAksesuarKalem(bedenModalRowKey, patch as any)
+          setAksesuarKalemler((prev) => prev.map((k) => (k.key === bedenModalRowKey ? { ...k, ...patch } : k)))
         }
         setRecete((prev) => prev ? { ...prev, kalemler: [...prev.kalemler, created] } : null)
         row = { ...row, ...patch }
@@ -666,12 +734,13 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         ),
       } : null)
 
+      const bedenPatch = { bedenSecimi: JSON.stringify(newValues) }
       if (bedenModalFor === 'kumas') {
-        updateKumasKalem(bedenModalRowKey, { bedenSecimi: JSON.stringify(newValues) })
+        setKumasKalemler((prev) => prev.map((k) => (k.key === bedenModalRowKey ? { ...k, ...bedenPatch } : k)))
       } else if (bedenModalFor === 'iplik') {
-        updateIplikKalem(bedenModalRowKey, { bedenSecimi: JSON.stringify(newValues) })
+        setIplikKalemler((prev) => prev.map((k) => (k.key === bedenModalRowKey ? { ...k, ...bedenPatch } : k)))
       } else {
-        updateAksesuarKalem(bedenModalRowKey, { bedenSecimi: JSON.stringify(newValues) })
+        setAksesuarKalemler((prev) => prev.map((k) => (k.key === bedenModalRowKey ? { ...k, ...bedenPatch } : k)))
       }
       setBedenModalVisible(false)
       setBedenModalRowKey(null)
@@ -706,6 +775,48 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     } catch (err: unknown) {
       message.error(err instanceof Error ? err.message : 'Varyant grubu silinirken hata oluştu')
     }
+  }
+
+  const kumasGrupSiraKaydet = async (next: ModelKumasGrup[], onceki: ModelKumasGrup[]) => {
+    setKumasGruplari(next)
+    if (!model?.id) return
+    try {
+      const kayitli = await modelKumasGrupApi.sirala(model.id, next.map((g) => g.kumasGrupId))
+      if (kayitli) setKumasGruplari(kayitli)
+    } catch (err: unknown) {
+      setKumasGruplari(onceki)
+      message.error(err instanceof Error ? err.message : 'Varyant grubu sırası kaydedilemedi')
+    }
+  }
+
+  const kumasGrupTasi = (id: number, yon: -1 | 1) => {
+    const idx = kumasGruplari.findIndex((g) => g.id === id)
+    const hedef = idx + yon
+    if (idx < 0 || hedef < 0 || hedef >= kumasGruplari.length) return
+    const onceki = kumasGruplari
+    const next = [...kumasGruplari]
+    const [item] = next.splice(idx, 1)
+    next.splice(hedef, 0, item)
+    void kumasGrupSiraKaydet(next, onceki)
+  }
+  const kumasGrupYukari = (id: number) => kumasGrupTasi(id, -1)
+  const kumasGrupAsagi = (id: number) => kumasGrupTasi(id, 1)
+
+  const kumasGrupBirak = (hedefId: number, ustune: boolean) => {
+    const kaynakId = dragKumasGrupId
+    setDragKumasGrupId(null)
+    setDragOverKumasGrupId(null)
+    if (kaynakId == null || kaynakId === hedefId) return
+    const kaynak = kumasGruplari.findIndex((g) => g.id === kaynakId)
+    if (kaynak < 0) return
+    const onceki = kumasGruplari
+    const next = [...kumasGruplari]
+    const [item] = next.splice(kaynak, 1)
+    let hedef = next.findIndex((g) => g.id === hedefId)
+    if (hedef < 0) return
+    if (!ustune) hedef += 1
+    next.splice(hedef, 0, item)
+    void kumasGrupSiraKaydet(next, onceki)
   }
 
   const handlePrevious = async () => message.info('İlk kayıttasınız')
@@ -1107,14 +1218,40 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             <div className="!text-[11px] !text-gray-400 !p-2">Henüz kumaş grubu eklenmemiş</div>
           )}
           {kumasGruplari.map((g) => (
-            <div key={g.id} className="!flex !items-center !justify-between !px-2 !py-1 hover:!bg-gray-50">
-              <span className="!text-[11px] !text-[#333]">{g.kumasGrup?.kod ?? `#${g.kumasGrupId}`}</span>
-              <button
-                className="!text-[11px] !text-red-500 !cursor-pointer !border-none !bg-transparent hover:!text-red-700"
-                onClick={() => handleKumasGrupSil(g.kumasGrupId)}
-              >
-                Sil
-              </button>
+            <div
+              key={g.id}
+              draggable
+              onDragStart={() => { setDragKumasGrupId(g.id); setDragOverKumasGrupId(g.id) }}
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (dragKumasGrupId != null && dragKumasGrupId !== g.id) setDragOverKumasGrupId(g.id)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect()
+                kumasGrupBirak(g.id, e.clientY < rect.top + rect.height / 2)
+              }}
+              onDragEnd={() => { setDragKumasGrupId(null); setDragOverKumasGrupId(null) }}
+              className={`!flex !items-center !justify-between !px-2 !py-1 hover:!bg-gray-50 !border !border-dashed !rounded-sm ${
+                dragKumasGrupId === g.id ? '!opacity-40' : ''
+              } ${
+                dragKumasGrupId !== g.id && dragOverKumasGrupId === g.id ? '!border-[#FF9933] !bg-[#FFF4E0]' : '!border-transparent'
+              }`}
+            >
+              <span className="!flex !items-center !gap-1 !text-[11px] !text-[#333]">
+                <HolderOutlined className="!text-[#9ca3af] !cursor-grab" />
+                {g.kumasGrup?.kod ?? `#${g.kumasGrupId}`}
+              </span>
+              <div className="!flex !items-center !gap-1">
+                <button type="button" className="!text-[11px] !text-[#9ca3af] hover:!text-[#333]" onClick={() => kumasGrupYukari(g.id)} title="Yukarı taşı"><UpOutlined /></button>
+                <button type="button" className="!text-[11px] !text-[#9ca3af] hover:!text-[#333]" onClick={() => kumasGrupAsagi(g.id)} title="Aşağı taşı"><DownOutlined /></button>
+                <button
+                  className="!text-[11px] !text-red-500 !cursor-pointer !border-none !bg-transparent hover:!text-red-700"
+                  onClick={() => handleKumasGrupSil(g.kumasGrupId)}
+                >
+                  Sil
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -1155,10 +1292,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             widthClass="!w-full"
             className="!w-full !h-full !text-[11px]"
             onChange={(kod, rec) => {
-              updateKumasKalem(p.data.key, { kumasKodu: kod ?? '', kumasAdi: rec?.ad ?? '' })
-              if (p.data.backendId && rec) {
-                modelReceteApi.updateKalem(p.data.backendId, { malzemeId: rec.id })
-              }
+              updateKumasKalem(p.data.key, { kumasKodu: kod ?? '', kumasAdi: rec?.ad ?? '', malzemeId: rec?.id ?? undefined })
             }}
           />
         ) : null,
@@ -1176,7 +1310,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             value={p.data.islem || undefined}
             onChange={(v) => {
               updateKumasKalem(p.data.key, { islem: v ?? '' })
-              persistKalemField(p.data.backendId, 'islem', v ?? '')
             }}
             className="!w-full !text-[11px]"
             variant="borderless"
@@ -1200,7 +1333,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             value={p.data.variant1 || undefined}
             onChange={(v) => {
               updateKumasKalem(p.data.key, { variant1: v ?? '' })
-              persistKalemField(p.data.backendId, 'variant1', v ?? '')
             }}
             className="!w-full !text-[11px]"
             variant="borderless"
@@ -1220,7 +1352,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             value={p.data.variant2 || undefined}
             onChange={(v) => {
               updateKumasKalem(p.data.key, { variant2: v ?? '' })
-              persistKalemField(p.data.backendId, 'variant2', v ?? '')
             }}
             className="!w-full !text-[11px]"
             variant="borderless"
@@ -1251,8 +1382,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           </span>
         ) : null,
     },
-    { headerName: 'Kesilecek', field: 'kesilecek', width: 100, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.kesilecek === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { kesilecek: checked ? 'true' : 'false' }); persistKalemField(p.data.backendId, 'kesilecek', checked ? 'true' : 'false') }} /> : null },
-    { headerName: 'Tedarik Hesaplanmayacak', field: 'tedarikHesaplanmayacak', width: 130, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.tedarikHesaplanmayacak === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { tedarikHesaplanmayacak: checked ? 'true' : 'false' }); persistKalemField(p.data.backendId, 'tedarikHesaplanmayacak', checked ? 'true' : 'false') }} /> : null },
+    { headerName: 'Kesilecek', field: 'kesilecek', width: 100, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.kesilecek === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { kesilecek: checked ? 'true' : 'false' }) }} /> : null },
+    { headerName: 'Tedarik Hesaplanmayacak', field: 'tedarikHesaplanmayacak', width: 130, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.tedarikHesaplanmayacak === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { tedarikHesaplanmayacak: checked ? 'true' : 'false' }) }} /> : null },
     { headerName: 'Kullanım Yeri', field: 'kullanimYeri', width: 140,
       cellRenderer: (p: any) =>
         p.data ? (
@@ -1261,9 +1392,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             placeholder="Kullanım yeri"
             value={p.data.kullanimYeri}
             className="!w-full !h-full !text-[11px]"
-            onChange={(kod, rec) => {
+            onChange={(kod) => {
               updateKumasKalem(p.data.key, { kullanimYeri: kod ?? '' })
-              persistKalemField(p.data.backendId, 'kullanimYeri', kod ?? '')
             }}
           />
         ) : null,
@@ -1295,9 +1425,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             className="!w-full !h-full !text-[11px]"
             onChange={(kod, rec) => {
               updateIplikKalem(p.data.key, { iplikKodu: kod ?? '', iplikAdi: rec?.ad ?? '', malzemeId: rec?.id ?? undefined })
-              if (p.data.backendId && rec) {
-                modelReceteApi.updateKalem(p.data.backendId, { malzemeId: rec.id })
-              }
             }}
           />
         ) : null,
@@ -1313,7 +1440,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             value={p.data.islem || undefined}
             onChange={(v) => {
               updateIplikKalem(p.data.key, { islem: v ?? '' })
-              persistIplikKalemField(p.data.backendId, 'islem', v ?? '')
             }}
             className="!w-full !text-[11px]"
             variant="borderless"
@@ -1334,7 +1460,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             value={p.data.variant1 || undefined}
             onChange={(v) => {
               updateIplikKalem(p.data.key, { variant1: v ?? '' })
-              persistIplikKalemField(p.data.backendId, 'variant1', v ?? '')
             }}
             className="!w-full !text-[11px]"
             variant="borderless"
@@ -1392,9 +1517,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             className="!w-full !h-full !text-[11px]"
             onChange={(kod, rec) => {
               updateAksesuarKalem(p.data.key, { aksesuarKodu: kod ?? '', aksesuarAdi: rec?.ad ?? '', malzemeId: rec?.id ?? undefined })
-              if (p.data.backendId && rec) {
-                modelReceteApi.updateKalem(p.data.backendId, { malzemeId: rec.id })
-              }
             }}
           />
         ) : null,
@@ -1410,7 +1532,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             value={p.data.islem || undefined}
             onChange={(v) => {
               updateAksesuarKalem(p.data.key, { islem: v ?? '' })
-              persistAksesuarKalemField(p.data.backendId, 'islem', v ?? '')
             }}
             className="!w-full !text-[11px]"
             variant="borderless"
@@ -1431,7 +1552,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             value={p.data.variant1 || undefined}
             onChange={(v) => {
               updateAksesuarKalem(p.data.key, { variant1: v ?? '' })
-              persistAksesuarKalemField(p.data.backendId, 'variant1', v ?? '')
             }}
             className="!w-full !text-[11px]"
             variant="borderless"
@@ -1473,9 +1593,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               onChange={(v) => {
                 const val = v ? 'true' : 'false'
                 updateAksesuarKalem(p.data.key, { miktarBolen: val })
-                if (p.data.backendId) {
-                  modelReceteApi.updateKalem(p.data.backendId, { miktarBolen: v })
-                }
               }}
             />
           </div>
@@ -1523,7 +1640,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               onCellValueChanged={(e) => {
                 if (e.data && e.colDef.field) {
                   updateKumasKalem(e.data.key, { [e.colDef.field]: e.newValue } as Partial<KumasRow>)
-                  persistKalemField(e.data.backendId, e.colDef.field, e.newValue)
                 }
               }}
             />
@@ -1572,7 +1688,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               onCellValueChanged={(e) => {
                 if (e.data && e.colDef.field) {
                   updateIplikKalem(e.data.key, { [e.colDef.field]: e.newValue } as Partial<IplikRow>)
-                  persistIplikKalemField(e.data.backendId, e.colDef.field, e.newValue)
                 }
               }}
             />
@@ -1621,7 +1736,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               onCellValueChanged={(e) => {
                 if (e.data && e.colDef.field) {
                   updateAksesuarKalem(e.data.key, { [e.colDef.field]: e.newValue } as Partial<AksesuarRow>)
-                  persistAksesuarKalemField(e.data.backendId, e.colDef.field, e.newValue)
                 }
               }}
             />

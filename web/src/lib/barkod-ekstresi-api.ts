@@ -4,6 +4,7 @@ export interface BarkodEkstresiSatir {
   tarih: string
   irsaliyeId: number
   irsaliyeTipi: string
+  fasonTipiAd?: string | null
   irsaliyeNo: string
   depoKod: string | null
   depoAd: string | null

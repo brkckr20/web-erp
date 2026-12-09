@@ -10,6 +10,7 @@ import type { MamulDetay, MamulVaryantDto } from '@/lib/mamul-api'
 import { renkApi, type CreateRenk, type Renk } from '@/lib/renk-api'
 import { bedenApi, type Beden } from '@/lib/beden-api'
 import { malzemeApi } from '@/lib/malzeme-api'
+import { invalidateRenkCache } from '@/components/shared/SearchableRenkSelect'
 import { useKirli } from '@/lib/kirli'
 import { extractApiMessage } from '@/lib/error-message'
 
@@ -300,6 +301,8 @@ export default function MamulKarti({ id, isNew, onKirliChange }: MamulKartiProps
     setEklemeYapiliyor(true)
     try {
       const r = await renkApi.create(bosRenkKaydi(kod, ad, yeniRenkHex))
+      invalidateRenkCache(1)
+      window.dispatchEvent(new CustomEvent('erp:renk-changed', { detail: { tip: 1 } }))
       await yenileRenkler()
       setSeciliRenkler((prev) => (prev.includes(r.id) ? prev : [...prev, r.id]))
       setRenkEkleAcik(false)

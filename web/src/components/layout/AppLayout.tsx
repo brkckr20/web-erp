@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { Layout, ConfigProvider, App, Spin } from 'antd'
 import dynamic from 'next/dynamic'
 import type { ComponentType } from 'react'
@@ -135,6 +135,7 @@ const SablonListesi = dinamikEkran(() => import('@/components/pages/SablonListes
 const SablonEditori = dinamikEkran(() => import('@/components/pages/SablonEditori'))
 const MalzemeStokEkstresi = dinamikEkran(() => import('@/components/pages/MalzemeStokEkstresi'))
 const BarkodEkstresi = dinamikEkran(() => import('@/components/pages/BarkodEkstresi'))
+const BarkodStokRaporu = dinamikEkran(() => import('@/components/pages/BarkodStokRaporu'))
 const YevmiyeDefteri = dinamikEkran(() => import('@/components/pages/YevmiyeDefteri'))
 const MizanRaporu = dinamikEkran(() => import('@/components/pages/MizanRaporu'))
 const MuavinDefteri = dinamikEkran(() => import('@/components/pages/MuavinDefteri'))
@@ -160,9 +161,10 @@ const irsaliyeEkranAdi = (irsaliyeTipi: string) =>
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { token, loading, kullanici } = useAuth()
+  const DASHBOARD_TAB: Tab = { key: 'dashboard', label: 'Yönetim Paneli', moduleKey: 'dashboard', closable: false }
   const [selectedModule, setSelectedModule] = useState<Module | null>(null)
-  const [tabs, setTabs] = useState<Tab[]>([])
-  const [activeTab, setActiveTab] = useState<string | null>(null)
+  const [tabs, setTabs] = useState<Tab[]>([DASHBOARD_TAB])
+  const [activeTab, setActiveTab] = useState<string | null>('dashboard')
   const [maliyetListeV, setMaliyetListeV] = useState(0)
   const [yeniSiparisKey, setYeniSiparisKey] = useState(0)
   const [satinalmaBaslangicKalemler, setSatinalmaBaslangicKalemler] = useState<IrsaliyeBaslangicKalem[]>([])
@@ -176,8 +178,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Çıkışta veya başka kullanıcı girişinde önceki kullanıcının sekmeleri açık kalmasın.
   useEffect(() => {
-    setTabs([])
-    setActiveTab(null)
+    setTabs([{ key: 'dashboard', label: 'Yönetim Paneli', moduleKey: 'dashboard', closable: false }])
+    setActiveTab('dashboard')
     setSelectedModule(null)
     setKirliSekmeler({})
   }, [kullanici?.id])
@@ -565,9 +567,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       baslangicKalemler?: IrsaliyeBaslangicKalem[],
       ekranAdiParam?: string,
     ) => {
-      // 201/1 Satın Alma Siparişi -> Satın Alma İrsaliyesi, 202/134 fason: planlamadan
-      // doldurulmuş kalemlerle açılan fişler. Bu tipler dışında kalem taşınmaz.
-      if (irsaliyeTipi === '201' || irsaliyeTipi === '1' || irsaliyeTipi === '202' || irsaliyeTipi === '134') {
+      // Planlamadan/rapordan doldurulmuş kalemlerle açılan fişler.
+      if (baslangicKalemler !== undefined) {
         setSatinalmaBaslangicKalemler(baslangicKalemler ?? [])
       }
       const label = irsaliyeTipiLabelMap[irsaliyeTipi] || 'Satış İrsaliyesi'
@@ -594,9 +595,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               ? 'satinalma-siparis'
               : undefined)
       setTabs((prev) => {
-        const tab: Tab = { key, label: tabLabel, moduleKey: 'satis', isForm: true, ekranAdi }
+        const tab: Tab = { key, label: tabLabel, moduleKey: 'satis', isForm: true, ekranAdi, baslangicIrsaliyeKalemleri: baslangicKalemler }
         const exists = prev.find((t) => t.key === key)
         if (!exists) return [...prev, tab]
+        if (baslangicKalemler !== undefined) return prev.map((t) => (t.key === key ? { ...t, baslangicIrsaliyeKalemleri: baslangicKalemler } : t))
         return prev
       })
       setActiveTab(key)
@@ -706,15 +708,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     [openYeniFatura],
   )
 
-  const openYeniMalzemeYonetimFisi = useCallback((irsaliyeTipi: string) => {
+  const openYeniMalzemeYonetimFisi = useCallback((irsaliyeTipi: string, baslangicKalemler?: StokFisiBaslangicKalem[]) => {
     const label = fisTipiLabelMap[irsaliyeTipi] || 'Malzeme Yönetim Fişi'
-    const key = 'malzeme-yonetim-fisi-yeni-' + irsaliyeTipi
-    setTabs((prev) => {
-      const tab: Tab = { key, label: 'Yeni ' + label, moduleKey: 'stok', isForm: true }
-      const exists = prev.find((t) => t.key === key)
-      if (!exists) return [...prev, tab]
-      return prev
-    })
+    const key = baslangicKalemler?.length
+      ? 'malzeme-yonetim-fisi-yeni-' + irsaliyeTipi + '-' + Date.now()
+      : 'malzeme-yonetim-fisi-yeni-' + irsaliyeTipi
+    setTabs((prev) => [
+      ...prev,
+      { key, label: 'Yeni ' + label, moduleKey: 'stok', isForm: true, baslangicStokKalemleri: baslangicKalemler },
+    ])
     setActiveTab(key)
   }, [])
 
@@ -758,6 +760,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     },
     [fisTipiLabelMap, openMalzemeYonetimFisiKarti, openIrsaliyeKarti],
   )
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ id: number; irsaliyeTipi: string; irsaliyeNo: string }>).detail
+      if (detail?.id) openFisKarti(detail)
+    }
+    window.addEventListener('erp:open-fis', handler as EventListener)
+    return () => window.removeEventListener('erp:open-fis', handler as EventListener)
+  }, [openFisKarti])
+
+  const prevActiveTabRef = useRef<string | null>('dashboard')
+  useEffect(() => {
+    if (activeTab === 'dashboard' && prevActiveTabRef.current !== 'dashboard') {
+      window.dispatchEvent(new Event('erp:dashboard-refresh'))
+    }
+    prevActiveTabRef.current = activeTab
+  }, [activeTab])
 
   const handleMalzemeYonetimFisiDeleted = useCallback((irsaliyeTipi: string) => {
     const currentKey = activeTab
@@ -1417,19 +1436,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // `zorla`: kayıt silindikten sonra çağrılır; "kaydedilmemiş değişiklik" onayı sorulmaz.
   const handleTabClose = (key: string, zorla = false) => {
+    if (key === 'dashboard') return
+    const dashboard: Tab = { key: 'dashboard', label: 'Yönetim Paneli', moduleKey: 'dashboard', closable: false }
     const closeTabNow = () => {
       setKirli(key, false)
       setTabs((prev) => {
         const idx = prev.findIndex((t) => t.key === key)
-        const next = prev.filter((t) => t.key !== key)
+        let next = prev.filter((t) => t.key !== key)
+        if (next.length === 0) next = [dashboard]
 
-        if (key === activeTab && next.length > 0) {
+        if (key === activeTab) {
           const newIdx = Math.min(idx, next.length - 1)
-          setActiveTab(next[newIdx].key)
-        } else if (next.length === 0) {
-          setActiveTab(null)
+          setActiveTab(next[newIdx]?.key ?? 'dashboard')
         }
-
         return next
       })
     }
@@ -1449,6 +1468,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const renderTabContent = (tab: Tab) => {
+    if (tab.key === 'dashboard') {
+      return <div className="!h-full !overflow-auto">{children}</div>
+    }
     if (tab.key === 'kasa-hesaplari') {
       return <KasaBankaHesapListesi tip="kasa" onSelect={openKasaHesapKarti} onNew={openYeniKasaHesap} />
     }
@@ -1761,8 +1783,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )
     }
     if (tab.key.startsWith('malzeme-yonetim-fisi-yeni-')) {
-      const fisTipi = tab.key.replace('malzeme-yonetim-fisi-yeni-', '')
-      return <MalzemeYonetimFisleriKarti fisTipi={fisTipi} onKirliChange={(b) => setKirli(tab.key, b)} />
+      const fisTipi = tab.key.replace('malzeme-yonetim-fisi-yeni-', '').split('-')[0]
+      return <MalzemeYonetimFisleriKarti fisTipi={fisTipi} baslangicKalemler={tab.baslangicStokKalemleri} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key.startsWith('malzeme-yonetim-fisi-karti-')) {
       const fisId = Number(tab.key.replace('malzeme-yonetim-fisi-karti-', ''))
@@ -1799,6 +1821,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key.startsWith('malzeme-stok-ekstresi-')) {
       return <MalzemeStokEkstresi malzemeKod={tab.key.replace('malzeme-stok-ekstresi-', '')} depoKod={tab.depoKod ?? undefined} onFisAc={openFisKarti} />
+    }
+    if (tab.key === 'barkod-stok-raporu') {
+      return (
+        <BarkodStokRaporu
+          onBarkodEkstresi={openBarkodEkstresi}
+          onOpenMalzemeYonetimFisi={openYeniMalzemeYonetimFisi}
+          onOpenSatisIrsaliye={(tip, fasonTipiId, kalemler) => openYeniIrsaliye(tip, fasonTipiId, kalemler)}
+        />
+      )
     }
     if (tab.key === 'barkod-ekstresi') {
       return <BarkodEkstresi onFisAc={openFisKarti} />
@@ -2197,14 +2228,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       const match = tab.key.match(/^satis-irsaliye-yeni-(\d+)(?:-ft(\d+))?$/)
       const irsaliyeTipi = match?.[1] ?? tab.key.replace('satis-irsaliye-yeni-', '')
       const fasonTipiId = match?.[2] ? Number(match[2]) : null
-       const isYeniSatinalma = irsaliyeTipi === '201' || irsaliyeTipi === '1' || irsaliyeTipi === '202' || irsaliyeTipi === '134'
+      const isYeniSatinalma = irsaliyeTipi === '201' || irsaliyeTipi === '1' || irsaliyeTipi === '202' || irsaliyeTipi === '134'
+      const tabBaslangic = (tab.baslangicIrsaliyeKalemleri as any[] | undefined) ?? []
+      const baslangic = tabBaslangic.length > 0 ? tabBaslangic : satinalmaBaslangicKalemler
+      const hasBaslangic = baslangic.length > 0
       return (
         <IrsaliyeKarti
-          key={isYeniSatinalma ? `yeni201-${irsaliyeYeniVersiyon[tab.key] ?? 0}` : undefined}
+          key={hasBaslangic ? `yeniirs-${irsaliyeYeniVersiyon[tab.key] ?? 0}` : undefined}
           irsaliyeTipi={irsaliyeTipi}
           fasonTipiId={fasonTipiId}
           ekranAdi={tab.ekranAdi}
-          baslangicKalemler={isYeniSatinalma ? satinalmaBaslangicKalemler : undefined}
+          baslangicKalemler={hasBaslangic ? (baslangic as any) : undefined}
           baslangicTalimatId={irsaliyeTipi === '134' ? baslangicTalimatId : undefined}
           onCreateIrsaliye={handleCreateIrsaliye}
           onOpenIrsaliye={openIrsaliyeKarti}

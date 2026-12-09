@@ -121,6 +121,9 @@ export interface IrsaliyeBaslangicKalem {
   /** Kaynaktaki brüt ölçüler — birimden bağımsız taşınır. */
   brutKg?: number | null
   brutMt?: number | null
+  /** Net ölçüler (barkod/KK aktarımında). */
+  netKg?: number | null
+  netMt?: number | null
   adet?: number | null
   birim: string
   birimFiyat?: number
@@ -142,6 +145,8 @@ export interface IrsaliyeBaslangicKalem {
   varyant1RenkId?: number | null
   varyant1RenkKod?: string | null
   varyant1RenkAd?: string | null
+  /** Barkod (KK/Depo barkod). */
+  barkod?: string | null
   /** Birleşmiş satırın sipariş/model dağılımı (planlamadan gelir, salt-okunur). */
   tahsis?: KalemTahsis[]
   /** Satıra seçilen prosesler (sıralı). */
@@ -361,22 +366,29 @@ const baslangicKalemToRow = (b: IrsaliyeBaslangicKalem): KalemRow => {
     prosesler: b.prosesler ?? [],
   }
   const val = b.miktar || 0
-  if (b.birim === 'kg') {
+  const birim = (b.birim || '').toLowerCase()
+  if (birim === 'kg') {
     row.kg = val
-    row.brutKg = b.brutMiktar ?? val
+    row.brutKg = b.brutMiktar ?? b.brutKg ?? val
     row.hesapBirimi = 'kg'
-  } else if (b.birim === 'adet') {
+  } else if (birim === 'adet' || birim === 'ad') {
     row.adet = val
     row.hesapBirimi = 'adet'
   } else {
     row.mt = val
-    row.brutMt = b.brutMiktar ?? val
+    row.brutMt = b.brutMiktar ?? b.brutMt ?? val
     row.hesapBirimi = 'mt'
   }
-  // Birimden bağımsız taşınan brüt ölçüler: hesapBirimi yalnızca fatura içindir.
+  // Birimden bağımsız taşınan ölçüler (barkod raporundan kg+mt birlikte gelebilir).
   if (b.brutKg != null) row.brutKg = b.brutKg
   if (b.brutMt != null) row.brutMt = b.brutMt
+  if (b.netKg != null) row.kg = b.netKg
+  if (b.netMt != null) row.mt = b.netMt
   if (b.adet != null) row.adet = b.adet
+  if (b.barkod) {
+    row.barkod = b.barkod
+    row.aciklama = b.aciklama ?? `Barkod: ${b.barkod}`
+  }
   // 11-Fasondan Giriş: sanal karşılaştırma alanları ilk giriş değerinden başlar.
   row.sanalKg = row.kg
   row.sanalMt = row.mt
@@ -554,6 +566,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   const [bagliFaturaNo, setBagliFaturaNo] = useState('')
   const [talimatId, setTalimatId] = useState<number | null>(null)
   const [talimatNo, setTalimatNo] = useState('')
+  const [bagliGirisler, setBagliGirisler] = useState<{ id: number; irsaliyeNo: string | null; irsaliyeTipi: string }[]>([])
   const [aciklama, setAciklama] = useState('')
   const [yetkili, setYetkili] = useState('')
   const [onaylandi, setOnaylandi] = useState(false)
@@ -819,6 +832,11 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               .then((t) => { if (!cancelled) setTalimatNo(t.irsaliyeNo ?? '') })
               .catch(() => {})
           }
+          const bgMap = new Map<number, { id: number; irsaliyeNo: string | null; irsaliyeTipi: string }>()
+          for (const k of ((i as any).kalemler ?? [])) {
+            for (const g of (k.bagliGirisIrsaliyeleri ?? [])) bgMap.set(g.id, g)
+          }
+          setBagliGirisler([...bgMap.values()])
           setAciklama(i.aciklama ?? '')
           setYetkili((i as Irsaliye).yetkili ?? '')
           setOnaylandi(!!i.onaylandi)
@@ -2891,7 +2909,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                 </div>
               </div>
 
-              {(bagliFaturaNo || talimatNo) && (
+              {(bagliFaturaNo || talimatNo || bagliGirisler.length > 0) && (
               <div className="!shrink-0 !border !border-gray-200 !rounded-sm !p-2">
                 <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Entegrasyon Bilgileri</div>
                 <div className="!space-y-0.5">
@@ -2913,6 +2931,20 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                         {bagliFaturaNo}
                       </Tag>
                     </Tooltip>
+                  </div>
+                  )}
+                  {bagliGirisler.length > 0 && (
+                  <div className="!flex !items-start !gap-3">
+                    <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0 !pt-0.5">Bağlı Giriş</div>
+                    <div className="!flex !flex-wrap !gap-1">
+                      {bagliGirisler.map((g) => (
+                        <Tooltip key={g.id} title="Giriş irsaliyesini aç">
+                          <Tag color="green" onClick={() => onOpenIrsaliye?.({ id: g.id, irsaliyeTipi: g.irsaliyeTipi, irsaliyeNo: g.irsaliyeNo ?? '' })} className="!cursor-pointer !text-[12px] !mr-0">
+                            {`${g.irsaliyeTipi}-${g.irsaliyeNo ?? g.id}`}
+                          </Tag>
+                        </Tooltip>
+                      ))}
+                    </div>
                   </div>
                   )}
                 </div>

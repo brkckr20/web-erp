@@ -816,6 +816,8 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: Si
       minWidth: 180,
       sortable: false,
       filter: false,
+      cellDataType: false,
+      valueFormatter: (p: { data?: RenkBedenRow }) => p.data?.renkler?.[g.kumasGrupId]?.renkAd ?? '',
       cellClass: '!p-1 !font-medium',
       cellRenderer: (p: { data: RenkBedenRow }) => {
         const v = p.data.renkler[g.kumasGrupId] ?? { renkId: null, renkAd: '', renkHex: '', desenId: null }

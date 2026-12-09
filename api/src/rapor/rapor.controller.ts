@@ -15,6 +15,11 @@ export class RaporController {
     return this.raporService.depoStokDetay();
   }
 
+  @Get('depo-barkod-stok')
+  depoBarkodStokTum() {
+    return this.raporService.depoBarkodStok();
+  }
+
   @Get('depo-barkod-stok/:depoKod')
   depoBarkodStok(@Param('depoKod') depoKod: string) {
     return this.raporService.depoBarkodStok(depoKod);

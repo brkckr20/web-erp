@@ -47,6 +47,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'e-irsaliye-listesi', ad: 'e-İrsaliye Listesi' },
       { key: 'depo-bazli-stok', ad: 'Depo Bazlı Stok' },
       { key: 'depo-stok-detay', ad: 'Depo Stok Detayı' },
+      { key: 'barkod-stok-raporu', ad: 'Barkod Stok Raporu' },
       { key: 'barkod-ekstresi', ad: 'Barkod Ekstresi' },
     ],
   },

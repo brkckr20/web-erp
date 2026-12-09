@@ -66,7 +66,11 @@ export default function BarkodEkstresi({ barkod: barkodProp, onFisAc }: Props) {
 
   const columns = useMemo<ColDef<BarkodEkstresiSatir>[]>(() => [
     { headerName: 'Tarih', field: 'tarih', width: 100, valueFormatter: (p) => formatTarih(p.value) },
-    { headerName: 'İşlem Tipi', field: 'irsaliyeTipi', width: 210, valueFormatter: (p) => irsaliyeTipiMap[p.value] ?? p.value ?? '-' },
+    { headerName: 'İşlem Tipi', field: 'irsaliyeTipi', width: 260, valueGetter: (p) => {
+      const tip = irsaliyeTipiMap[p.data?.irsaliyeTipi ?? ''] ?? p.data?.irsaliyeTipi ?? '-'
+      const alt = p.data?.fasonTipiAd?.trim()
+      return alt ? `${tip} - ${alt}` : tip
+    } },
     { headerName: 'Fiş No', field: 'irsaliyeNo', width: 120 },
     { headerName: 'Depo', width: 150, valueGetter: (p) => [p.data?.depoKod, p.data?.depoAd].filter(Boolean).join(' - ') || '-' },
     { headerName: 'Cari', field: 'cariAd', width: 170 },
@@ -97,6 +101,7 @@ export default function BarkodEkstresi({ barkod: barkodProp, onFisAc }: Props) {
           <div className="!flex-1 !min-h-0" style={{ minHeight: 250 }}>
             <DataGrid<BarkodEkstresiSatir>
               rowData={data} columnDefs={columns} loading={loading} exportFileName={`barkod-ekstresi-${sorgu || 'barkod'}`}
+              preventDefaultOnContextMenu
               onCellContextMenu={(e: CellContextMenuEvent<BarkodEkstresiSatir>) => {
                 const ev = e.event as MouseEvent | undefined
                 ev?.preventDefault?.()

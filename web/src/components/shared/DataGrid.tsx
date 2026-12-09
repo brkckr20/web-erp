@@ -139,7 +139,7 @@ function DataGridInner<T>(
 
   const syncHiddenColsFromGrid = useCallback(() => {
     const api = gridApiRef.current
-    if (!api) return
+    if (!api || (api as any).isDestroyed?.()) return
     const states = api.getColumnState()
     if (!states) return
     setHiddenCols(new Set(states.filter((s) => s.hide).map((s) => s.colId)))
@@ -196,7 +196,7 @@ function DataGridInner<T>(
   // Mevcut kolon durumunu toplayıp localStorage + DB'ye kaydet
   const doSave = useCallback((): boolean => {
     const api = gridApiRef.current
-    if (!api || !storageKey || loadingRef.current) return false
+    if (!api || !storageKey || loadingRef.current || (api as any).isDestroyed?.()) return false
     const states = api.getColumnState()
     if (!states) return false
     const kolonlar: KolonKaydi[] = states
