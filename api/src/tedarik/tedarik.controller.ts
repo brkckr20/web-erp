@@ -115,6 +115,19 @@ export class TedarikController {
     return this.service.planlamaIplikHareketler(siparisNo, malzemeKod)
   }
 
+  @Get('planlama/aksesuar')
+  planlamaAksesuar() {
+    return this.service.planlamaAksesuar()
+  }
+
+  @Get('planlama/aksesuar/hareketler')
+  planlamaAksesuarHareketler(
+    @Query('siparisNo') siparisNo: string,
+    @Query('malzemeKod') malzemeKod: string,
+  ) {
+    return this.service.planlamaAksesuarHareketler(siparisNo, malzemeKod)
+  }
+
   @Get()
   findBySiparis(
     @Query('siparisId', ParseIntPipe) siparisId: number,

@@ -19,7 +19,7 @@ export function invalidateRenkCache(tip?: number) {
   renkListCache.delete(-1)
 }
 
-async function fetchRenkList(tip?: number, force = false): Promise<Renk[]> {
+export async function fetchRenkList(tip?: number, force = false): Promise<Renk[]> {
   const key = renkCacheKey(tip)
   if (!force) {
     const cached = renkListCache.get(key)

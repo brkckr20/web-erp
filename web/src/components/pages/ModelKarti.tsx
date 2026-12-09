@@ -21,6 +21,8 @@ import SearchableKumasGrupSelect from '@/components/shared/SearchableKumasGrupSe
 import SearchableIslemSelect from '@/components/shared/SearchableIslemSelect'
 import SearchableRotaSelect from '@/components/shared/SearchableRotaSelect'
 import { malzemeApi } from '@/lib/malzeme-api'
+import { type Renk } from '@/lib/renk-api'
+import { fetchRenkList } from '@/components/shared/SearchableRenkSelect'
 import type { Malzeme } from '@/lib/malzeme-api'
 import { modelReceteApi } from '@/lib/model-recete-api'
 import type { ModelRecete, ReceteKalem, ReceteOlcu } from '@/lib/model-recete-api'
@@ -112,6 +114,8 @@ interface KumasRow {
   anaKumas: string
   tedarikHesaplanmayacak: string
   kullanimYeri: string
+  renkIds: number[]
+  renkAdlar: string[]
 }
 
 interface IplikRow {
@@ -154,6 +158,8 @@ function createEmptyKumasKalem(): KumasRow {
     anaKumas: '',
     tedarikHesaplanmayacak: '',
     kullanimYeri: '',
+    renkIds: [],
+    renkAdlar: [],
   }
 }
 
@@ -181,6 +187,12 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [bedenModalRowKey, setBedenModalRowKey] = useState<string | null>(null)
   const [bedenModalValues, setBedenModalValues] = useState<Record<number, string>>({})
   const [bedenModalFor, setBedenModalFor] = useState<'kumas' | 'iplik' | 'aksesuar'>('kumas')
+  const [renkModalVisible, setRenkModalVisible] = useState(false)
+  const [renkModalRowKey, setRenkModalRowKey] = useState<string | null>(null)
+  const [renkModalSecili, setRenkModalSecili] = useState<number[]>([])
+  const [renkModalOptions, setRenkModalOptions] = useState<Renk[]>([])
+  const [renkModalLoading, setRenkModalLoading] = useState(false)
+  const [renkModalArama, setRenkModalArama] = useState('')
   const [gtipAd, setGtipAd] = useState<string | null>(null)
   const [dosyalar, setDosyalar] = useState<File[]>([])
   const [ekList, setEkList] = useState<MalzemeEk[]>([])
@@ -351,7 +363,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           } else if (k.tip === 3) {
             iRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
           } else {
-            kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
+            const secimler = k.renkSecimleri ?? []
+            kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '', renkIds: secimler.map((s) => s.renkId), renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))) })
           }
         })
         setKumasKalemler(kRows)
@@ -441,7 +454,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           ...iplikKalemler.map((k) => ({ tip: 3 as const, row: k })),
           ...aksesuarKalemler.map((k) => ({ tip: 4 as const, row: k })),
         ]
-        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeri' in row && row.kullanimYeri) || ('suslemeSecimi' in row && row.suslemeSecimi))
+        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeri' in row && row.kullanimYeri) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0))
 
         if (kaydedilecek.length > 0) {
           if (!aktifRecete) {
@@ -462,6 +475,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               if ('tedarikHesaplanmayacak' in row) payload.tedarikHesaplanmayacak = row.tedarikHesaplanmayacak === 'true'
               if ('kullanimYeri' in row) payload.kullanimYeri = row.kullanimYeri || null
               if ('miktarBolen' in row) payload.miktarBolen = row.miktarBolen === 'true'
+              if ('renkIds' in row) payload.renkIds = row.renkIds ?? []
 
               if (row.backendId) {
                 await modelReceteApi.updateKalem(row.backendId, payload)
@@ -492,7 +506,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                 } else if (k.tip === 3) {
                   iRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
                 } else {
-                  kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
+                  const secimler = k.renkSecimleri ?? []
+                  kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '', renkIds: secimler.map((s) => s.renkId), renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))) })
                 }
               })
               setKumasKalemler(kRows)
@@ -581,6 +596,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         anaKumas: created.anaKumas ?? '',
         tedarikHesaplanmayacak: created.tedarikHesaplanmayacak ? 'true' : 'false',
         kullanimYeri: created.kullanimYeri ?? '',
+        renkIds: [],
+        renkAdlar: [],
       }
       setKumasKalemler((prev) => [...prev, newRow])
       setRecete((prev) => prev ? { ...prev, kalemler: [...prev.kalemler, created] } : null)
@@ -673,6 +690,38 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     else if (kalemler === iplikKalemler) setBedenModalFor('iplik')
     else setBedenModalFor('aksesuar')
     setBedenModalVisible(true)
+  }
+
+  const openRenkModal = async (rowKey: string) => {
+    const row = kumasKalemler.find((k) => k.key === rowKey)
+    if (!row) return
+    setRenkModalRowKey(rowKey)
+    setRenkModalSecili(row.renkIds ?? [])
+    setRenkModalArama('')
+    setRenkModalVisible(true)
+    setRenkModalLoading(renkModalOptions.length === 0)
+    try {
+      const list = await fetchRenkList(1)
+      setRenkModalOptions(list)
+    } catch {
+      if (renkModalOptions.length === 0) {
+        setRenkModalOptions([])
+        message.error('Renkler yüklenemedi')
+      }
+    } finally {
+      setRenkModalLoading(false)
+    }
+  }
+
+  const saveRenkModal = () => {
+    if (!renkModalRowKey) return
+    const secilenler = renkModalOptions.filter((r) => renkModalSecili.includes(r.id))
+    updateKumasKalem(renkModalRowKey, {
+      renkIds: renkModalSecili,
+      renkAdlar: secilenler.map((r) => `${r.kod} - ${r.ad}`),
+    })
+    setRenkModalVisible(false)
+    setRenkModalRowKey(null)
   }
 
   const saveBedenModal = async () => {
@@ -1363,6 +1412,19 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           />
         ) : null,
     },
+    {
+      headerName: 'Renk Seçimi', field: 'renkIds', width: 220,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <span
+            className="!text-[11px] !text-blue-600 !cursor-pointer !underline !underline-offset-2"
+            onClick={() => openRenkModal(p.data.key)}
+            title={(p.data.renkAdlar || []).join(', ')}
+          >
+            {(p.data.renkIds?.length ?? 0) > 0 ? `${p.data.renkIds.length} renk seçili` : 'Renk Seç'}
+          </span>
+        ) : null,
+    },
     { headerName: 'Süsleme Seçimi', field: 'suslemeSecimi', width: 120, editable: true, cellEditor: 'agTextCellEditor' },
     { headerName: 'Beden Seçimi', field: 'bedenSecimi', width: 110,
       cellRenderer: (p: any) =>
@@ -2025,6 +2087,77 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               </button>
             </div>
           )}
+        </div>
+      </Modal>
+      <Modal
+        title={<span className="!text-[11px] !font-semibold">Renk Seçimi (Çoklu)</span>}
+        open={renkModalVisible}
+        onOk={saveRenkModal}
+        onCancel={() => { setRenkModalVisible(false); setRenkModalRowKey(null) }}
+        width={520}
+        destroyOnHidden
+        okText="Kaydet"
+        cancelText="İptal"
+        okButtonProps={{ size: 'small', className: '!text-[11px]' }}
+        cancelButtonProps={{ size: 'small', className: '!text-[11px]' }}
+      >
+        <div className="!py-2">
+          <Input
+            size="small"
+            placeholder="Renk ara (kod/ad)"
+            value={renkModalArama}
+            onChange={(e) => setRenkModalArama(e.target.value)}
+            className="!mb-2 !text-[11px]"
+            allowClear
+          />
+          {renkModalSecili.length > 0 && (
+            <div className="!mb-2 !flex !flex-wrap !gap-1">
+              {renkModalSecili.map((id) => {
+                const r = renkModalOptions.find((x) => x.id === id)
+                return (
+                  <span key={id} className="!inline-flex !items-center !gap-1 !px-1.5 !py-0.5 !bg-[#f5f5f5] !border !border-gray-200 !rounded !text-[10px]">
+                    <span className="!inline-block !w-2.5 !h-2.5 !rounded-sm !border !border-gray-300" style={{ backgroundColor: r?.renk || '#fff' }} />
+                    {r?.kod ?? id}
+                    <button type="button" className="!text-gray-400 hover:!text-red-500 !leading-none" onClick={() => setRenkModalSecili((prev) => prev.filter((x) => x !== id))}>×</button>
+                  </span>
+                )
+              })}
+            </div>
+          )}
+          {renkModalLoading ? (
+            <div className="!py-4 !text-center"><Spin size="small" /></div>
+          ) : (() => {
+            const q = renkModalArama.trim().toLowerCase()
+            const filtered = renkModalOptions.filter((r) => !q || `${r.kod} ${r.ad}`.toLowerCase().includes(q))
+            const shown = filtered.slice(0, 120)
+            return (
+              <>
+                <div className="!max-h-[320px] !overflow-auto !border !border-gray-200 !rounded-sm">
+                  {shown.map((r) => {
+                    const checked = renkModalSecili.includes(r.id)
+                    return (
+                      <label key={r.id} className="!flex !items-center !gap-2 !px-2 !py-1 hover:!bg-gray-50 !cursor-pointer !text-[11px]">
+                        <Checkbox
+                          checked={checked}
+                          onChange={(e) => {
+                            setRenkModalSecili((prev) => e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id))
+                          }}
+                        />
+                        <span className="!inline-block !w-3 !h-3 !rounded-sm !border !border-gray-300 !shrink-0" style={{ backgroundColor: r.renk || '#fff' }} />
+                        <span className="!font-medium">{r.kod}</span>
+                        <span className="!text-gray-500 !truncate">{r.ad}</span>
+                      </label>
+                    )
+                  })}
+                  {shown.length === 0 && <div className="!px-2 !py-3 !text-[11px] !text-gray-400">Sonuç yok</div>}
+                </div>
+                {filtered.length > shown.length && (
+                  <div className="!mt-1 !text-[10px] !text-gray-400">{filtered.length - shown.length} sonuç daha — aramayı daraltın</div>
+                )}
+              </>
+            )
+          })()}
+          <div className="!mt-2 !text-[10px] !text-gray-500">Seçili: {renkModalSecili.length}</div>
         </div>
       </Modal>
       <RaporSecimModal

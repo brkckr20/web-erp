@@ -200,6 +200,10 @@ export class TedarikService {
           AND srb.beden_id = ro.beden_id
         WHERE s.id = ${siparisId}
           AND (${kalemId} IS NULL OR sk.id = ${kalemId})
+          AND (
+            NOT EXISTS (SELECT 1 FROM recete_kalem_renk rr WHERE rr.recete_kalem_id = rk.id)
+            OR EXISTS (SELECT 1 FROM recete_kalem_renk rr WHERE rr.recete_kalem_id = rk.id AND rr.renk_id = g.renk_id)
+          )
         GROUP BY
           m.id, m.kod, m.ad, m.hesap_birimi, gr.hesap_birimi, rk.miktar_bolen,
           kg.id, kg.kod,
@@ -974,6 +978,128 @@ export class TedarikService {
   }
 
   async planlamaIplikHareketler(siparisNo: string, malzemeKod: string) {
+    const rows = await this.prisma.$queryRaw<
+      {
+        irsaliyeId: number
+        fisNo: string
+        fisTipi: string
+        fisTarihi: Date
+        miktar: unknown
+        birim: string | null
+        depoAd: string | null
+        cariAd: string | null
+        aciklama: string | null
+      }[]
+    >`
+      SELECT
+        i.id                AS irsaliyeId,
+        i.irsaliye_no       AS fisNo,
+        i.irsaliye_tipi     AS fisTipi,
+        i.irsaliye_tarihi   AS fisTarihi,
+        ik.miktar           AS miktar,
+        ik.olcu_birimi      AS birim,
+        d.ad                AS depoAd,
+        ch.ad               AS cariAd,
+        ik.aciklama         AS aciklama
+      FROM irsaliye_kalem ik
+      JOIN irsaliye i          ON i.id = ik.irsaliye_id
+      LEFT JOIN malzeme m      ON m.id = ik.malzeme_id
+      LEFT JOIN depo d         ON d.id = i.depo_id
+      LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
+      WHERE m.kod = ${malzemeKod}
+      ORDER BY i.irsaliye_tarihi DESC, i.irsaliye_no DESC
+    `
+
+    return rows.map((r) => ({
+      irsaliyeId: r.irsaliyeId,
+      fisNo: r.fisNo,
+      fisTipi: r.fisTipi,
+      fisTarihi: r.fisTarihi,
+      miktar: Number(r.miktar) || 0,
+      birim: r.birim,
+      depoAd: r.depoAd,
+      cariAd: r.cariAd,
+      aciklama: r.aciklama,
+    }))
+  }
+
+  async planlamaAksesuar() {
+    const rows = await this.prisma.$queryRaw<
+      {
+        siparisNo: string
+        siparisId: number | null
+        siparisKalemId: number | null
+        modelKod: string | null
+        modelAd: string | null
+        siparisMiktar: unknown
+        musteriAd: string | null
+        malzemeKod: string
+        malzemeAd: string
+        malzemeId: number | null
+        islem: string | null
+        varyant1: string
+        varyant1Aciklama: string
+        varyant1RenkId: number | null
+        gerekenMiktar: unknown
+        bayat: unknown
+        birim: string
+      }[]
+    >`
+      SELECT
+        s.siparis_no        AS siparisNo,
+        MIN(s.id)           AS siparisId,
+        MIN(ti.siparis_kalem_id) AS siparisKalemId,
+        mm.kod              AS modelKod,
+        mm.ad               AS modelAd,
+        sk.miktar           AS siparisMiktar,
+        ch.ad               AS musteriAd,
+        ti.malzeme_kod      AS malzemeKod,
+        ti.malzeme_ad       AS malzemeAd,
+        ti.malzeme_id       AS malzemeId,
+        rk.islem            AS islem,
+        ti.renk_kod         AS varyant1,
+        ti.renk_ad          AS varyant1Aciklama,
+        ti.renk_id          AS varyant1RenkId,
+        SUM(ti.net_miktar)  AS gerekenMiktar,
+        MIN(CASE WHEN ti.durum = N'guncel-degil' THEN 1 ELSE 0 END) AS bayat,
+        MIN(ti.birim)       AS birim
+      FROM tedarik_ihtiyac ti
+      JOIN siparis s          ON s.id = ti.siparis_id
+      LEFT JOIN cari_hesap ch ON ch.id = s.cari_hesap_id
+      JOIN siparis_kalem sk   ON sk.id = ti.siparis_kalem_id
+      LEFT JOIN malzeme mm    ON mm.id = sk.malzeme_id
+      LEFT JOIN recete_kalem rk ON rk.id = ti.recete_kalem_id
+      WHERE ti.tip = N'aksesuar'
+      GROUP BY
+        s.siparis_no, mm.kod, mm.ad, sk.miktar, ch.ad,
+        ti.malzeme_kod,         ti.malzeme_ad,
+        ti.malzeme_id,
+        rk.islem,
+        ti.renk_id, ti.renk_kod, ti.renk_ad
+      ORDER BY s.siparis_no, mm.kod, ti.malzeme_kod, ti.renk_kod
+    `
+
+    return rows.map((r) => ({
+      siparisNo: r.siparisNo,
+      siparisId: r.siparisId ?? null,
+      siparisKalemId: r.siparisKalemId ?? null,
+      modelKod: r.modelKod,
+      modelAd: r.modelAd,
+      siparisMiktar: Number(r.siparisMiktar) || 0,
+      musteriAd: r.musteriAd,
+      malzemeKod: r.malzemeKod,
+      malzemeAd: r.malzemeAd,
+      islem: r.islem,
+      varyant1: r.varyant1,
+      varyant1Aciklama: r.varyant1Aciklama,
+      varyant1RenkId: r.varyant1RenkId,
+      gerekenMiktar: Number(r.gerekenMiktar) || 0,
+      guncelMi: Number(r.bayat ?? 0) === 0,
+      birim: r.birim,
+    }))
+  }
+
+  async planlamaAksesuarHareketler(siparisNo: string, malzemeKod: string) {
     const rows = await this.prisma.$queryRaw<
       {
         irsaliyeId: number

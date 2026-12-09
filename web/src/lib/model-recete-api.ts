@@ -32,6 +32,7 @@ export interface ReceteKalem {
   kullanimYeri: string | null
   miktarBolen: boolean | null
   malzeme?: { id: number; kod: string; ad: string; tip: number; hesapBirimi?: string | null; maliyetGrupKodu?: string | null; maliyetGrup?: { kod: string; ad: string; tur: string } | null }
+  renkSecimleri?: { id: number; renkId: number; renk?: { id: number; kod: string; ad: string } | null }[]
   olculer: ReceteOlcu[]
 }
 
@@ -72,6 +73,7 @@ export interface CreateKalem {
   tedarikHesaplanmayacak?: boolean
   kullanimYeri?: string
   miktarBolen?: boolean
+  renkIds?: number[] | null
 }
 
 export interface CreateOlcu {

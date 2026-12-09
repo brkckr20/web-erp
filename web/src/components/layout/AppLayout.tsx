@@ -117,6 +117,7 @@ const IadeTalepleri = dinamikEkran(() => import('@/components/pages/IadeTalepler
 const KumasPlanlama = dinamikEkran(() => import('@/components/pages/KumasPlanlama'))
 const KumasTedarikRaporu = dinamikEkran(() => import('@/components/pages/KumasTedarikRaporu'))
 const IplikPlanlama = dinamikEkran(() => import('@/components/pages/IplikPlanlama'))
+const AksesuarPlanlama = dinamikEkran(() => import('@/components/pages/AksesuarPlanlama'))
 const IrsaliyeListesi = dinamikEkran(() => import('@/components/pages/IrsaliyeListesi'))
 const EIrsaliyeListesi = dinamikEkran(() => import('@/components/pages/EIrsaliyeListesi'))
 const IrsaliyeKarti = dinamikEkran(() => import('@/components/pages/IrsaliyeKarti'))
@@ -2112,6 +2113,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'iplik-planlama') {
       return <IplikPlanlama onYeniSatinalmaSiparis={openYeniSatinalmaSiparis} onIrsaliyeAc={openIrsaliyeKarti} onFasonTalimat={openFasonTalimat} />
+    }
+    if (tab.key === 'aksesuar-planlama') {
+      return <AksesuarPlanlama onYeniSatinalmaSiparis={openYeniSatinalmaSiparis} onIrsaliyeAc={openIrsaliyeKarti} onFasonTalimat={openFasonTalimat} />
     }
     if (tab.key === 'siparis-karti-yeni') {
       return <SiparisKarti isNew key={`yeni-${yeniSiparisKey}`} onTedarik={openTedarik} onKirliChange={(b) => setKirli(tab.key, b)} />

@@ -13,4 +13,5 @@ export class UpdateKalemDto {
   tedarikHesaplanmayacak?: boolean
   kullanimYeri?: string
   miktarBolen?: boolean
+  renkIds?: number[] | null
 }

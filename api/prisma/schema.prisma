@@ -1507,6 +1507,7 @@ model Renk {
   faturaVaryant2    FaturaKalem[] @relation("FaturaKalemVaryant2Renk")
   faturaBoyahane    FaturaKalem[] @relation("FaturaKalemBoyahaneRenk")
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantRenk")
+  receteKalemRenkleri ReceteKalemRenk[] @relation("ReceteKalemRenkRef")
 
   @@unique([kod, tip])
   @@map("renk")
@@ -1604,9 +1605,22 @@ model ReceteKalem {
 
   recete            ModelRecete? @relation("KalemRecete", fields: [receteId], references: [id], onDelete: Cascade)
   malzeme           Malzeme? @relation("KalemMalzemeRef", fields: [malzemeId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  renkSecimleri     ReceteKalemRenk[] @relation("ReceteKalemRenkSecim")
   olculer           ReceteOlcu[] @relation("OlcuKalem")
 
   @@map("recete_kalem")
+}
+
+model ReceteKalemRenk {
+  id           Int @id @default(autoincrement())
+  receteKalemId Int @map("recete_kalem_id")
+  renkId       Int @map("renk_id")
+
+  kalem ReceteKalem @relation("ReceteKalemRenkSecim", fields: [receteKalemId], references: [id], onDelete: Cascade)
+  renk  Renk        @relation("ReceteKalemRenkRef", fields: [renkId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+
+  @@unique([receteKalemId, renkId])
+  @@map("recete_kalem_renk")
 }
 
 model ReceteOlcu {

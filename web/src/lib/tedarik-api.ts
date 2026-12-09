@@ -247,6 +247,11 @@ export const tedarikApi = {
     api.get<KumasHareketSatiri[]>(
       `/tedarik/planlama/iplik/hareketler?siparisNo=${encodeURIComponent(siparisNo)}&malzemeKod=${encodeURIComponent(malzemeKod)}`,
     ),
+  planlamaAksesuar: () => api.get<KumasPlanlamaSatir[]>('/tedarik/planlama/aksesuar'),
+  planlamaAksesuarHareketler: (siparisNo: string, malzemeKod: string) =>
+    api.get<KumasHareketSatiri[]>(
+      `/tedarik/planlama/aksesuar/hareketler?siparisNo=${encodeURIComponent(siparisNo)}&malzemeKod=${encodeURIComponent(malzemeKod)}`,
+    ),
   karsilamaDepo: (malzemeKod: string, renkKod?: string | null, malzemeId?: number | null) =>
     api.get<KarsilamaDepoSatir[]>(
       `/tedarik/planlama/kumas/depo-stok?malzemeKod=${encodeURIComponent(malzemeKod)}${renkKod ? `&renkKod=${encodeURIComponent(renkKod)}` : ''}${malzemeId ? `&malzemeId=${malzemeId}` : ''}`,

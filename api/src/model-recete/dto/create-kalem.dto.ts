@@ -14,4 +14,5 @@ export class CreateKalemDto {
   tedarikHesaplanmayacak?: boolean
   kullanimYeri?: string
   miktarBolen?: boolean
+  renkIds?: number[] | null
 }

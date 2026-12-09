@@ -18,6 +18,7 @@ export class ModelReceteService {
         kalemler: {
           include: {
             malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } },
+            renkSecimleri: { include: { renk: true } },
             olculer: {
               include: { beden: true },
               orderBy: { beden: { sira: 'asc' } },
@@ -30,7 +31,7 @@ export class ModelReceteService {
     if (!recete) {
       const created = await this.prisma.modelRecete.create({
         data: { malzemeId },
-        include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, olculer: { include: { beden: true } } } } },
+        include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, renkSecimleri: { include: { renk: true } }, olculer: { include: { beden: true } } } } },
       })
       return created
     }
@@ -68,6 +69,7 @@ export class ModelReceteService {
         kalemler: {
           include: {
             malzeme: true,
+            renkSecimleri: { include: { renk: true } },
             olculer: {
               include: { beden: true },
               orderBy: { beden: { sira: 'asc' } },
@@ -87,6 +89,7 @@ export class ModelReceteService {
       orderBy: { sira: 'desc' },
       select: { sira: true },
     })
+    const renkIds = [...new Set((dto.renkIds ?? []).filter((id) => Number.isFinite(id)))]
     return this.prisma.receteKalem.create({
       data: {
         receteId,
@@ -105,13 +108,15 @@ export class ModelReceteService {
         tedarikHesaplanmayacak: dto.tedarikHesaplanmayacak ?? null,
         kullanimYeri: dto.kullanimYeri ?? null,
         miktarBolen: dto.miktarBolen ?? null,
+        ...(renkIds.length ? { renkSecimleri: { create: renkIds.map((renkId) => ({ renkId })) } } : {}),
       },
-      include: { malzeme: true, olculer: { include: { beden: true } } },
+      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, olculer: { include: { beden: true } } },
     })
   }
 
   async updateKalem(id: number, dto: UpdateKalemDto) {
     await this.prisma.receteKalem.findUnique({ where: { id } })
+    const renkIds = dto.renkIds === undefined ? undefined : [...new Set((dto.renkIds ?? []).filter((v) => Number.isFinite(v)))]
     return this.prisma.receteKalem.update({
       where: { id },
       data: {
@@ -129,8 +134,11 @@ export class ModelReceteService {
         tedarikHesaplanmayacak: dto.tedarikHesaplanmayacak,
         kullanimYeri: dto.kullanimYeri,
         miktarBolen: dto.miktarBolen,
+        ...(renkIds !== undefined
+          ? { renkSecimleri: { deleteMany: {}, ...(renkIds.length ? { create: renkIds.map((renkId) => ({ renkId })) } : {}) } }
+          : {}),
       },
-      include: { malzeme: true, olculer: { include: { beden: true } } },
+      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, olculer: { include: { beden: true } } },
     })
   }
 
