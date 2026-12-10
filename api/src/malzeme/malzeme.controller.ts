@@ -38,6 +38,19 @@ export class MalzemeController {
     return this.malzemeService.kopyala(id, dto)
   }
 
+  @Get(':id/sticker-sablon')
+  getStickerSablon(@Param('id', ParseIntPipe) id: number) {
+    return this.malzemeService.getStickerSablon(id)
+  }
+
+  @Put(':id/sticker-sablon')
+  saveStickerSablon(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { items: { bedenId: number; sira: number; deger?: string | null }[] },
+  ) {
+    return this.malzemeService.saveStickerSablon(id, body?.items ?? [])
+  }
+
   @Put(':id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateMalzemeDto) {
     return this.malzemeService.update(id, dto)

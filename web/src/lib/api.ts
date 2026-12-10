@@ -36,7 +36,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       throw new Error('Bu işlem için yetkiniz yok.')
     }
     const body = await res.text()
-    throw new Error(body || `HTTP ${res.status}`)
+    let msg = body || `HTTP ${res.status}`
+    try {
+      const j = JSON.parse(body)
+      if (typeof j?.message === 'string') msg = j.message
+      else if (Array.isArray(j?.message)) msg = j.message.join(', ')
+    } catch {}
+    throw new Error(msg)
   }
   return res.json()
 }

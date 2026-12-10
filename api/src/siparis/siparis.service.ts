@@ -297,8 +297,10 @@ export class SiparisService {
         await this.createChildren(tx, id, kalemler, aciklamalar);
 
         // Kalemler silinip yeni id'lerle yaratıldığı için tedarik kayıtlarını
-        // eski kalemlerden yeni kalemlere taşıyoruz. Siparişten kaldırılan
-        // kalemlerin tedarik kayıtları anlamsız kalacağı için siliniyor.
+        // Sipariş kalemleri yeniden oluşturulduğu için ID'ler değişir; tedarik
+        // kayıtları yeni kalem ID'lerine remap edilir. Sipariş kaydı tedarik silmez:
+        // eşleşmeyen/eski kalem kayıtları bayat işaretlenir. Gerçek senkron
+        // (eklenen/güncellenen/düşen satır) tekrar "Hesapla" ile yapılır.
         const yeniKalemler = await tx.siparisKalem.findMany({
           where: { siparisId: id },
           orderBy: { sira: 'asc' },
@@ -335,21 +337,21 @@ export class SiparisService {
       eslesme.set(e.id, aday.id);
     }
 
-    const yeniIdler = yeni.map((y) => y.id);
-    if (yeniIdler.length) {
-      // Siparişten çıkmış kalemlerin tedarik kayıtlarını temizle
-      await tx.tedarikIhtiyac.deleteMany({
-        where: { siparisId, siparisKalemId: { notIn: yeniIdler } },
-      });
-    } else {
-      await tx.tedarikIhtiyac.deleteMany({ where: { siparisId } });
-    }
-
     for (const [eskiId, yeniId] of eslesme) {
       const degisti = eski.find((e) => e.id === eskiId)!.imza !== yeni.find((y) => y.id === yeniId)!.imza;
       await tx.tedarikIhtiyac.updateMany({
         where: { siparisId, siparisKalemId: eskiId },
         data: { siparisKalemId: yeniId, ...(degisti ? { durum: BAYAT } : {}) },
+      });
+    }
+
+    // Eşleşmeyen (siparişten çıkarılan) kalemlerin tedarik kayıtları silinmez;
+    // bayat işaretlenir. Gerçek temizlik "Hesapla" ile yapılır.
+    const eslesmeyenEskiIdler = eski.filter((e) => !eslesme.has(e.id)).map((e) => e.id);
+    if (eslesmeyenEskiIdler.length) {
+      await tx.tedarikIhtiyac.updateMany({
+        where: { siparisId, siparisKalemId: { in: eslesmeyenEskiIdler } },
+        data: { durum: BAYAT },
       });
     }
 

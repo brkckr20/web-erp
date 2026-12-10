@@ -77,6 +77,7 @@ export class MalzemeService {
     delete data.receteKalemler
     delete data.malzemeBedenler
     delete data.malzemeKumasGruplari
+    delete data.stickerSablonlari
     delete data.markaRef
     delete data.grup
     delete data.kumasTuru
@@ -134,6 +135,42 @@ export class MalzemeService {
   }
 
   /** Modeli reçete/ölçü, beden ve kumaş gruplarıyla birlikte yeni kod/ad ile kopyalar. */
+  async getStickerSablon(malzemeId: number) {
+    await this.findOne(malzemeId)
+    return this.prisma.malzemeStickerSablon.findMany({
+      where: { malzemeId },
+      orderBy: [{ bedenId: 'asc' }, { sira: 'asc' }],
+      select: { bedenId: true, sira: true, deger: true },
+    })
+  }
+
+  async saveStickerSablon(
+    malzemeId: number,
+    items: { bedenId: number; sira: number; deger?: string | null }[],
+  ) {
+    await this.findOne(malzemeId)
+    const cleaned = (items ?? [])
+      .map((i) => ({
+        bedenId: Number(i.bedenId),
+        sira: Number(i.sira),
+        deger: i.deger == null ? null : String(i.deger),
+      }))
+      .filter((i) => Number.isInteger(i.bedenId) && i.bedenId > 0 && Number.isInteger(i.sira) && i.sira >= 1 && i.sira <= 10)
+
+    const dolu = cleaned.filter((i) => i.deger && i.deger.trim() !== '')
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.malzemeStickerSablon.deleteMany({ where: { malzemeId } })
+      if (dolu.length > 0) {
+        await tx.malzemeStickerSablon.createMany({
+          data: dolu.map((i) => ({ malzemeId, bedenId: i.bedenId, sira: i.sira, deger: i.deger })),
+        })
+      }
+    })
+
+    return { ok: true }
+  }
+
   async kopyala(id: number, dto: KopyalaMalzemeDto) {
     const kaynak = await this.prisma.malzeme.findUnique({ where: { id } })
     if (!kaynak) throw new NotFoundException('Model bulunamadı')
@@ -170,6 +207,13 @@ export class MalzemeService {
       if (kumasGruplari.length > 0) {
         await tx.malzemeKumasGrup.createMany({
           data: kumasGruplari.map((g) => ({ malzemeId: yeni.id, kumasGrupId: g.kumasGrupId })),
+        })
+      }
+
+      const stickerSablon = await tx.malzemeStickerSablon.findMany({ where: { malzemeId: id } })
+      if (stickerSablon.length > 0) {
+        await tx.malzemeStickerSablon.createMany({
+          data: stickerSablon.map((s) => ({ malzemeId: yeni.id, bedenId: s.bedenId, sira: s.sira, deger: s.deger })),
         })
       }
 

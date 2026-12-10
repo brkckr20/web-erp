@@ -2004,18 +2004,29 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     }
     const kalemlerOut: IrsaliyeBaslangicKalem[] = []
     for (const k of kaynak) {
+      const hb = String(k.hesapBirimi ?? '').toLowerCase()
       let birim = k.hesapBirimi
-      if (birim === 'brutKg') birim = 'kg'
-      else if (birim === 'brutMt') birim = 'mt'
-      const miktar = hesapMiktariGetir(k)
+      let miktar = 0
+      if (hb === 'kg' || hb === 'brutkg') {
+        birim = 'kg'
+        miktar = hb === 'brutkg' ? (k.brutKg || 0) : (k.kg || 0)
+      } else if (hb === 'mt' || hb === 'brutmt') {
+        birim = 'mt'
+        miktar = hb === 'brutmt' ? (k.brutMt || 0) : (k.mt || 0)
+      } else if (hb === 'adet') {
+        birim = 'adet'
+        miktar = k.adet || 0
+      } else {
+        birim = k.hesapBirimi
+        miktar = hesapMiktariGetir(k)
+      }
       if (!miktar) {
         message.error(`${k.malzemeKod} ${k.malzemeAd} için miktar girilmemiş`)
         return
       }
-      // Brüt miktar da taşınır (miktar = net). Kaynakta brüt yoksa hedefte nete eşitlenir,
-      // böylece fire hesaplanırken negatif fire oluşmaz.
+      // Brüt miktar da taşınır (miktar = net). Kaynakta brüt yoksa hedefte nete eşitlenir.
       const brutMiktar =
-        birim === 'kg' ? (k.brutKg || null) : birim === 'mt' ? (k.brutMt || null) : null
+        birim === 'kg' ? (k.brutKg || k.kg || null) : birim === 'mt' ? (k.brutMt || k.mt || null) : null
       // 202-Fason Talimatı -> 134-Fasona Çıkış: varyant (sipariş rengi) DÜŞÜRÜLÜR.
       // Çıkış ham kumaştır; boyahane kartı dönüşte (11-Fasondan Giriş) seçilir.
       kalemlerOut.push({
@@ -2083,6 +2094,11 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     }
     if (kirli) {
       message.warning('Fişte kaydedilmemiş değişiklikler var, önce kaydedin')
+      return
+    }
+    const plaka = (eIrsaliye.nakliyeciPlaka ?? '').trim().toUpperCase()
+    if (plaka && !/^[0-9]{2}[A-Z]{1,3}[0-9]{2,4}$/.test(plaka)) {
+      message.error('Nakliyeci plakası geçersiz. Örnek format: 20ABC123 (boşluksuz)')
       return
     }
     const iptalMi = eIrsaliye.durum === 'İptal'

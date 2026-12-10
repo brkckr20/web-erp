@@ -3,7 +3,7 @@
 import { Dropdown, Button, App } from 'antd'
 import type { MenuProps } from 'antd'
 import { PlusOutlined, ReloadOutlined, CheckCircleOutlined, ClockCircleOutlined, PlayCircleOutlined, CloseCircleOutlined } from '@ant-design/icons'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, type CSSProperties } from 'react'
 import type { ColDef } from 'ag-grid-community'
 import DataGrid from '@/components/shared/DataGrid'
 import { siparisApi, SIPARIS_DURUM_ETIKET, siparisDurumKodu, type Siparis, type SiparisDurum } from '@/lib/siparis-api'
@@ -231,6 +231,32 @@ export default function SiparisGirisi({ onSelect, onNew, onTedarik }: SiparisGir
     }
   }
 
+  const durumBadgeStyle = (kod: SiparisDurum): CSSProperties => {
+    const base: CSSProperties = {
+      display: 'inline-flex',
+      alignItems: 'center',
+      padding: '1px 8px',
+      borderRadius: 999,
+      fontSize: 11,
+      fontWeight: 600,
+      lineHeight: '18px',
+      border: '1px solid transparent',
+      whiteSpace: 'nowrap',
+    }
+    switch (kod) {
+      case 'bekliyor':
+        return { ...base, color: '#b45309', background: '#fffbeb', borderColor: '#fde68a' }
+      case 'onaylandi':
+        return { ...base, color: '#047857', background: '#ecfdf5', borderColor: '#a7f3d0' }
+      case 'calisiyor':
+        return { ...base, color: '#1d4ed8', background: '#eff6ff', borderColor: '#bfdbfe' }
+      case 'iptal':
+        return { ...base, color: '#b91c1c', background: '#fef2f2', borderColor: '#fecaca' }
+      default:
+        return { ...base, color: '#4b5563', background: '#f3f4f6', borderColor: '#e5e7eb' }
+    }
+  }
+
   const columns = useMemo<ColDef<SiparisRow>[]>(
     () => [
       { headerName: 'Sipariş No', field: 'siparisNo', width: 120, cellClass: 'siparis-no-cell', cellStyle: { color: '#f57c00', fontWeight: 500 } },
@@ -241,7 +267,16 @@ export default function SiparisGirisi({ onSelect, onNew, onTedarik }: SiparisGir
       { headerName: 'Toplam Miktar', field: 'toplamMiktar', width: 110 },
       { headerName: 'Toplam Tutar (Döviz)', field: 'toplamTutarDoviz', flex: 1, minWidth: 150 },
       { headerName: 'Toplam Tutar (TL)', field: 'toplamTutarTL', width: 120, valueFormatter: (p) => `${Number(p.value ?? 0).toFixed(2)} TL` },
-      { headerName: 'Durum', field: 'durum', width: 140 },
+      {
+        headerName: 'Durum',
+        field: 'durum',
+        width: 140,
+        cellRenderer: (p: { value?: string; data?: SiparisRow }) => {
+          const kod = p.data?.durumKodu
+          if (!kod) return p.value ?? ''
+          return <span style={durumBadgeStyle(kod)}>{p.value}</span>
+        },
+      },
       { headerName: 'Açıklama', field: 'aciklama', flex: 1, minWidth: 120 },
       { headerName: 'Kayıt Tarihi', field: 'kayitTarihi', width: 110 },
       { headerName: 'Kayıt Eden', field: 'kayitYapan', width: 110 },

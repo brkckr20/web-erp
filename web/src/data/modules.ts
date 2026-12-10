@@ -117,19 +117,11 @@ export const modules: Module[] = [
         ],
       },
       {
-        title: 'Kesim İşlemleri',
-        items: [
-          { key: 'kesim-emri', label: 'Kesim Kartı', isForm: true },
-          { key: 'iade-talepleri', label: 'İade Talepleri' },
-        ],
-      },
-      {
         title: 'Hareketler',
         items: [
           { key: 'siparis-girisi', label: 'Sipariş Girişi', isForm: true },
           { key: 'model-maliyet-calismalari', label: 'Model Maliyet Çalışmaları', isForm: true },
           { key: 'fason-hareket', label: 'Fason Hareket Fişleri', isForm: true },
-          { key: 'uretim-hareket', label: 'Üretim Hareket Fişleri', isForm: true },
         ],
       },
       {
@@ -146,6 +138,14 @@ export const modules: Module[] = [
           { key: 'kumas-planlama', label: 'Kumaş Planlama' },
           { key: 'iplik-planlama', label: 'İplik Planlama' },
           { key: 'aksesuar-planlama', label: 'Aksesuar Planlama' },
+        ],
+      },
+      {
+        title: 'Kesim & Üretim İşlemleri',
+        items: [
+          { key: 'kesim-emri', label: 'Kesim Kartı', isForm: true },
+          { key: 'iade-talepleri', label: 'İade Talepleri' },
+          { key: 'uretim-hareket', label: 'Üretim Hareket Fişleri', isForm: true },
         ],
       },
       {

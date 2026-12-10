@@ -185,7 +185,24 @@ export class IsEmriService {
   async remove(id: number) {
     await this.findOne(id)
     return this.prisma.$transaction(async (tx) => {
-      await tx.kaliteKontrol.updateMany({ where: { isEmriId: id }, data: { isEmriId: null } })
+      const kkCount = await tx.kaliteKontrol.count({ where: { isEmriId: id } })
+      const barkodlar = await tx.kaliteKontrolKalem.findMany({
+        where: { fis: { isEmriId: id }, barkod: { not: null } },
+        select: { barkod: true },
+      })
+      const barkodList = [...new Set(barkodlar.map((b) => b.barkod).filter((b): b is string => !!b))]
+      let uretimCount = 0
+      if (barkodList.length > 0) {
+        uretimCount = await tx.irsaliyeKalem.count({
+          where: { takipNo: { in: barkodList }, irsaliye: { irsaliyeTipi: '10' } },
+        })
+      }
+      if (kkCount > 0 || uretimCount > 0) {
+        const parcalar: string[] = []
+        if (kkCount > 0) parcalar.push(`${kkCount} kalite kontrol fişi`)
+        if (uretimCount > 0) parcalar.push(`${uretimCount} üretim fişi satırı`)
+        throw new BadRequestException(`Bu iş emrine bağlı ${parcalar.join(' ve ')} var. Önce bağlı kayıtları silin.`)
+      }
       return tx.isEmri.delete({ where: { id } })
     })
   }

@@ -57,7 +57,7 @@ export default function SearchableIslemSelect({
       className={`${widthClass} !text-[11px] ${className ?? ''}`}
       onOpenChange={(open) => { if (open) load() }}
       options={options.map((d) => ({
-        label: d.kod,
+        label: `${d.kod} - ${d.ad}`,
         value: d.kod,
         searchText: `${d.kod} - ${d.ad}`,
       }))}

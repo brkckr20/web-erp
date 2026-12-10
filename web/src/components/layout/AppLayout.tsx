@@ -2118,10 +2118,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       return <AksesuarPlanlama onYeniSatinalmaSiparis={openYeniSatinalmaSiparis} onIrsaliyeAc={openIrsaliyeKarti} onFasonTalimat={openFasonTalimat} />
     }
     if (tab.key === 'siparis-karti-yeni') {
-      return <SiparisKarti isNew key={`yeni-${yeniSiparisKey}`} onTedarik={openTedarik} onKirliChange={(b) => setKirli(tab.key, b)} />
+      return <SiparisKarti isNew key={`yeni-${yeniSiparisKey}`} onTedarik={openTedarik} onModelKartAc={openModelKarti} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key.startsWith('siparis-karti-')) {
-      return <SiparisKarti id={Number(tab.key.replace('siparis-karti-', ''))} onTedarik={openTedarik} onKirliChange={(b) => setKirli(tab.key, b)} />
+      return <SiparisKarti id={Number(tab.key.replace('siparis-karti-', ''))} onTedarik={openTedarik} onModelKartAc={openModelKarti} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'uretim-hareket') {
       return <UretimHareketGirisi />

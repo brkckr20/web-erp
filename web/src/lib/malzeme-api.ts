@@ -77,6 +77,12 @@ export interface Malzeme {
 
 export type MalzemeFormData = Omit<Malzeme, 'id' | 'kumasTuru'>
 
+export interface MalzemeStickerSablonSatir {
+  bedenId: number
+  sira: number
+  deger?: string | null
+}
+
 export const malzemeApi = {
   list: (tip?: number) => {
     const params = tip != null ? `?tip=${tip}` : ''
@@ -89,4 +95,7 @@ export const malzemeApi = {
   update: (id: number, data: Partial<MalzemeFormData>) => api.put<Malzeme>(`/malzeme/${id}`, data),
   delete: (id: number) => api.delete<void>(`/malzeme/${id}`),
   kopyala: (id: number, data: { kod: string; ad: string }) => api.post<Malzeme>(`/malzeme/${id}/kopyala`, data),
+  getStickerSablon: (id: number) => api.get<MalzemeStickerSablonSatir[]>(`/malzeme/${id}/sticker-sablon`),
+  saveStickerSablon: (id: number, items: MalzemeStickerSablonSatir[]) =>
+    api.put<{ ok: boolean }>(`/malzeme/${id}/sticker-sablon`, { items }),
 }

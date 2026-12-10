@@ -205,6 +205,9 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [kopyaKod, setKopyaKod] = useState('')
   const [kopyaAd, setKopyaAd] = useState('')
   const [kopyaLoading, setKopyaLoading] = useState(false)
+  const [stickerSablon, setStickerSablon] = useState<Record<number, string[]>>({})
+  const [stickerModalBedenId, setStickerModalBedenId] = useState<number | null>(null)
+  const [stickerSablonKaydediyor, setStickerSablonKaydediyor] = useState(false)
   // Reçete alt satır değişiklikleri Kaydet ile yazılır (beden seçimi modalı hariç).
   const [kalemKirli, setKalemKirli] = useState(false)
   const { kirli: formKirli, temizle: temizleForm } = useKirli([
@@ -316,9 +319,12 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     else if (isNew) handleYeni()
   }, [kod])
 
-  useEffect(() => {
-    kumasGridApiRef.current?.redrawRows()
-  }, [kumasKalemler])
+  const kumasKalemlerRef = useRef(kumasKalemler)
+  useEffect(() => { kumasKalemlerRef.current = kumasKalemler }, [kumasKalemler])
+  const iplikKalemlerRef = useRef(iplikKalemler)
+  useEffect(() => { iplikKalemlerRef.current = iplikKalemler }, [iplikKalemler])
+  const aksesuarKalemlerRef = useRef(aksesuarKalemler)
+  useEffect(() => { aksesuarKalemlerRef.current = aksesuarKalemler }, [aksesuarKalemler])
 
   useEffect(() => {
     if (!model?.id) {
@@ -378,6 +384,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       } catch {
         setKumasGruplari([])
       }
+      await stickerSablonYukle(malzeme.id)
       if (malzeme.gtipNo) {
         try {
           const gtipList = await gtipApi.list()
@@ -419,6 +426,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setEkList([])
     setSelectedDosya(null)
     setGtipAd(null)
+    setStickerSablon({})
+    setStickerModalBedenId(null)
     temizle()
   }
 
@@ -620,10 +629,10 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setKumasKalemler((prev) => prev.filter((k) => k.key !== key))
   }
 
-  const updateKumasKalem = (key: string, patch: Partial<KumasRow>) => {
+  const updateKumasKalem = useCallback((key: string, patch: Partial<KumasRow>) => {
     setKalemKirli(true)
     setKumasKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
-  }
+  }, [])
 
   const addIplikKalem = () => {
     setKalemKirli(true)
@@ -643,10 +652,10 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setIplikKalemler((prev) => prev.filter((k) => k.key !== key))
   }
 
-  const updateIplikKalem = (key: string, patch: Partial<IplikRow>) => {
+  const updateIplikKalem = useCallback((key: string, patch: Partial<IplikRow>) => {
     setKalemKirli(true)
     setIplikKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
-  }
+  }, [])
 
   const addAksesuarKalem = () => {
     setKalemKirli(true)
@@ -667,12 +676,13 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setAksesuarKalemler((prev) => prev.filter((k) => k.key !== key))
   }
 
-  const updateAksesuarKalem = (key: string, patch: Partial<AksesuarRow>) => {
+  const updateAksesuarKalem = useCallback((key: string, patch: Partial<AksesuarRow>) => {
     setKalemKirli(true)
     setAksesuarKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
-  }
+  }, [])
 
-  const openBedenModal = (rowKey: string, kalemler: KumasRow[] | IplikRow[] | AksesuarRow[]) => {
+  const openBedenModal = useCallback((rowKey: string, tip: 'kumas' | 'iplik' | 'aksesuar') => {
+    const kalemler = tip === 'kumas' ? kumasKalemlerRef.current : tip === 'iplik' ? iplikKalemlerRef.current : aksesuarKalemlerRef.current
     const row = kalemler.find((k) => k.key === rowKey) as KumasRow | IplikRow | AksesuarRow | undefined
     const existing: Record<number, string> = {}
     if (row?.bedenSecimi) {
@@ -686,14 +696,12 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     }
     setBedenModalValues(existing)
     setBedenModalRowKey(rowKey)
-    if (kalemler === kumasKalemler) setBedenModalFor('kumas')
-    else if (kalemler === iplikKalemler) setBedenModalFor('iplik')
-    else setBedenModalFor('aksesuar')
+    setBedenModalFor(tip)
     setBedenModalVisible(true)
-  }
+  }, [])
 
-  const openRenkModal = async (rowKey: string) => {
-    const row = kumasKalemler.find((k) => k.key === rowKey)
+  const openRenkModal = useCallback(async (rowKey: string) => {
+    const row = kumasKalemlerRef.current.find((k) => k.key === rowKey)
     if (!row) return
     setRenkModalRowKey(rowKey)
     setRenkModalSecili(row.renkIds ?? [])
@@ -711,7 +719,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     } finally {
       setRenkModalLoading(false)
     }
-  }
+  }, [renkModalOptions.length, message])
 
   const saveRenkModal = () => {
     if (!renkModalRowKey) return
@@ -722,6 +730,74 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     })
     setRenkModalVisible(false)
     setRenkModalRowKey(null)
+  }
+
+  const STICKER_ADET = 10
+  const bosSticker = () => Array<string>(STICKER_ADET).fill('')
+  const stickerSablonYukle = async (malzemeId: number) => {
+    try {
+      const list = await malzemeApi.getStickerSablon(malzemeId)
+      const map: Record<number, string[]> = {}
+      for (const s of list) {
+        if (!map[s.bedenId]) map[s.bedenId] = bosSticker()
+        if (s.sira >= 1 && s.sira <= STICKER_ADET) map[s.bedenId][s.sira - 1] = s.deger ?? ''
+      }
+      setStickerSablon(map)
+    } catch {
+      setStickerSablon({})
+    }
+  }
+  const stickerDegerleri = (bedenId: number) => stickerSablon[bedenId] ?? bosSticker()
+  const [stickerModalSnapshot, setStickerModalSnapshot] = useState<string[] | null>(null)
+  const [stickerModalLastEdited, setStickerModalLastEdited] = useState(0)
+  const stickerModalAc = (bedenId: number) => {
+    setStickerModalSnapshot([...(stickerSablon[bedenId] ?? bosSticker())])
+    setStickerModalLastEdited(0)
+    setStickerModalBedenId(bedenId)
+  }
+  const stickerDegerGuncelle = (bedenId: number, index: number, value: string) => {
+    setStickerModalLastEdited(index)
+    setStickerSablon((prev) => {
+      const values = [...(prev[bedenId] ?? bosSticker())]
+      values[index] = value
+      return { ...prev, [bedenId]: values }
+    })
+  }
+  const stickerTumuneUygula = () => {
+    if (stickerModalBedenId == null) return
+    const values = stickerSablon[stickerModalBedenId] ?? bosSticker()
+    const deger = values[stickerModalLastEdited] ?? ''
+    setStickerSablon((prev) => ({ ...prev, [stickerModalBedenId]: Array<string>(STICKER_ADET).fill(deger) }))
+  }
+  const stickerSablonKaydet = async (kapat = false) => {
+    if (!model?.id) { message.warning('Önce modeli kaydedin'); return }
+    setStickerSablonKaydediyor(true)
+    try {
+      const items: { bedenId: number; sira: number; deger: string }[] = []
+      for (const b of bedenler) {
+        const values = stickerSablon[b.bedenId] ?? bosSticker()
+        values.forEach((deger, i) => items.push({ bedenId: b.bedenId, sira: i + 1, deger }))
+      }
+      await malzemeApi.saveStickerSablon(model.id, items)
+      await stickerSablonYukle(model.id)
+      if (kapat) {
+        setStickerModalBedenId(null)
+        setStickerModalSnapshot(null)
+      } else {
+        message.success('Sticker şablonu kaydedildi')
+      }
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Sticker şablonu kaydedilemedi')
+    } finally {
+      setStickerSablonKaydediyor(false)
+    }
+  }
+  const stickerModalIptal = () => {
+    if (stickerModalBedenId != null && stickerModalSnapshot) {
+      setStickerSablon((prev) => ({ ...prev, [stickerModalBedenId]: [...stickerModalSnapshot] }))
+    }
+    setStickerModalBedenId(null)
+    setStickerModalSnapshot(null)
   }
 
   const saveBedenModal = async () => {
@@ -1431,7 +1507,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         p.data ? (
           <span
             className="!text-[11px] !text-blue-600 !cursor-pointer !underline !underline-offset-2"
-            onClick={() => openBedenModal(p.data.key, kumasKalemler)}
+            onClick={() => openBedenModal(p.data.key, 'kumas')}
           >
             {(() => {
               if (!p.data.bedenSecimi) return 'Miktar Gir'
@@ -1460,7 +1536,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           />
         ) : null,
     },
-  ], [kumasGruplari, kumasKalemler])
+  ], [kumasGruplari, updateKumasKalem, openRenkModal, openBedenModal])
 
   const iplikColDefs = useMemo<ColDef<IplikRow>[]>(() => [
     {
@@ -1539,7 +1615,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         p.data ? (
           <span
             className="!text-[11px] !text-blue-600 !cursor-pointer !underline !underline-offset-2"
-            onClick={() => openBedenModal(p.data.key, iplikKalemler)}
+            onClick={() => openBedenModal(p.data.key, 'iplik')}
           >
             {(() => {
               if (!p.data.bedenSecimi) return 'Miktar Gir'
@@ -1552,7 +1628,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           </span>
         ) : null,
     },
-  ], [kumasGruplari, iplikKalemler])
+  ], [kumasGruplari, updateIplikKalem, openBedenModal])
 
   const aksesuarColDefs = useMemo<ColDef<AksesuarRow>[]>(() => [
     {
@@ -1631,7 +1707,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         p.data ? (
           <span
             className="!text-[11px] !text-blue-600 !cursor-pointer !underline !underline-offset-2"
-            onClick={() => openBedenModal(p.data.key, aksesuarKalemler)}
+            onClick={() => openBedenModal(p.data.key, 'aksesuar')}
           >
             {(() => {
               if (!p.data.bedenSecimi) return 'Miktar Gir'
@@ -1661,7 +1737,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         ) : null,
       sortable: false, resizable: false,
     },
-  ], [kumasGruplari, aksesuarKalemler])
+  ], [kumasGruplari, updateAksesuarKalem, openBedenModal])
 
   const kumasContent = (
     <div className="!flex !flex-col !h-full">
@@ -1852,6 +1928,60 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     [orderRows],
   )
 
+  const stickerSablonRow = useMemo(() => [{ key: 'sablon', label: 'Model Sticker' }], [])
+  const stickerSablonColDefs = useMemo<ColDef<any>[]>(() => [
+    { headerName: 'Şablon', field: 'label', width: 140, minWidth: 120, pinned: 'left', sortable: false, filter: false },
+    ...bedenler.map((b) => ({
+      headerName: b.beden.kod,
+      field: `b_${b.bedenId}`,
+      width: 100,
+      minWidth: 80,
+      sortable: false,
+      filter: false,
+      cellClass: '!p-1 !cursor-pointer',
+      cellRenderer: (p: any) => {
+        const values = stickerSablon[b.bedenId] ?? Array<string>(STICKER_ADET).fill('')
+        const dolu = values.filter((v) => v && v.trim() !== '').length
+        return (
+          <div className="!flex !items-center !justify-center !gap-1 !h-full">
+            <span className={`!inline-block !w-2 !h-2 !rounded-full ${dolu > 0 ? '!bg-[#FF9933]' : '!bg-gray-200'}`} />
+            <span className="!text-[11px] !text-gray-500">{dolu > 0 ? `${dolu}/${STICKER_ADET}` : ''}</span>
+          </div>
+        )
+      },
+    })),
+  ], [bedenler, stickerSablon])
+
+  const stickerContent = (
+    <div className="!p-3 !flex !flex-col !gap-2 !h-full">
+      <div className="!flex !items-center !justify-between !gap-2">
+        <span className="!text-[10px] !text-gray-500">Beden hücresine çift tıklayarak sticker şablonunu düzenleyin</span>
+      </div>
+      {bedenler.length === 0 ? (
+        <div className="!text-[11px] !text-gray-400 !py-6">Önce modele beden ekleyin</div>
+      ) : (
+        <div style={{ height: 120, width: '100%' }}>
+          <AgGridReact
+            rowData={stickerSablonRow}
+            columnDefs={stickerSablonColDefs}
+            theme={antGridTheme}
+            localeText={agGridLocaleTR}
+            headerHeight={28}
+            rowHeight={40}
+            getRowId={(p) => p.data.key}
+            defaultColDef={{ resizable: true, sortable: false, filter: false }}
+            onCellDoubleClicked={(e) => {
+              const field = e.colDef.field
+              if (!field || !field.startsWith('b_')) return
+              const bedenId = Number(field.slice(2))
+              if (bedenId) stickerModalAc(bedenId)
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+
   const orderContent = (
     <div className="!p-3">
       <div className="!flex !justify-end !mb-1">
@@ -1973,6 +2103,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               { key: 'genel', label: 'Genel', children: genelContent },
               { key: 'olcu', label: 'Ölçü Tablosu', children: olcuContent },
               { key: 'recete', label: 'Reçete Detayı', children: receteContent },
+              { key: 'sticker', label: 'Sticker Detayları', children: stickerContent },
               { key: 'order', label: 'Order Bilgileri', children: orderContent },
               { key: 'ekler', label: 'Ekler', children: eklerContent },
             ]}
@@ -2159,6 +2290,34 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           })()}
           <div className="!mt-2 !text-[10px] !text-gray-500">Seçili: {renkModalSecili.length}</div>
         </div>
+      </Modal>
+      <Modal
+        title={<span className="!text-[11px] !font-semibold">Sticker Şablonu — {bedenler.find((b) => b.bedenId === stickerModalBedenId)?.beden.kod ?? ''}</span>}
+        open={stickerModalBedenId != null}
+        onCancel={stickerModalIptal}
+        footer={[
+          <Button key="tumu" size="small" onClick={stickerTumuneUygula} className="!text-[11px]">Tümüne Uygula</Button>,
+          <Button key="iptal" size="small" onClick={stickerModalIptal} className="!text-[11px]">İptal</Button>,
+          <Button key="tamam" size="small" type="primary" onClick={() => stickerSablonKaydet(true)} loading={stickerSablonKaydediyor} className="!text-[11px]">Tamam</Button>,
+        ]}
+        width={480}
+      >
+        {stickerModalBedenId != null && (
+          <div className="!flex !flex-col !gap-2 !max-h-[60vh] !overflow-auto">
+            {Array.from({ length: STICKER_ADET }, (_, i) => (
+              <div key={i} className="!flex !items-center !gap-3">
+                <span className="!w-24 !text-[11px] !font-semibold !text-[#333] !shrink-0">Sticker-{i + 1}</span>
+                <Input
+                  size="small"
+                  value={stickerDegerleri(stickerModalBedenId)[i] ?? ''}
+                  onChange={(e) => stickerDegerGuncelle(stickerModalBedenId, i, e.target.value)}
+                  className="!text-[11px]"
+                  placeholder={`Sticker-${i + 1} değeri`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </Modal>
       <RaporSecimModal
         open={raporModalAcik}

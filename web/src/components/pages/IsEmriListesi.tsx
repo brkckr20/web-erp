@@ -1,8 +1,8 @@
 'use client'
 
-import { Tag, Dropdown, Button } from 'antd'
+import { Tag, Dropdown, Button, App } from 'antd'
 import type { MenuProps } from 'antd'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, ReloadOutlined, DeleteOutlined } from '@ant-design/icons'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import type { ColDef, CellDoubleClickedEvent, CellContextMenuEvent, SelectionChangedEvent } from 'ag-grid-community'
 import DataGrid from '@/components/shared/DataGrid'
@@ -37,6 +37,7 @@ const mapIsEmri = (d: IsEmri): IsEmriRow => ({
 })
 
 export default function IsEmriListesi({ onSelect, onNew }: IsEmriListesiProps) {
+  const { modal, message } = App.useApp()
   const yeniIzinli = useYeniYetkisi().izinli
   const [data, setData] = useState<IsEmriRow[]>([])
   const [selectedRow, setSelectedRow] = useState<string | null>(null)
@@ -55,6 +56,27 @@ export default function IsEmriListesi({ onSelect, onNew }: IsEmriListesiProps) {
     load()
   }, [load])
 
+  const handleSil = useCallback(() => {
+    const row = data.find((d) => d.key === selectedRow)
+    if (!row) return
+    modal.confirm({
+      title: 'İş Emri Sil',
+      content: `${row.isEmriNo} nolu iş emrini silmek istediğinize emin misiniz?`,
+      okText: 'Evet, sil',
+      okButtonProps: { danger: true },
+      cancelText: 'Vazgeç',
+      onOk: async () => {
+        try {
+          await isEmriApi.remove(row.id)
+          message.success('İş emri silindi')
+          load()
+        } catch (err: any) {
+          message.error(err?.message || 'Silme sırasında hata oluştu')
+        }
+      },
+    })
+  }, [data, selectedRow, modal, message, load])
+
   const contextMenuItems: MenuProps['items'] = [
     { key: 'yeni', label: 'Yeni', icon: <PlusOutlined />, disabled: !yeniIzinli, onClick: () => onNew?.() },
     {
@@ -67,7 +89,7 @@ export default function IsEmriListesi({ onSelect, onNew }: IsEmriListesiProps) {
       },
     },
     { type: 'divider' },
-    { key: 'pasif', label: 'Pasif Yap', disabled: !selectedRow },
+    { key: 'sil', label: 'Sil', danger: true, disabled: !selectedRow, onClick: handleSil },
   ]
 
   const columns = useMemo<ColDef<IsEmriRow>[]>(
@@ -138,6 +160,16 @@ export default function IsEmriListesi({ onSelect, onNew }: IsEmriListesiProps) {
               className="!text-[12px] !h-7"
             />
             <YeniButonu onClick={onNew} className="!text-[12px] !h-7" />
+            <Button
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={handleSil}
+              disabled={!selectedRow}
+              className="!text-[12px] !h-7"
+            >
+              Sil
+            </Button>
           </div>
         </div>
 

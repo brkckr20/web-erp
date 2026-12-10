@@ -228,8 +228,8 @@ export default function IsEmriKarti({ isNew, kod, onKirliChange }: IsEmriKartiPr
           await isEmriApi.remove(id)
           message.success('İş emri silindi')
           handleYeni()
-        } catch {
-          message.error('Silme sırasında hata oluştu')
+        } catch (err: any) {
+          message.error(err?.message || 'Silme sırasında hata oluştu')
         } finally {
           setSaving(false)
         }

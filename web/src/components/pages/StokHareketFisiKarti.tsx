@@ -590,11 +590,12 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
 
       // KK'dan gelen üretim satırları sunucuda siparişe otomatik bağlanır (10 fiş).
       const tahsis = kaydedilen?.tahsis
-      if (tahsis && (tahsis.baglanan > 0 || tahsis.belirsiz > 0)) {
+      if (tahsis && (tahsis.baglanan > 0 || tahsis.belirsiz > 0 || tahsis.dagitilan > 0)) {
+        const dagitimNot = tahsis.dagitilan > 0 ? `, ${tahsis.dagitilan} satır siparişlere oransal dağıtıldı` : ''
         const belirsizNot = tahsis.belirsiz > 0
-          ? `, ${tahsis.belirsiz} satır belirsiz (aynı malzemeye birden fazla sipariş kalemi) — Kumaş Planlama'dan elle tahsis edin`
+          ? `, ${tahsis.belirsiz} satır belirsiz (açık ihtiyaç bulunamadı) — Kumaş Planlama'dan elle tahsis edin`
           : ''
-        message.info(`Otomatik sipariş tahsisi: ${tahsis.baglanan} satır bağlandı${belirsizNot}`)
+        message.info(`Otomatik sipariş tahsisi: ${tahsis.baglanan} satır işlendi${dagitimNot}${belirsizNot}`)
       }
     } catch (err: any) {
       message.error('Hata: ' + (err?.message || err))

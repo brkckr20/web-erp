@@ -224,24 +224,46 @@ export class IrsaliyeService {
    * siparis_kalem_id ile bağlanır; Kumaş Planlama bu satırı "Ham Stok" sayar.
    * Aday kalemler tedarik_ihtiyac'tan gelir: siparis_kalem.malzeme_id MODEL
    * malzemesidir, kumaş satırını tutmaz.
-   * Birden fazla eşleşme varsa yanlış siparişe bağlamamak için dokunulmaz (elle tahsis).
+   * Birden fazla eşleşme varsa miktar, aday kalemlerin açık ihtiyacına oransal
+   * stok_tahsis kayıtlarına bölünür (fazla dahil tamamı dağıtılır; maliyet izi korunur).
    * Zaten bağlı ve malzemesi tutan satırlar korunur.
    */
   async sipariseTahsisEt(
     tx: Prisma.TransactionClient,
     irsaliyeId: number,
     varsayilanIsEmriId?: number | null,
-  ): Promise<{ baglanan: number; belirsiz: number }> {
-    const sonuc = { baglanan: 0, belirsiz: 0 }
+  ): Promise<{ baglanan: number; belirsiz: number; dagitilan: number }> {
+    const sonuc = { baglanan: 0, belirsiz: 0, dagitilan: 0 }
     const fis = await tx.irsaliye.findUnique({
       where: { id: irsaliyeId },
       select: {
         irsaliyeTipi: true,
         tamamlandi: true,
-        kalemler: { select: { id: true, malzemeId: true, takipNo: true, siparisKalemId: true } },
+        kalemler: {
+          select: {
+            id: true, malzemeId: true, takipNo: true, siparisKalemId: true,
+            olcuBirimi: true, miktar: true, netMetre: true, brutMetre: true, netAgirlik: true, brutAgirlik: true, adet: true,
+          },
+        },
       },
     })
     if (!fis || fis.irsaliyeTipi !== '10' || !fis.tamamlandi || fis.kalemler.length === 0) return sonuc
+
+    const sayi = (v: unknown) => (v == null ? 0 : Number(v) || 0)
+    const yuvarla = (n: number) => Math.round(n * 1e6) / 1e6
+    const kalemMiktar = (k: any) => {
+      const mt = yuvarla(sayi(k.netMetre) || sayi(k.brutMetre))
+      if (mt > 0) return { miktar: mt, birim: 'MT' as const }
+      const b = String(k.olcuBirimi ?? '').toLowerCase()
+      if (b.includes('adet')) {
+        const adet = yuvarla(sayi(k.adet) || sayi(k.miktar))
+        return { miktar: adet, birim: 'ADET' as const }
+      }
+      const kg = yuvarla(sayi(k.netAgirlik) || sayi(k.brutAgirlik) || sayi(k.miktar))
+      if (kg > 0) return { miktar: kg, birim: 'KG' as const }
+      const adet = yuvarla(sayi(k.adet) || sayi(k.miktar))
+      return { miktar: adet, birim: 'ADET' as const }
+    }
 
     // Mevcut bağlar: siparişi de taşınır, satırın malzemesi değişmişse bağ tazelenir.
     const bagliIds = [
@@ -319,6 +341,56 @@ export class IrsaliyeService {
       return adaylar
     }
 
+    const acikDagitimHedefleri = async (
+      siparisId: number,
+      malzemeId: number,
+      adayKalemIds: number[],
+      birim: 'KG' | 'MT' | 'ADET',
+    ) => {
+      const rows = await tx.tedarikIhtiyac.findMany({
+        where: { siparisId, malzemeId, siparisKalemId: { in: adayKalemIds } },
+        select: { siparisKalemId: true, netMiktar: true, birim: true, malzemeKod: true, renkId: true },
+      })
+      const birimUygun = (b: string | null | undefined) => {
+        const x = String(b ?? '').toLowerCase()
+        if (birim === 'KG') return x.includes('kg')
+        if (birim === 'ADET') return x.includes('adet')
+        return !x.includes('kg') && !x.includes('adet')
+      }
+      const secilenRows = rows.some((r) => birimUygun(r.birim)) ? rows.filter((r) => birimUygun(r.birim)) : rows
+      // Renk bazında dağıt: planlama tahsisi siparisKalem+malzeme+renkId ile okur.
+      const byRenk = new Map<string, { siparisKalemId: number; renkId: number | null; gereken: number }>()
+      for (const r of secilenRows) {
+        const key = `${r.siparisKalemId}:${r.renkId ?? 0}`
+        const g = byRenk.get(key) ?? { siparisKalemId: r.siparisKalemId, renkId: r.renkId ?? null, gereken: 0 }
+        g.gereken = yuvarla(g.gereken + sayi(r.netMiktar))
+        if (g.renkId == null && r.renkId != null) g.renkId = r.renkId
+        byRenk.set(key, g)
+      }
+      const siparisKalemler = await tx.siparisKalem.findMany({
+        where: { id: { in: adayKalemIds } },
+        select: { id: true, siparis: { select: { siparisNo: true } }, malzeme: { select: { kod: true } } },
+      })
+      const skMap = new Map(siparisKalemler.map((s) => [s.id, s]))
+      const hedefler: { siparisKalemId: number; siparisNo: string | null; modelKod: string | null; renkId: number | null; gereken: number; acik: number }[] = []
+      for (const kalemId of adayKalemIds) {
+        for (const [key, g] of byRenk.entries()) {
+          if (!key.startsWith(`${kalemId}:`)) continue
+          const gereken = yuvarla(g.gereken)
+          if (gereken <= 0) continue
+          const tahsisAgg = await tx.stokTahsis.aggregate({
+            where: { siparisKalemId: kalemId, malzemeId, renkId: g.renkId ?? undefined },
+            _sum: { miktar: true },
+          })
+          const tahsisli = yuvarla(sayi(tahsisAgg._sum.miktar))
+          const acik = yuvarla(Math.max(0, gereken - tahsisli))
+          const sk = skMap.get(kalemId)
+          hedefler.push({ siparisKalemId: kalemId, siparisNo: sk?.siparis?.siparisNo ?? null, modelKod: sk?.malzeme?.kod ?? null, renkId: g.renkId, gereken, acik })
+        }
+      }
+      return hedefler
+    }
+
     for (const k of fis.kalemler) {
       if (k.malzemeId == null) continue
 
@@ -334,17 +406,48 @@ export class IrsaliyeService {
       const adaylar = siparisId != null ? await adayKalemler(siparisId, k.malzemeId) : []
 
       if (adaylar.length === 1) {
-        await tx.irsaliyeKalem.update({
-          where: { id: k.id },
-          data: { siparisKalemId: adaylar[0] },
-        })
+        if (k.siparisKalemId !== adaylar[0]) {
+          await tx.irsaliyeKalem.update({ where: { id: k.id }, data: { siparisKalemId: adaylar[0] } })
+        }
         sonuc.baglanan += 1
       } else if (adaylar.length > 1) {
-        // Belirsiz eşleşme: eski (artık tutmayan) bağ varsa temizlenir, elle tahsise bırakılır.
+        // Birden fazla aday: tek siparisKalemId'ye bağlanamaz; miktarı oransal stok_tahsis'e böl.
         if (k.siparisKalemId != null) {
           await tx.irsaliyeKalem.update({ where: { id: k.id }, data: { siparisKalemId: null } })
         }
-        sonuc.belirsiz += 1
+        const mevcutTahsis = await tx.stokTahsis.count({ where: { irsaliyeKalemId: k.id } })
+        if (mevcutTahsis > 0) {
+          sonuc.dagitilan += 1
+          continue
+        }
+        const km = kalemMiktar(k)
+        const hedefler = await acikDagitimHedefleri(siparisId!, k.malzemeId, adaylar, km.birim)
+        const bazToplam = hedefler.reduce((s, h) => s + (h.acik > 0 ? h.acik : h.gereken), 0)
+        if (km.miktar > 0 && bazToplam > 0 && hedefler.length > 0) {
+          let kalan = km.miktar
+          for (let i = 0; i < hedefler.length; i++) {
+            const h = hedefler[i]
+            const agirlik = h.acik > 0 ? h.acik : h.gereken
+            const pay = i === hedefler.length - 1 ? kalan : yuvarla((km.miktar * agirlik) / bazToplam)
+            kalan = yuvarla(kalan - pay)
+            if (pay <= 0) continue
+            await tx.stokTahsis.create({
+              data: {
+                irsaliyeKalemId: k.id,
+                siparisKalemId: h.siparisKalemId,
+                malzemeId: k.malzemeId,
+                renkId: h.renkId,
+                siparisNo: h.siparisNo,
+                modelKod: h.modelKod,
+                miktar: new Prisma.Decimal(pay),
+              },
+            })
+          }
+          sonuc.baglanan += 1
+          sonuc.dagitilan += 1
+        } else {
+          sonuc.belirsiz += 1
+        }
       } else if (k.siparisKalemId != null) {
         await tx.irsaliyeKalem.update({ where: { id: k.id }, data: { siparisKalemId: null } })
       }

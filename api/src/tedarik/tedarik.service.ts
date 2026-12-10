@@ -856,9 +856,11 @@ export class TedarikService {
               : 'HAM_BOYA'
           : acikOran <= 0.05
             ? 'STOK'
-            : freeMiktar > 0
-              ? 'FREE_TAHSIS'
-              : 'TEMIN'
+            : boyadaBekleyen >= acikMiktar - 0.00005
+              ? 'BOYADA'
+              : freeMiktar > 0
+                ? 'FREE_TAHSIS'
+                : 'TEMIN'
       return {
         siparisNo: s.siparisNo,
         musteriSiparisNo: s.musteriSiparisNo,

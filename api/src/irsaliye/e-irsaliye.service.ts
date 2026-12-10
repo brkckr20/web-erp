@@ -427,6 +427,10 @@ export class EIrsaliyeService {
     if (!E_IRSALIYE_TIPLERI.has(String(fis.irsaliyeTipi))) {
       throw new BadRequestException('e-İrsaliye bu fiş tipinde oluşturulmaz')
     }
+    const plaka = String((fis as any).nakliyeciPlaka ?? '').trim().toUpperCase()
+    if (plaka && !/^[0-9]{2}[A-Z]{1,3}[0-9]{2,4}$/.test(plaka)) {
+      throw new BadRequestException('Nakliyeci plakası geçersiz. Örnek format: 20ABC123 (boşluksuz)')
+    }
     // yenile=true: gönderilmemiş belge, aynı belge no ve ETTN korunarak güncel fişten üretilir.
     // İptal edilmiş belge yok sayılır: oluşturma yeni belge no ve ETTN alır.
     const yenile = body?.yenile === true

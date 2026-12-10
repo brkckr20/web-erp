@@ -17,6 +17,7 @@ import { modelBedenApi, type ModelBeden } from '@/lib/model-beden-api'
 import { modelKumasGrupApi, type ModelKumasGrup } from '@/lib/model-kumas-grup-api'
 import { numaratorApi } from '@/lib/numarator-api'
 import { parametreApi } from '@/lib/parametre-api'
+import { malzemeApi } from '@/lib/malzeme-api'
 import { siparisApi, SIPARIS_DURUM_ETIKET, siparisDurumKodu, type SiparisKalem, type SiparisRenk, type SiparisDurum } from '@/lib/siparis-api'
 import { barkodApi } from '@/lib/barkod-api'
 import { tedarikApi, type TedarikOzet } from '@/lib/tedarik-api'
@@ -112,6 +113,7 @@ interface SiparisKartiProps {
   id?: number
   onTedarik?: (tip: 'kumas' | 'iplik' | 'aksesuar', id: number, siparisNo: string) => void
   onKirliChange?: (kirli: boolean) => void
+  onModelKartAc?: (kod: string) => void
 }
 
 function imzaSayi(v: string | number | null | undefined): string {
@@ -253,7 +255,7 @@ const SIPARIS_DURUM_RENK: Record<SiparisDurum, string> = {
 
 type AltTabKey = 'renkBeden' | 'fiyat' | 'renkBedenAciklama' | 'renkBedenBarkod' | 'sticker'
 
-export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange }: SiparisKartiProps) {
+export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onModelKartAc }: SiparisKartiProps) {
   const { message, modal } = App.useApp()
   const { kullanici } = useAuth()
   const kayitYapan = kullanici ? `${kullanici.kod} - ${kullanici.ad}` : ''
@@ -1030,26 +1032,26 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   ]
 }, [modelBedenler])
 
-const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
-  const bedenStickerCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
-    headerName: b.beden.kod,
-    field: `sticker.${b.bedenId}`,
-    width: 90,
-    minWidth: 70,
-    sortable: false,
-    filter: false,
-    cellClass: '!p-1 !cursor-pointer',
-    cellRenderer: (p: { data: RenkBedenRow }) => {
-      const values = stickerData[p.data.key]?.[b.bedenId]
-      const dolu = (values ?? []).filter((v) => v && v.trim() !== '').length
-      return (
-        <div className="!flex !items-center !justify-center !gap-1 !h-full">
-          <span className={`!inline-block !w-2 !h-2 !rounded-full ${dolu > 0 ? '!bg-[#FF9933]' : '!bg-gray-200'}`} />
-          <span className="!text-[11px] !text-gray-500">{dolu > 0 ? `${dolu}/10` : ''}</span>
-        </div>
-      )
-    },
-  }))
+  const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
+    const bedenStickerCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
+      headerName: b.beden.kod,
+      colId: `sticker.${b.bedenId}`,
+      width: 90,
+      minWidth: 70,
+      sortable: false,
+      filter: false,
+      cellClass: '!p-1 !cursor-pointer',
+      cellRenderer: (p: { data: RenkBedenRow }) => {
+        const values = stickerData[p.data.key]?.[b.bedenId]
+        const dolu = (values ?? []).filter((v) => v && v.trim() !== '').length
+        return (
+          <div className="!flex !items-center !justify-center !gap-1 !h-full">
+            <span className={`!inline-block !w-2 !h-2 !rounded-full ${dolu > 0 ? '!bg-[#FF9933]' : '!bg-gray-200'}`} />
+            <span className="!text-[11px] !text-gray-500">{dolu > 0 ? `${dolu}/10` : ''}</span>
+          </div>
+        )
+      },
+    }))
 
   return [
     {
@@ -1516,8 +1518,8 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   }
 
   const handleStickerCellDoubleClicked = (e: CellDoubleClickedEvent<RenkBedenRow>) => {
-    const field = e.colDef.field
-    if (!field || !field.startsWith('sticker.')) return
+    const field = (e.colDef.field as string | undefined) ?? e.colDef.colId
+    if (!field || !field.startsWith('sticker.') || !e.data) return
     const bedenId = Number(field.split('.')[1])
     setStickerModal({ rowKey: e.data.key, bedenId })
   }
@@ -1532,6 +1534,46 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       bedenler[bedenId] = values
       return { ...prev, [rowKey]: bedenler }
     })
+  }
+
+  const handleModeldenStickerAktar = async () => {
+    if (!stickerModal) return
+    if (!selectedModel?.malzemeId) {
+      message.warning('Önce bir model seçin')
+      return
+    }
+    const { rowKey, bedenId } = stickerModal
+    try {
+      const list = await malzemeApi.getStickerSablon(selectedModel.malzemeId)
+      const sablon = Array<string>(STICKER_ADET).fill('')
+      for (const s of list) {
+        if (s.bedenId === bedenId && s.sira >= 1 && s.sira <= STICKER_ADET) sablon[s.sira - 1] = s.deger ?? ''
+      }
+      const doluVar = sablon.some((v) => v && v.trim() !== '')
+      if (!doluVar) {
+        message.info('Bu beden için modelde sticker şablonu yok')
+        return
+      }
+      let aktarilan = 0
+      setStickerData((prev) => {
+        const bedenler = { ...(prev[rowKey] ?? {}) }
+        const mevcut = [...(bedenler[bedenId] ?? Array<string>(STICKER_ADET).fill(''))]
+        for (let i = 0; i < STICKER_ADET; i++) {
+          const hedefBos = !mevcut[i] || mevcut[i].trim() === ''
+          const kaynakDolu = sablon[i] && sablon[i].trim() !== ''
+          if (hedefBos && kaynakDolu) {
+            mevcut[i] = sablon[i]
+            aktarilan++
+          }
+        }
+        bedenler[bedenId] = mevcut
+        return { ...prev, [rowKey]: bedenler }
+      })
+      if (aktarilan > 0) message.success(`${aktarilan} sticker değeri modelden aktarıldı`)
+      else message.info('Aktarılacak boş alan yok (mevcut değerler korundu)')
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Sticker şablonu alınamadı')
+    }
   }
 
   const removeRenkBedenRow = (key: string) =>
@@ -1549,6 +1591,8 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   })
 
   const tedarikMenuItems: MenuProps['items'] = [
+    { key: 'model-karti', label: 'Model Kartı', disabled: !selectedModel?.modelKod || !onModelKartAc },
+    { type: 'divider' },
     {
       key: 'tedarik',
       label: 'Tedarik İşlemleri',
@@ -1596,6 +1640,10 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   ]
 
   const handleTedarikMenuClick: MenuProps['onClick'] = async ({ key }) => {
+    if (key === 'model-karti') {
+      if (selectedModel?.modelKod && onModelKartAc) onModelKartAc(selectedModel.modelKod)
+      return
+    }
     if (key.startsWith('siparis-durum:')) {
       if (!aktifId) {
         message.warning('Önce siparişi kaydedin')
@@ -2045,6 +2093,7 @@ const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
           stickerData={stickerData}
           onValueChange={handleStickerValueChange}
           onClose={() => setStickerModal(null)}
+          onModeldenAktar={handleModeldenStickerAktar}
         />}
         <RaporSecimModal
           open={raporModalAcik}
@@ -2128,6 +2177,7 @@ interface StickerModalComponentProps {
   stickerData: Record<string, Record<number, string[]>>
   onValueChange: (index: number, value: string) => void
   onClose: () => void
+  onModeldenAktar: () => void
 }
 
 function StickerModalComponent({
@@ -2138,6 +2188,7 @@ function StickerModalComponent({
   stickerData,
   onValueChange,
   onClose,
+  onModeldenAktar,
 }: StickerModalComponentProps) {
   const row = renkBedenRows.find((r) => r.key === modal.rowKey)
   const v = row?.renkler[Object.keys(row.renkler)[0] as unknown as number]
@@ -2158,6 +2209,9 @@ function StickerModalComponent({
       title={`Sticker Detayları — ${v?.renkAd || 'Renk seçilmedi'} / ${beden?.beden.kod ?? ''}`}
       onCancel={onClose}
       footer={[
+        <Button key="modelden" size="small" onClick={onModeldenAktar} className="!text-[11px]">
+          Modelden Aktar
+        </Button>,
         <Button key="tumu" size="small" onClick={handleTumuneUygula} className="!text-[11px]">
           Tümüne Uygula
         </Button>,
