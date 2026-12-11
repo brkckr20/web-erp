@@ -1525,7 +1525,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
                   columnDefs={kolonDefs}
                   theme={antTheme}
                   headerHeight={32}
-                  rowHeight={30}
+                  rowHeight={26}
                   rowSelection={{ mode: 'multiRow' }}
                   getRowId={(p) => p.data.key}
                   localeText={agGridLocaleTR}

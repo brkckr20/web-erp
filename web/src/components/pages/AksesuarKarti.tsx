@@ -665,7 +665,7 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
           theme={antGridTheme}
           localeText={agGridLocaleTR}
           headerHeight={32}
-          rowHeight={30}
+          rowHeight={26}
           loading={orderLoading}
           getRowId={(p) => String(p.data.id)}
           defaultColDef={{ resizable: true, sortable: true, filter: true }}

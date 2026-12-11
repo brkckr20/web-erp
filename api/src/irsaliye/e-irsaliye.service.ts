@@ -427,9 +427,27 @@ export class EIrsaliyeService {
     if (!E_IRSALIYE_TIPLERI.has(String(fis.irsaliyeTipi))) {
       throw new BadRequestException('e-İrsaliye bu fiş tipinde oluşturulmaz')
     }
-    const plaka = String((fis as any).nakliyeciPlaka ?? '').trim().toUpperCase()
-    if (plaka && !/^[0-9]{2}[A-Z]{1,3}[0-9]{2,4}$/.test(plaka)) {
+    const temiz = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ')
+    const anlamsiz = (v: string) => !!v && /^[.\-_/]+$/.test(v)
+    const nakliyeciUnvan = temiz((fis as any).nakliyeciUnvan)
+    const nakliyeciAd = temiz((fis as any).nakliyeciAd)
+    const nakliyeciSoyad = temiz((fis as any).nakliyeciSoyad)
+    const nakliyeciTc = temiz((fis as any).nakliyeciTc)
+    const plaka = temiz((fis as any).nakliyeciPlaka).toUpperCase().replace(/\s+/g, '')
+    if ([nakliyeciUnvan, nakliyeciAd, nakliyeciSoyad, nakliyeciTc, plaka].some(anlamsiz)) {
+      throw new BadRequestException('Nakliyeci bilgileri geçersiz (nokta/tire gibi değerler kullanılamaz)')
+    }
+    if (!plaka) {
+      throw new BadRequestException('Nakliyeci plakası zorunludur')
+    }
+    if (!/^(0[1-9]|[1-7][0-9]|8[01])[A-Z]{1,3}[0-9]{2,5}$/.test(plaka)) {
       throw new BadRequestException('Nakliyeci plakası geçersiz. Örnek format: 20ABC123 (boşluksuz)')
+    }
+    if (!/^[1-9][0-9]{10}$/.test(nakliyeciTc)) {
+      throw new BadRequestException('Nakliyeci TC kimlik no zorunludur ve 11 hane olmalı')
+    }
+    if (!nakliyeciUnvan && !(nakliyeciAd && nakliyeciSoyad)) {
+      throw new BadRequestException('Nakliyeci unvanı veya ad-soyad zorunludur')
     }
     // yenile=true: gönderilmemiş belge, aynı belge no ve ETTN korunarak güncel fişten üretilir.
     // İptal edilmiş belge yok sayılır: oluşturma yeni belge no ve ETTN alır.

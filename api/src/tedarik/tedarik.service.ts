@@ -502,6 +502,7 @@ export class TedarikService {
         kalemId: number
         malzemeId: number
         varyant1RenkId: number | null
+        kaynakVaryant1RenkId: number | null
         miktar: unknown
         tahsisSiparisKalemId: number | null
         tahsisMiktar: unknown
@@ -512,11 +513,13 @@ export class TedarikService {
         ik.id       AS kalemId,
         ik.malzeme_id AS malzemeId,
         ik.varyant1_renk_id AS varyant1RenkId,
+        kk.varyant1_renk_id AS kaynakVaryant1RenkId,
         COALESCE(NULLIF(ik.brut_metre, 0), NULLIF(ik.net_metre, 0), ik.miktar, 0) AS miktar,
         t.siparis_kalem_id AS tahsisSiparisKalemId,
         t.miktar   AS tahsisMiktar
       FROM irsaliye_kalem ik
       JOIN irsaliye i ON i.id = ik.irsaliye_id
+      LEFT JOIN irsaliye_kalem kk ON kk.id = ik.kaynak_kalem_id
       LEFT JOIN irsaliye_kalem_tahsis t ON t.irsaliye_kalem_id = ik.id
       WHERE i.irsaliye_tipi = '134' AND i.tamamlandi = 1
     `,
@@ -726,10 +729,11 @@ export class TedarikService {
     for (const c of cikisKalemleri) {
       let g = cikisMap.get(c.kalemId)
       if (!g) {
-        g = { malzemeId: c.malzemeId, varyant1RenkId: c.varyant1RenkId, miktar: 0, tahsis: [] }
+        g = { malzemeId: c.malzemeId, varyant1RenkId: c.varyant1RenkId ?? c.kaynakVaryant1RenkId ?? null, miktar: 0, tahsis: [] }
         cikisMap.set(c.kalemId, g)
       }
       g.miktar = sayi(c.miktar)
+      if (g.varyant1RenkId == null) g.varyant1RenkId = c.varyant1RenkId ?? c.kaynakVaryant1RenkId ?? null
       if (c.tahsisSiparisKalemId != null && sayi(c.tahsisMiktar) > 0) {
         g.tahsis.push({ siparisKalemId: c.tahsisSiparisKalemId, miktar: sayi(c.tahsisMiktar) })
       }
@@ -750,10 +754,14 @@ export class TedarikService {
         if (g.miktar <= 0) continue
         const hedefler: { satir: PlanSatir; agirlik: number }[] = []
         for (const t of g.tahsis) {
-          const ilgili = (siparisKalemIndex.get(t.siparisKalemId) ?? []).filter(
+          let ilgili = (siparisKalemIndex.get(t.siparisKalemId) ?? []).filter(
             (s) => s.malzemeId == null || s.malzemeId === g.malzemeId,
           )
           if (ilgili.length === 0) continue
+          if (g.varyant1RenkId != null) {
+            const renkli = ilgili.filter((s) => s.varyant1RenkId === g.varyant1RenkId)
+            if (renkli.length > 0) ilgili = renkli
+          }
           const ilgiliGereken = ilgili.reduce((s, r) => s + r.gereken, 0)
           for (const r of ilgili) {
             const agirlik = ilgiliGereken > 0 ? t.miktar * (r.gereken / ilgiliGereken) : t.miktar / ilgili.length
@@ -787,6 +795,7 @@ export class TedarikService {
         malzemeId: number
         varyant1RenkId: number | null
         kaynakKalemId: number | null
+        kaynakVaryant1RenkId: number | null
         miktar: unknown
         tahsisSiparisKalemId: number | null
         tahsisMiktar: unknown
@@ -798,11 +807,13 @@ export class TedarikService {
         ik.malzeme_id AS malzemeId,
         ik.varyant1_renk_id AS varyant1RenkId,
         ik.kaynak_kalem_id AS kaynakKalemId,
+        kk.varyant1_renk_id AS kaynakVaryant1RenkId,
         COALESCE(NULLIF(ik.brut_metre, 0), NULLIF(ik.net_metre, 0), ik.miktar, 0) AS miktar,
         t.siparis_kalem_id AS tahsisSiparisKalemId,
         t.miktar   AS tahsisMiktar
       FROM irsaliye_kalem ik
       JOIN irsaliye i ON i.id = ik.irsaliye_id
+      LEFT JOIN irsaliye_kalem kk ON kk.id = ik.kaynak_kalem_id
       LEFT JOIN irsaliye_kalem_tahsis t ON t.irsaliye_kalem_id = ik.id
       WHERE i.irsaliye_tipi = '11' AND i.tamamlandi = 1
     `,
@@ -817,10 +828,11 @@ export class TedarikService {
     for (const c of donusKalemleri) {
       let g = donusMap.get(c.kalemId)
       if (!g) {
-        g = { malzemeId: c.malzemeId, varyant1RenkId: c.varyant1RenkId, miktar: 0, tahsis: [] }
+        g = { malzemeId: c.malzemeId, varyant1RenkId: c.varyant1RenkId ?? c.kaynakVaryant1RenkId ?? null, miktar: 0, tahsis: [] }
         donusMap.set(c.kalemId, g)
       }
       g.miktar = sayi(c.miktar)
+      if (g.varyant1RenkId == null) g.varyant1RenkId = c.varyant1RenkId ?? c.kaynakVaryant1RenkId ?? null
       if (c.tahsisSiparisKalemId != null && sayi(c.tahsisMiktar) > 0) {
         g.tahsis.push({ siparisKalemId: c.tahsisSiparisKalemId, miktar: sayi(c.tahsisMiktar) })
       } else if (c.kaynakKalemId != null && (cikisTahsisByKalem.get(c.kaynakKalemId)?.length ?? 0) > 0) {

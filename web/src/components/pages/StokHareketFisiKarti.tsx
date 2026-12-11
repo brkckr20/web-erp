@@ -1573,6 +1573,12 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                             <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Sevk Tarihi</div>
                             <DatePicker size="small" value={sevkTarihi} onChange={(d) => d && setSevkTarihi(d)} format="DD.MM.YYYY" placeholder="Sevk tarihi" className="!w-48 !text-[12px]" />
                            </div>
+                          {isCikis && (
+                            <div className="!flex !items-center !gap-3">
+                              <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">e-İrsaliye No</div>
+                              <Input size="small" readOnly value={eIrsaliye.eIrsaliyeNo} className="!w-48 !text-[12px] !bg-[#f5f5f5]" />
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1652,7 +1658,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                               columnDefs={minimalColDefs}
                               theme={antTheme}
                               headerHeight={32}
-                              rowHeight={30}
+                              rowHeight={26}
                           rowSelection={{ mode: 'singleRow', enableClickSelection: true }}
                           onSelectionChanged={(e) => setAktifKalemKey(e.api.getSelectedRows()[0]?.key ?? null)}
                               getRowId={(p) => p.data.key}
@@ -1699,7 +1705,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                           columnDefs={minimalColDefs}
                           theme={antTheme}
                           headerHeight={32}
-                          rowHeight={30}
+                          rowHeight={26}
                           rowSelection={{ mode: 'singleRow', enableClickSelection: true }}
                           onSelectionChanged={(e) => setAktifKalemKey(e.api.getSelectedRows()[0]?.key ?? null)}
                           getRowId={(p) => p.data.key}

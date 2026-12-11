@@ -1280,7 +1280,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                     columnDefs={colDefs}
                     theme={antTheme}
                     headerHeight={32}
-                    rowHeight={30}
+                    rowHeight={26}
                     rowSelection={{ mode: 'singleRow', enableClickSelection: true }}
                     getRowId={(p) => p.data.key}
                     localeText={agGridLocaleTR}

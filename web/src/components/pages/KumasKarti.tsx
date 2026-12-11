@@ -556,7 +556,7 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
           theme={antGridTheme}
           localeText={agGridLocaleTR}
           headerHeight={32}
-          rowHeight={30}
+          rowHeight={26}
           loading={orderLoading}
           getRowId={(p) => String(p.data.id)}
           defaultColDef={{ resizable: true, sortable: true, filter: true }}

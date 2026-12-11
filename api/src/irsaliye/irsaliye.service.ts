@@ -101,6 +101,114 @@ async function tahsisleriYaz(tx: any, irsaliyeKalemId: number, tahsisler: any[] 
   }
 }
 
+function kalemMiktar134(k: any): number {
+  const birim = String(k?.olcuBirimi ?? '').toLowerCase()
+  if (birim === 'kg' || birim === 'brutkg') return Number(k?.brutAgirlik) || Number(k?.netAgirlik) || Number(k?.miktar) || 0
+  if (birim === 'adet') return Number(k?.adet) || Number(k?.miktar) || 0
+  return Number(k?.brutMetre) || Number(k?.netMetre) || Number(k?.miktar) || 0
+}
+
+async function otomatik134TahsisHazirla(tx: any, k: any): Promise<any[] | undefined> {
+  const mevcut = Array.isArray(k?.tahsisler) ? k.tahsisler.filter((t: any) => Number(t?.miktar) > 0) : []
+  const miktar = kalemMiktar134(k)
+  if (mevcut.length > 0) {
+    const toplamMevcut = mevcut.reduce((s: number, t: any) => s + (Number(t?.miktar) || 0), 0)
+    const fark = Math.abs(toplamMevcut - miktar)
+    // Miktar aynıysa bile tek-hedef/tam-kapsam eski kaydı renge göre daraltmak için yeniden hesapla.
+    if (fark > 0.0001) {
+      // Miktar değiştiyse (134'te manuel tahsis yok) yeniden dağıt.
+    }
+  }
+  if (k?.malzemeId == null) return undefined
+  if (!(miktar > 0)) return undefined
+
+  let hedefRenkId: number | null = k?.varyant1RenkId ?? null
+  if (hedefRenkId == null && k?.kaynakKalemId != null) {
+    const kaynak = await tx.irsaliyeKalem.findUnique({
+      where: { id: Number(k.kaynakKalemId) },
+      select: { varyant1RenkId: true },
+    })
+    hedefRenkId = kaynak?.varyant1RenkId ?? null
+  }
+
+  const siparisKalemIds = [
+    ...new Set(
+      [
+        k?.siparisKalemId,
+        ...mevcut.map((t: any) => t?.siparisKalemId),
+      ].filter((v: any): v is number => v != null && Number.isFinite(Number(v))).map((v: any) => Number(v)),
+    ),
+  ]
+
+  let adaylar = siparisKalemIds.length > 0
+    ? await tx.tedarikIhtiyac.findMany({
+        where: { malzemeId: k.malzemeId, siparisKalemId: { in: siparisKalemIds } },
+        select: { siparisKalemId: true, netMiktar: true, birim: true, renkId: true, malzemeId: true },
+      })
+    : []
+
+  if (adaylar.length === 0) {
+    const where: any = { malzemeId: k.malzemeId }
+    if (hedefRenkId != null) where.renkId = hedefRenkId
+    adaylar = await tx.tedarikIhtiyac.findMany({
+      where,
+      select: { siparisKalemId: true, netMiktar: true, birim: true, renkId: true, malzemeId: true },
+    })
+  }
+
+  if (hedefRenkId != null) {
+    const renkAdaylari = adaylar.filter((r: any) => r.renkId === hedefRenkId)
+    if (renkAdaylari.length > 0) adaylar = renkAdaylari
+  }
+
+  if (adaylar.length === 0) return undefined
+
+  const birim = String(k?.olcuBirimi ?? '').toLowerCase()
+  const birimUygun = (b: string | null | undefined) => {
+    const x = String(b ?? '').toLowerCase()
+    if (birim === 'kg' || birim === 'brutkg') return x.includes('kg')
+    if (birim === 'adet') return x.includes('adet')
+    return !x.includes('kg') && !x.includes('adet')
+  }
+  const secilen = adaylar.some((r: any) => birimUygun(r.birim)) ? adaylar.filter((r: any) => birimUygun(r.birim)) : adaylar
+
+  const byKey = new Map<string, { siparisKalemId: number; gereken: number }>()
+  for (const r of secilen) {
+    const key = `${r.siparisKalemId}:${r.renkId ?? 0}`
+    const g = byKey.get(key) ?? { siparisKalemId: r.siparisKalemId, gereken: 0 }
+    g.gereken += Number(r.netMiktar) || 0
+    byKey.set(key, g)
+  }
+  const hedefler = [...byKey.values()].filter((h) => h.siparisKalemId != null && h.gereken > 0)
+  if (hedefler.length === 0) return undefined
+
+  const toplam = hedefler.reduce((s, h) => s + h.gereken, 0)
+  if (!(toplam > 0)) return undefined
+
+  const kalemIds = [...new Set(hedefler.map((h) => h.siparisKalemId))]
+  const siparisKalemler = await tx.siparisKalem.findMany({
+    where: { id: { in: kalemIds } },
+    select: { id: true, siparis: { select: { siparisNo: true } }, malzeme: { select: { kod: true } } },
+  })
+  const skMap = new Map<number, any>(siparisKalemler.map((s: any) => [s.id, s]))
+
+  const yuvarla = (n: number) => Math.round(n * 10000) / 10000
+  let kalan = yuvarla(miktar)
+  const sonuc = hedefler.map((h, idx) => {
+    const pay = idx === hedefler.length - 1 ? kalan : yuvarla((miktar * h.gereken) / toplam)
+    kalan = yuvarla(kalan - pay)
+    const sk = skMap.get(h.siparisKalemId)
+    return {
+      siparisKalemId: h.siparisKalemId,
+      siparisNo: sk?.siparis?.siparisNo ?? null,
+      modelKod: sk?.malzeme?.kod ?? null,
+      miktar: pay,
+    }
+  }).filter((t) => Number(t.miktar) > 0)
+
+  return sonuc.length > 0 ? sonuc : undefined
+}
+
 // Bu kalemlerden türetilmiş irsaliye kalemleri (kaynak_kalem_id ile bağlı).
 // Skaler FK olduğu için silme öncesi elle kontrol edilir; aksi halde bağ boşa düşer.
 async function turetilmisKalemler(tx: Prisma.TransactionClient, kaynakKalemIds: number[]) {
@@ -476,10 +584,14 @@ export class IrsaliyeService {
       if (dto.kalemler && dto.kalemler.length > 0) {
         for (const k of dto.kalemler) {
           const kalemData = kalemDataHazirla(k)
+          const tahsisler = irsaliye.irsaliyeTipi === '134' ? await otomatik134TahsisHazirla(tx, k) : (k as any).tahsisler
+          if (irsaliye.irsaliyeTipi === '134' && (!kalemData.siparisKalemId || kalemData.siparisKalemId == null) && Array.isArray(tahsisler) && tahsisler.length === 1) {
+            kalemData.siparisKalemId = tahsisler[0].siparisKalemId ?? null
+          }
           const kalem = await tx.irsaliyeKalem.create({
             data: { ...kalemData, irsaliyeId: irsaliye.id, uuid: kalemData.uuid ?? randomUUID() } as any,
           })
-          await tahsisleriYaz(tx, kalem.id, (k as any).tahsisler)
+          await tahsisleriYaz(tx, kalem.id, tahsisler)
           await islemleriYaz(tx, kalem.id, (k as any).prosesler)
         }
       }
@@ -553,6 +665,10 @@ export class IrsaliyeService {
           const uuid = (k as any).uuid ?? null
           const eski = uuid ? eskiByUuid.get(uuid) : null
           const kalemData = kalemDataHazirla(k)
+          const tahsisler = mevcut.irsaliyeTipi === '134' ? await otomatik134TahsisHazirla(tx, k) : (k as any).tahsisler
+          if (mevcut.irsaliyeTipi === '134' && (!kalemData.siparisKalemId || kalemData.siparisKalemId == null) && Array.isArray(tahsisler) && tahsisler.length === 1) {
+            kalemData.siparisKalemId = tahsisler[0].siparisKalemId ?? null
+          }
           if (eski) {
             await tx.irsaliyeKalem.update({
               where: { id: eski.id },
@@ -560,14 +676,14 @@ export class IrsaliyeService {
             })
             await tx.irsaliyeKalemTahsis.deleteMany({ where: { irsaliyeKalemId: eski.id } })
             await tx.irsaliyeKalemIslem.deleteMany({ where: { irsaliyeKalemId: eski.id } })
-            await tahsisleriYaz(tx, eski.id, (k as any).tahsisler)
+            await tahsisleriYaz(tx, eski.id, tahsisler)
             await islemleriYaz(tx, eski.id, (k as any).prosesler)
             korunanKalemIds.push(eski.id)
           } else {
             const kalem = await tx.irsaliyeKalem.create({
               data: { ...kalemData, irsaliyeId: id, uuid: kalemData.uuid ?? randomUUID() } as any,
             })
-            await tahsisleriYaz(tx, kalem.id, (k as any).tahsisler)
+            await tahsisleriYaz(tx, kalem.id, tahsisler)
             await islemleriYaz(tx, kalem.id, (k as any).prosesler)
             korunanKalemIds.push(kalem.id)
           }

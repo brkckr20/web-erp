@@ -456,7 +456,83 @@ export class RaporService {
           OR (ISNULL(kk.net_agirlik, 0) - ISNULL(bk.kullanilanKg, 0)) > 0
           OR (ISNULL(kk.adet, 0) - ISNULL(bk.kullanilanAdet, 0)) > 0
         )
-      ORDER BY m.kod, r.kod, ik.parti_no, kk.top_no
+
+      UNION ALL
+
+      SELECT
+        d.kod AS depoKod,
+        d.ad AS depoAd,
+        m.kod AS malzemeKod,
+        m.ad AS malzemeAd,
+        r.id AS varyant1RenkId,
+        r.kod AS renkKod,
+        r.ad AS renkAd,
+        r2.id AS varyant2RenkId,
+        r2.kod AS varyant2RenkKod,
+        r2.ad AS varyant2RenkAd,
+        br.id AS boyahaneRenkId,
+        br.kod AS boyahaneRenkKod,
+        br.ad AS boyahaneRenkAd,
+        ik.parti_no AS partiNo,
+        ik.takip_no AS barkod,
+        kk.top_no AS topNo,
+        ISNULL(kk.net_agirlik, ik.net_agirlik) AS netKg,
+        ISNULL(kk.net_metre, ik.net_metre) AS netMt,
+        ISNULL(kk.adet, ik.adet) AS adet,
+        ISNULL(k.fis_no, i.irsaliye_no) AS fisNo,
+        CASE
+          WHEN ISNULL(ISNULL(kk.net_metre, ik.net_metre), 0) > 0 THEN 'mt'
+          WHEN ISNULL(ISNULL(kk.net_agirlik, ik.net_agirlik), 0) > 0 THEN 'kg'
+          ELSE 'adet'
+        END AS birim,
+        CASE
+          WHEN ISNULL(ISNULL(kk.net_metre, ik.net_metre), 0) > 0 THEN ISNULL(kk.net_metre, ik.net_metre)
+          WHEN ISNULL(ISNULL(kk.net_agirlik, ik.net_agirlik), 0) > 0 THEN ISNULL(kk.net_agirlik, ik.net_agirlik)
+          ELSE ISNULL(kk.adet, ik.adet)
+        END AS toplam,
+        CASE
+          WHEN ISNULL(ISNULL(kk.net_metre, ik.net_metre), 0) > 0
+            THEN ISNULL(kk.net_metre, ik.net_metre) - ISNULL(bk.kullanilanMt, 0)
+          WHEN ISNULL(ISNULL(kk.net_agirlik, ik.net_agirlik), 0) > 0
+            THEN ISNULL(kk.net_agirlik, ik.net_agirlik) - ISNULL(bk.kullanilanKg, 0)
+          ELSE ISNULL(kk.adet, ik.adet) - ISNULL(bk.kullanilanAdet, 0)
+        END AS kalan,
+        ISNULL(ISNULL(kk.net_metre, ik.net_metre), 0) - ISNULL(bk.kullanilanMt, 0) AS kalanMt,
+        ISNULL(ISNULL(kk.net_agirlik, ik.net_agirlik), 0) - ISNULL(bk.kullanilanKg, 0) AS kalanKg,
+        ISNULL(ISNULL(kk.adet, ik.adet), 0) - ISNULL(bk.kullanilanAdet, 0) AS kalanAdet
+      FROM irsaliye_kalem ik
+      JOIN irsaliye i ON i.id = ik.irsaliye_id
+      JOIN depo d ON d.id = i.depo_id
+      JOIN malzeme m ON m.id = ik.malzeme_id
+      LEFT JOIN renk r ON r.id = ik.varyant1_renk_id
+      LEFT JOIN renk r2 ON r2.id = ik.varyant2_renk_id
+      LEFT JOIN renk br ON br.id = ik.boyahane_renk_id
+      OUTER APPLY (
+        SELECT TOP 1 kkx.*
+        FROM kalite_kontrol_kalem kkx
+        WHERE kkx.barkod = ik.takip_no
+        ORDER BY kkx.id DESC
+      ) kk
+      LEFT JOIN kalite_kontrol k ON k.id = kk.fis_id
+      LEFT JOIN barkod_kullanim bk ON bk.takipNo = ik.takip_no
+      JOIN stok_kalan s ON s.depoKod = d.kod
+        AND s.malzemeKod = m.kod
+        AND ISNULL(s.renkKod,'') = ISNULL(r.kod,'')
+        AND ISNULL(s.partiNo,'') = ISNULL(ik.parti_no,'')
+      WHERE i.tamamlandi = 1
+        ${depoFiltre}
+        AND i.irsaliye_tipi IN ${GIRIS}
+        AND ik.takip_no IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM kalite_kontrol_kalem kk2
+          WHERE kk2.barkod = ik.takip_no AND kk2.aktarildi = 1 AND kk2.irsaliye_kalem_id IS NOT NULL
+        )
+        AND (
+          (ISNULL(ISNULL(kk.net_metre, ik.net_metre), 0) - ISNULL(bk.kullanilanMt, 0)) > 0
+          OR (ISNULL(ISNULL(kk.net_agirlik, ik.net_agirlik), 0) - ISNULL(bk.kullanilanKg, 0)) > 0
+          OR (ISNULL(ISNULL(kk.adet, ik.adet), 0) - ISNULL(bk.kullanilanAdet, 0)) > 0
+        )
+      ORDER BY malzemeKod, renkKod, partiNo, topNo
     `);
     return rows.map(r => ({
       depoKod: r.depoKod,

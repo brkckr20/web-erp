@@ -569,8 +569,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       ekranAdiParam?: string,
     ) => {
       // Planlamadan/rapordan doldurulmuş kalemlerle açılan fişler.
+      // Boş "Yeni" açılışta önceki aktarım kalıntısı taşınmasın.
       if (baslangicKalemler !== undefined) {
         setSatinalmaBaslangicKalemler(baslangicKalemler ?? [])
+      } else {
+        setSatinalmaBaslangicKalemler([])
+        setBaslangicTalimatId(null)
       }
       const label = irsaliyeTipiLabelMap[irsaliyeTipi] || 'Satış İrsaliyesi'
       // Sekme başlığında fiş tipi açıkça görünür: "Yeni Fason Talimatı (202)".

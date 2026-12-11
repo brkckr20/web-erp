@@ -673,21 +673,44 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
   // kaynaklar tahsis listesinde saklanır (202 satırında sağ tık -> Tahsis Detayları).
   // varyant1 = sipariş kumaş rengi, 202-Fason Talimatı'nda görünür (planlama bilgisi);
   // 134'e aktarılırken düşer -> çıkış ham/varyantsız, 11 girişinde boyahane kartı seçilir.
-  const satirlariKalemeCevir = (satirlar: KumasPlanlamaSatir[]): IrsaliyeBaslangicKalem[] => {
-    const kalemler = satirlar.map((r) => {
+  const satirlariKalemeCevir = (
+    satirlar: KumasPlanlamaSatir[],
+  ): { kalemler: IrsaliyeBaslangicKalem[]; freeTahsis: TahsisSatir[] } => {
+    const kalanFree = new Map<number, number>()
+    for (const r of satirlar) {
+      if (r.malzemeId == null) continue
+      if (!kalanFree.has(r.malzemeId)) kalanFree.set(r.malzemeId, Math.max(0, Number(r.freeStok) || 0))
+    }
+
+    const kalemlerRaw: IrsaliyeBaslangicKalem[] = []
+    const freeTahsis: TahsisSatir[] = []
+    for (const r of satirlar) {
       const renkliStok = Number(r.renkliStok) || 0
       const boyaGiden = Number(r.boyaGiden) || 0
-      // Satıra düşen ham stok payı (malzeme havuzundan gereken oranıyla).
       const hamPay = Number(r.hamPay ?? r.hamStok) || 0
       const gereken = Number(r.gerekenMiktar) || 0
-      // Fason'a gönderilecek miktar: satırın ihtiyacından HENÜZ BOYAYA GÖNDERILMEMIŞ
-      // kısım, depodaki ham stok payıyla sınırlı.
-      //   kalanBoya = gereken - renkliStok - boyaGiden (stoktan karşılanan + boyada olan)
-      //   miktar     = min(kalanBoya, hamPay) → depoda ham yoksa 0 (satın alma gerekir)
       const kalanBoya = Math.max(0, gereken - renkliStok - boyaGiden)
-      const miktar = Math.min(hamPay, kalanBoya)
-      if (miktar <= 0) return null
-      return {
+      const miktarHam = Math.min(hamPay, kalanBoya)
+      const kalanBoyaSonra = Math.max(0, kalanBoya - miktarHam)
+      const freeHavuz = r.malzemeId != null ? (kalanFree.get(r.malzemeId) ?? 0) : 0
+      const miktarFree = Math.min(Math.max(0, Number(r.freeStok) || 0), freeHavuz, kalanBoyaSonra)
+      const miktar = Number((miktarHam + miktarFree).toFixed(4))
+      if (miktar <= 0) continue
+
+      if (miktarFree > 0.00005 && r.malzemeId != null && r.siparisKalemId != null) {
+        freeTahsis.push({
+          siparisKalemId: r.siparisKalemId,
+          siparisNo: r.siparisNo,
+          modelKod: r.modelKod,
+          malzemeId: r.malzemeId,
+          renkId: r.varyant1RenkId ?? null,
+          birim: r.birim || 'mt',
+          miktar: Number(miktarFree.toFixed(4)),
+        })
+        kalanFree.set(r.malzemeId, Number((freeHavuz - miktarFree).toFixed(4)))
+      }
+
+      kalemlerRaw.push({
         malzemeKod: r.malzemeKod,
         malzemeAd: r.malzemeAd,
         miktar,
@@ -705,9 +728,9 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
             miktar,
           },
         ],
-      }
-    })
-    return baslangicKalemleriBirlestir(kalemler.filter((k) => k !== null) as IrsaliyeBaslangicKalem[])
+      })
+    }
+    return { kalemler: baslangicKalemleriBirlestir(kalemlerRaw), freeTahsis }
   }
 
   // Seçili planlama satırlarından iş emri oluşturur. Satırlar sipariş bazında
@@ -799,7 +822,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
     }
   }
 
-  const handleMenuClick: MenuProps['onClick'] = ({ key }) => {
+  const handleMenuClick: MenuProps['onClick'] = async ({ key }) => {
     if (key === 'is-emri-olustur') {
       const secili = gridRef.current?.api?.getSelectedRows() as KumasPlanlamaSatir[] | undefined
       if (!secili || secili.length === 0) {
@@ -1007,11 +1030,24 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
         return
       }
       // Fason Talimatı (202): fiş alt tipi seçilen fason tipiyle (readonly) gelir.
-      let kalemler = satirlariKalemeCevir(secili)
+      let { kalemler, freeTahsis } = satirlariKalemeCevir(secili)
       if (mode === 'birlesik') kalemler = baslangicKalemleriBirlestir(kalemler)
       if (kalemler.length === 0) {
         message.warning('Seçili satırlarda fasona gönderilecek ham stok yok')
         return
+      }
+      if (freeTahsis.length > 0) {
+        try {
+          const sonuc = await tedarikApi.tahsisEt(freeTahsis)
+          const toplam = sonuc.satirlar.reduce((acc, s) => acc + s.tahsisEdilen, 0)
+          const acik = sonuc.satirlar.reduce((acc, s) => acc + s.kalan, 0)
+          if (acik > 0.00005) {
+            message.warning(`${f3(toplam)} tahsis edildi · ${f3(acik)} açık kaldı; talimat yine de açılacak`)
+          }
+        } catch (err) {
+          message.error('Free stok tahsisi yapılamadı: ' + (err instanceof Error ? err.message : String(err)))
+          return
+        }
       }
       onFasonTalimat?.(fasonId, kalemler)
       return
@@ -1078,6 +1114,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
                 rowData={filtrelenmis}
                 columnDefs={columns}
                 domLayout="normal"
+                rowHeight={26}
                 storageKey="kumas-planlama"
                 exportFileName="kumas-planlama"
                 wrapperClassName="kumas-planlama-grid"

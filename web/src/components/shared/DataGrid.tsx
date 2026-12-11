@@ -72,7 +72,7 @@ function DataGridInner<T>(
     wrapperClassName,
     height = '100%',
     headerHeight = 32,
-    rowHeight = 30,
+    rowHeight = 26,
     defaultColDef,
     storageKey,
     enableRowSelection = false,

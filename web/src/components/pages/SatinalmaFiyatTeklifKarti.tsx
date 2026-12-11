@@ -648,7 +648,7 @@ export default function SatinalmaFiyatTeklifKarti({ id, onClose, onKaydet, onKir
                           columnDefs={kalemColDefs}
                           theme={antTheme}
                           headerHeight={32}
-                          rowHeight={30}
+                          rowHeight={26}
                           rowSelection={{ mode: 'singleRow', enableClickSelection: true }}
                           getRowId={(p) => p.data.key}
                           localeText={agGridLocaleTR}
