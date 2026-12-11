@@ -1579,6 +1579,10 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
                               <Input size="small" readOnly value={eIrsaliye.eIrsaliyeNo} className="!w-48 !text-[12px] !bg-[#f5f5f5]" />
                             </div>
                           )}
+                          <div className="!flex !items-center !gap-3">
+                            <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Açıklama</div>
+                            <Input size="small" value={irsaliyeAciklama} onChange={(e) => setIrsaliyeAciklama(e.target.value)} className="!w-48 !text-[12px]" />
+                          </div>
                         </div>
                       </div>
 

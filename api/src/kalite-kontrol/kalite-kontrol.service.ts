@@ -134,8 +134,15 @@ export class KaliteKontrolService {
           include: {
             malzeme: true,
             hatalar: true,
-            // Satırın geldiği 11 (Fasondan Giriş) fişi — grid'de "11 Fiş No" ve cari hesap için.
-            irsaliyeKalem: { select: { irsaliye: { select: { irsaliyeNo: true, cariHesapId: true, cariHesap: { select: { id: true, ad: true } } } } } },
+            // Satırın geldiği 11 (Fasondan Giriş) fişi — grid'de "11 Fiş No", cari ve renk bilgileri için.
+            irsaliyeKalem: {
+              select: {
+                irsaliye: { select: { irsaliyeNo: true, cariHesapId: true, cariHesap: { select: { id: true, ad: true } } } },
+                varyant1Renk: { select: { kod: true, ad: true } },
+                varyant2Renk: { select: { kod: true, ad: true } },
+                boyahaneRenk: { select: { kod: true, ad: true } },
+              },
+            },
           },
         },
       },
@@ -330,6 +337,15 @@ export class KaliteKontrolService {
           })
           const kullanimlar = await this.kullanilanBarkodlar(tx, silinecekKalemler.map((k) => k.barkod))
           if (kullanimlar.length > 0) throw this.barkodKullanimHatasi(kullanimlar)
+          const stokKullanimlar = await this.stogaGirenBarkodlar(tx, silinecekKalemler.map((k) => k.barkod))
+          if (stokKullanimlar.length > 0) {
+            const barkodStr = [...new Set(stokKullanimlar.map((k: any) => k.takipNo).filter(Boolean))].join(', ')
+            const fisStr = [...new Set(stokKullanimlar.map((k: any) => k.irsaliye?.irsaliyeNo).filter(Boolean))].join(', ')
+            throw new BadRequestException(
+              `Bu barkodlar stok giriş fişlerinde kullanılmış (Barkod: ${barkodStr} · Fiş No: ${fisStr}). ` +
+                'Önce ilgili giriş fişinin satırından barkodu kaldırın.',
+            )
+          }
           await tx.kaliteKontrolHata.deleteMany({ where: { kalemId: { in: silinecekIds } } })
           await tx.kaliteKontrolKalem.deleteMany({ where: { id: { in: silinecekIds } } })
         }
@@ -443,6 +459,19 @@ export class KaliteKontrolService {
     })
   }
 
+  /** Verilen KK barkodlarından giriş fişlerinde (stoğa girmiş) olanları döndürür. */
+  private async stogaGirenBarkodlar(db: any, barkodlar: (string | null | undefined)[]) {
+    const benzersiz = [...new Set(barkodlar.filter((b): b is string => !!b && String(b).trim() !== ''))]
+    if (benzersiz.length === 0) return []
+    return db.irsaliyeKalem.findMany({
+      where: {
+        takipNo: { in: benzersiz },
+        irsaliye: { tamamlandi: true, irsaliyeTipi: { in: STOK_GIRIS_TIPLERI } },
+      },
+      select: { takipNo: true, irsaliye: { select: { irsaliyeNo: true } } },
+    })
+  }
+
   private barkodKullanimHatasi(
     kullanimlar: { takipNo: string | null; irsaliye: { irsaliyeNo: string } }[],
   ) {
@@ -456,11 +485,18 @@ export class KaliteKontrolService {
 
   async remove(id: number) {
     const oncesi = await this.findOne(id)
-    const kullanimlar = await this.kullanilanBarkodlar(
-      this.prisma,
-      (oncesi.kalemler ?? []).map((k: any) => k.barkod),
-    )
+    const barkodlar = (oncesi.kalemler ?? []).map((k: any) => k.barkod)
+    const kullanimlar = await this.kullanilanBarkodlar(this.prisma, barkodlar)
     if (kullanimlar.length > 0) throw this.barkodKullanimHatasi(kullanimlar)
+    const stokKullanimlar = await this.stogaGirenBarkodlar(this.prisma, barkodlar)
+    if (stokKullanimlar.length > 0) {
+      const barkodStr = [...new Set(stokKullanimlar.map((k: any) => k.takipNo).filter(Boolean))].join(', ')
+      const fisStr = [...new Set(stokKullanimlar.map((k: any) => k.irsaliye?.irsaliyeNo).filter(Boolean))].join(', ')
+      throw new BadRequestException(
+        `Bu barkodlar stok giriş fişlerinde kullanılmış (Barkod: ${barkodStr} · Fiş No: ${fisStr}). ` +
+          'Önce ilgili giriş fişinin satırından barkodu kaldırın.',
+      )
+    }
     const baglantiIds = new Set<number>(
       (oncesi.kalemler ?? [])
         .map((k: any) => k.irsaliyeKalemId)

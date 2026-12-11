@@ -9,8 +9,13 @@ export interface KaliteKontrolKalem {
   topNo: number | null
   /** Bu top hangi irsaliye kaleminden (11-Fasondan Giriş) geldi? */
   irsaliyeKalemId: number | null
-  /** Kaynak 11 fişi (grid'de "11 Fiş No"). */
-  irsaliyeKalem?: { irsaliye?: { irsaliyeNo: string | null } | null } | null
+  /** Kaynak 11 fişi/kalemi (grid'de "11 Fiş No" ve renk bilgileri). */
+  irsaliyeKalem?: {
+    irsaliye?: { irsaliyeNo: string | null } | null
+    varyant1Renk?: { kod: string | null; ad: string | null } | null
+    varyant2Renk?: { kod: string | null; ad: string | null } | null
+    boyahaneRenk?: { kod: string | null; ad: string | null } | null
+  } | null
   malzemeId: number | null
   netAgirlik: number | null
   netMetre: number | null
@@ -55,6 +60,7 @@ export interface KaliteKontrolKalemFormData {
   aciklama?: string | null
   isEmriNo?: string | null
   isEmriKg?: number
+  isEmriMt?: number
   hatalar?: { hataKodu: string; hataAdi: string; miktar?: number | null; aciklama?: string | null }[]
 }
 

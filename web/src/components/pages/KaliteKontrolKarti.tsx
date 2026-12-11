@@ -84,6 +84,13 @@ interface KalemRow {
   isEmriNo: string
   isEmriId: number | null
   isEmriKg: number
+  isEmriMt: number
+  varyant1Kod: string
+  varyant1Ad: string
+  varyant2Kod: string
+  varyant2Ad: string
+  boyahaneRenkKod: string
+  boyahaneRenkAd: string
   hatalar: { hataKodu: string; hataAdi: string; miktar?: number; aciklama?: string }[]
   stokFisNo?: string | null
   /** Bu top herhangi bir giriş fişiyle stoğa girdi mi? */
@@ -109,6 +116,12 @@ interface BekleyenRow {
   kg: number
   mt: number
   adet: number
+  varyant1Kod: string
+  varyant1Ad: string
+  varyant2Kod: string
+  varyant2Ad: string
+  boyahaneRenkKod: string
+  boyahaneRenkAd: string
 }
 
 const emptyKalem = (): KalemRow => ({
@@ -130,7 +143,16 @@ const emptyKalem = (): KalemRow => ({
   isEmriNo: '',
   isEmriId: null,
   isEmriKg: 0,
+  isEmriMt: 0,
+  varyant1Kod: '',
+  varyant1Ad: '',
+  varyant2Kod: '',
+  varyant2Ad: '',
+  boyahaneRenkKod: '',
+  boyahaneRenkAd: '',
   hatalar: [],
+  stokFisNo: null,
+  stoktaMi: false,
   aktarildi: false,
   aktarimTarihi: null,
 })
@@ -262,6 +284,13 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
               isEmriNo: k.isEmriNo ?? f.isEmri?.isEmriNo ?? '',
               isEmriId: null,
               isEmriKg: Number(k.isEmriKg) || 0,
+              isEmriMt: Number(k.isEmriMt) || 0,
+              varyant1Kod: k.irsaliyeKalem?.varyant1Renk?.kod ?? '',
+              varyant1Ad: k.irsaliyeKalem?.varyant1Renk?.ad ?? '',
+              varyant2Kod: k.irsaliyeKalem?.varyant2Renk?.kod ?? '',
+              varyant2Ad: k.irsaliyeKalem?.varyant2Renk?.ad ?? '',
+              boyahaneRenkKod: k.irsaliyeKalem?.boyahaneRenk?.kod ?? '',
+              boyahaneRenkAd: k.irsaliyeKalem?.boyahaneRenk?.ad ?? '',
               hatalar: (k.hatalar || []).map((h: any) => ({
                 hataKodu: h.hataKodu,
                 hataAdi: h.hataAdi,
@@ -281,20 +310,30 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
             Promise.allSettled(isEmriKodlari.map((kod) => isEmriApi.getByKod(kod).then((ie: any) => [kod, ie] as const)))
               .then((sonuclar) => {
                 const sipMap = new Map<string, string>()
+                const ieMap = new Map<string, any>()
                 const malzKodlar: string[] = []
                 for (const r of sonuclar) {
                   if (r.status !== 'fulfilled') continue
                   const [kod, ie] = r.value
+                  ieMap.set(kod, ie)
                   if (ie?.siparisNo) sipMap.set(kod, ie.siparisNo)
                   for (const mk of (ie?.kalemler ?? []).map((x: any) => x.malzemeKod).filter(Boolean)) malzKodlar.push(mk)
                 }
                 if (malzKodlar.length > 0) setIsEmriMalzemeKodlari((prev) => [...new Set([...prev, ...malzKodlar])])
-                if (sipMap.size > 0) {
-                  setKalemler((prev) => prev.map((k) => {
-                    const sn = k.isEmriNo ? sipMap.get(k.isEmriNo) : undefined
-                    return sn ? { ...k, siparisNo: sn } : k
-                  }))
-                }
+                setKalemler((prev) => prev.map((k) => {
+                  const ie = k.isEmriNo ? ieMap.get(k.isEmriNo) : undefined
+                  const sn = k.isEmriNo ? sipMap.get(k.isEmriNo) : undefined
+                  let isEmriMt = k.isEmriMt
+                  let isEmriKg = k.isEmriKg
+                  if (ie?.kalemler?.length) {
+                    const mk = ie.kalemler.find((x: any) => x.malzemeKod && x.malzemeKod === k.malzemeKod) ?? (ie.kalemler.length === 1 ? ie.kalemler[0] : null)
+                    if (mk) {
+                      if (!isEmriKg) isEmriKg = Number(mk.kg) || 0
+                      if (!isEmriMt) isEmriMt = Number(mk.mt) || 0
+                    }
+                  }
+                  return (sn || isEmriMt !== k.isEmriMt || isEmriKg !== k.isEmriKg) ? { ...k, siparisNo: sn ?? k.siparisNo, isEmriKg, isEmriMt } : k
+                }))
               })
           } else {
             setIsEmriMalzemeKodlari([])
@@ -336,6 +375,13 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       newRow.isEmriNo = fromRow.isEmriNo
       newRow.isEmriId = fromRow.isEmriId
       newRow.isEmriKg = fromRow.isEmriKg
+      newRow.isEmriMt = fromRow.isEmriMt
+      newRow.varyant1Kod = fromRow.varyant1Kod
+      newRow.varyant1Ad = fromRow.varyant1Ad
+      newRow.varyant2Kod = fromRow.varyant2Kod
+      newRow.varyant2Ad = fromRow.varyant2Ad
+      newRow.boyahaneRenkKod = fromRow.boyahaneRenkKod
+      newRow.boyahaneRenkAd = fromRow.boyahaneRenkAd
       // Satır kopyalandığında kaynak 11 kalemi bağı korunur (1 irsaliye kalemi → N top).
       newRow.irsaliyeKalemId = fromRow.irsaliyeKalemId
     }
@@ -391,7 +437,8 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
         siparisNo: siparis,
         isEmriNo: s.isEmriNo,
         isEmriId: s.isEmriId,
-        isEmriKg: s.kg || s.mt || s.adet,
+        isEmriKg: s.kg || 0,
+        isEmriMt: s.mt || 0,
         kg: 0,
         mt: 0,
         adet: 0,
@@ -449,6 +496,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       for (const i of irsaliyeler) {
         if (String(i.irsaliyeTipi) !== '11') continue
         if (!i.tamamlandi) continue
+        if (depoId != null && i.depoId !== depoId) continue
         for (const k of i.kalemler ?? []) {
           if (k.id == null) continue
           if (k.kaliteYapilmayacak) continue
@@ -465,8 +513,8 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
           const adet = Number(k.adet) || 0
           const beklenenKg = brutKg > 0 ? brutKg : netKg
           const beklenenMt = brutMt > 0 ? brutMt : netMt
-          const beklenenAdet = adet
-          if (beklenenKg <= 0 && beklenenMt <= 0 && beklenenAdet <= 0) continue
+          const bekleyenAdet = adet
+          if (beklenenKg <= 0 && beklenenMt <= 0 && bekleyenAdet <= 0) continue
           rows.push({
             key: `${i.id}-${k.id}`,
             irsaliyeKalemId: k.id,
@@ -482,7 +530,13 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
             olcuBirimi: k.olcuBirimi ?? 'kg',
             kg: beklenenKg,
             mt: beklenenMt,
-            adet: beklenenAdet,
+            adet: bekleyenAdet,
+            varyant1Kod: k.varyant1Renk?.kod ?? '',
+            varyant1Ad: k.varyant1Renk?.ad ?? '',
+            varyant2Kod: k.varyant2Renk?.kod ?? '',
+            varyant2Ad: k.varyant2Renk?.ad ?? '',
+            boyahaneRenkKod: k.boyahaneRenk?.kod ?? '',
+            boyahaneRenkAd: k.boyahaneRenk?.ad ?? '',
           })
         }
       }
@@ -493,7 +547,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
     } finally {
       setBekleyenYukleniyor(false)
     }
-  }, [])
+  }, [depoId])
 
   // Alt şeritteki "Brüt": 11 kalemlerinden brüt değerleri (bir kez çekilir).
   useEffect(() => {
@@ -544,6 +598,12 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
         row.malzemeId = r.malzemeId
         row.malzemeKod = r.malzemeKod
         row.malzemeAd = r.malzemeAd
+        row.varyant1Kod = r.varyant1Kod
+        row.varyant1Ad = r.varyant1Ad
+        row.varyant2Kod = r.varyant2Kod
+        row.varyant2Ad = r.varyant2Ad
+        row.boyahaneRenkKod = r.boyahaneRenkKod
+        row.boyahaneRenkAd = r.boyahaneRenkAd
         if (birim === 'kg' || birim === 'brutkg') row.kg = r.kg
         else if (birim === 'mt' || birim === 'brutmt') row.mt = r.mt
         else if (birim === 'adet') row.adet = r.adet
@@ -568,6 +628,12 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
     { headerName: 'Depo', field: 'depoKod', width: 90, valueFormatter: (p) => p.value || '-' },
     { headerName: 'Malzeme Kodu', field: 'malzemeKod', width: 110, valueFormatter: (p) => p.value || '-' },
     { headerName: 'Malzeme Adı', field: 'malzemeAd', flex: 1, minWidth: 150, valueFormatter: (p) => p.value || '-' },
+    { headerName: 'Varyant 1 Kod', field: 'varyant1Kod', width: 110, valueFormatter: (p) => p.value || '-' },
+    { headerName: 'Varyant 1 Ad', field: 'varyant1Ad', width: 140, valueFormatter: (p) => p.value || '-' },
+    { headerName: 'Varyant 2 Kod', field: 'varyant2Kod', width: 110, valueFormatter: (p) => p.value || '-' },
+    { headerName: 'Varyant 2 Ad', field: 'varyant2Ad', width: 140, valueFormatter: (p) => p.value || '-' },
+    { headerName: 'Boyahane Renk Kod', field: 'boyahaneRenkKod', width: 130, valueFormatter: (p) => p.value || '-' },
+    { headerName: 'Boyahane Renk Ad', field: 'boyahaneRenkAd', width: 150, valueFormatter: (p) => p.value || '-' },
     { headerName: 'Birim', field: 'olcuBirimi', width: 80, valueFormatter: (p) => p.value || '-' },
     { headerName: 'Kg', field: 'kg', width: 100, type: 'rightAligned', valueFormatter: (p) => (Number(p.value) || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) },
     { headerName: 'Mt', field: 'mt', width: 100, type: 'rightAligned', valueFormatter: (p) => (Number(p.value) || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) },
@@ -607,6 +673,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
           aciklama: k.aciklama || null,
           isEmriNo: k.isEmriNo || null,
           isEmriKg: k.isEmriKg || undefined,
+          isEmriMt: k.isEmriMt || undefined,
           hatalar: k.hatalar.length > 0 ? k.hatalar.map((h) => ({
             hataKodu: h.hataKodu,
             hataAdi: h.hataAdi,
@@ -1202,6 +1269,12 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
         </div>
       ),
     },
+    { headerName: 'Varyant 1 Kod', field: 'varyant1Kod', width: 110, valueFormatter: (p) => p.value || '-', cellClass: '!text-[#6b7280]' },
+    { headerName: 'Varyant 1 Ad', field: 'varyant1Ad', width: 140, valueFormatter: (p) => p.value || '-', cellClass: '!text-[#6b7280]' },
+    { headerName: 'Varyant 2 Kod', field: 'varyant2Kod', width: 110, valueFormatter: (p) => p.value || '-', cellClass: '!text-[#6b7280]' },
+    { headerName: 'Varyant 2 Ad', field: 'varyant2Ad', width: 140, valueFormatter: (p) => p.value || '-', cellClass: '!text-[#6b7280]' },
+    { headerName: 'Boyahane Renk Kod', field: 'boyahaneRenkKod', width: 130, valueFormatter: (p) => p.value || '-', cellClass: '!text-[#6b7280]' },
+    { headerName: 'Boyahane Renk Ad', field: 'boyahaneRenkAd', width: 150, valueFormatter: (p) => p.value || '-', cellClass: '!text-[#6b7280]' },
     {
       headerName: 'Üretim Emri', field: 'isEmriNo', width: 120,
       cellClass: '!text-[#f57c00] !font-medium',
@@ -1220,12 +1293,17 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       ),
     },
     {
-      headerName: 'İş Emri Miktarı', field: 'isEmriKg', width: 110, type: 'rightAligned',
-      cellRenderer: (p: { data: KalemRow }) => (
-        <div className="!h-full !flex !items-center !px-2 !text-[12px] !text-[#6b7280] !justify-end">
-          {formatTR(p.data.isEmriKg)}
-        </div>
-      ),
+      headerName: 'İş Emri Miktarı', field: 'isEmriKg', width: 150, type: 'rightAligned',
+      cellRenderer: (p: { data: KalemRow }) => {
+        const parts: string[] = []
+        if (p.data.isEmriKg) parts.push(`${formatTR(p.data.isEmriKg)} kg`)
+        if (p.data.isEmriMt) parts.push(`${formatTR(p.data.isEmriMt)} mt`)
+        return (
+          <div className="!h-full !flex !items-center !px-2 !text-[12px] !text-[#6b7280] !justify-end">
+            {parts.join(' - ') || '—'}
+          </div>
+        )
+      },
     },
     {
       headerName: 'Kg', field: 'kg', width: 100, type: 'rightAligned', cellClass: '!p-0',

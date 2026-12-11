@@ -1432,6 +1432,7 @@ model KaliteKontrolKalem {
   aciklama          String?  @db.VarChar(1000)
   isEmriNo          String?  @map("is_emri_no") @db.VarChar(100)
   isEmriKg          Decimal? @map("is_emri_kg") @db.Decimal(18, 4)
+  isEmriMt          Decimal? @map("is_emri_mt") @db.Decimal(18, 4)
   // Bu KK topu 11-Fasondan Giriş kalemine aktarıldı mı? Transfer kümülatiftir:
   // yalnızca aktarıldı=true satırların toplamı kaynak 11 kalemine yazılır.
   aktarildi         Boolean  @default(false) @map("aktarildi")

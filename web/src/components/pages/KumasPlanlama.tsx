@@ -1190,7 +1190,12 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
           loading={karsilamaLoading}
           rowKey={(r) => r.depoKod}
           pagination={false}
-          locale={{ emptyText: 'Serbest stok bulunamadı — temin gerekli (satın alma / dokuma / fason)' }}
+          locale={{
+            emptyText:
+              karsilamaSatir && (Number(karsilamaSatir.acikMiktar) || 0) <= 0.00005
+                ? 'Serbest stok bulunamadı — açık kalmadı (üretime çıkıldı / karşılandı)'
+                : 'Serbest stok bulunamadı — temin gerekli (satın alma / dokuma / fason)',
+          }}
         />
       </Modal>
       <Modal

@@ -2067,18 +2067,34 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       })
       setHamBarkodAdaylar(adaylar)
       const secilenler = adaylar.filter((b: any) => (Number(b.sec) || 0) > 0)
-      const toplam = Number(secilenler.reduce((s: number, b: any) => s + (Number(b.sec) || 0), 0).toFixed(4))
+      let toplamKg = 0
+      let toplamMt = 0
+      let toplamAdet = 0
+      for (const b of secilenler as any[]) {
+        const bKg = Number(b.kg) || 0
+        const bMt = Number(b.mt) || 0
+        const bAd = Number(b.adet) || 0
+        const kaynak = birimKey === 'kg' ? bKg : birimKey === 'adet' ? bAd : bMt
+        const sec = Number(b.sec) || 0
+        const oran = kaynak > 0 ? Math.min(1, sec / kaynak) : 1
+        toplamKg += bKg * oran
+        toplamMt += bMt * oran
+        toplamAdet += bAd * oran
+      }
+      toplamKg = Number(toplamKg.toFixed(4))
+      toplamMt = Number(toplamMt.toFixed(4))
+      toplamAdet = Number(toplamAdet.toFixed(4))
       setKalemler((rows) => rows.map((k) => {
         if (k.key !== hedef.key) return k
         const row = { ...k }
         row.barkod = secilenler.length === 0 ? '' : secilenler.length === 1 ? (secilenler[0].barkod ?? '') : `${secilenler.length} barkod`
         row.partiNo = secilenler.length === 1 ? (secilenler[0].partiNo ?? '') : ''
         row.topSayisi = secilenler.length
-        row.brutKg = birimKey === 'kg' ? toplam : 0
-        row.kg = birimKey === 'kg' ? toplam : 0
-        row.brutMt = birimKey === 'mt' ? toplam : 0
-        row.mt = birimKey === 'mt' ? toplam : 0
-        row.adet = birimKey === 'adet' ? toplam : 0
+        row.brutKg = toplamKg
+        row.kg = toplamKg
+        row.brutMt = toplamMt
+        row.mt = toplamMt
+        row.adet = toplamAdet
         row.sanalKg = row.kg
         row.sanalMt = row.mt
         row.sanalAdet = row.adet
@@ -2109,7 +2125,23 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     }
     const hedefBirim = String(hamBarkodHedef.hesapBirimi ?? '').toLowerCase()
     const birimKey: 'mt' | 'kg' | 'adet' = hedefBirim.includes('kg') ? 'kg' : hedefBirim.includes('adet') ? 'adet' : 'mt'
-    const toplam = Number(secilenler.reduce((s, b) => s + (Number(b.sec) || 0), 0).toFixed(4))
+    let toplamKg = 0
+    let toplamMt = 0
+    let toplamAdet = 0
+    for (const b of secilenler as any[]) {
+      const bKg = Number(b.kg) || 0
+      const bMt = Number(b.mt) || 0
+      const bAd = Number(b.adet) || 0
+      const kaynak = birimKey === 'kg' ? bKg : birimKey === 'adet' ? bAd : bMt
+      const sec = Number(b.sec) || 0
+      const oran = kaynak > 0 ? Math.min(1, sec / kaynak) : 1
+      toplamKg += bKg * oran
+      toplamMt += bMt * oran
+      toplamAdet += bAd * oran
+    }
+    toplamKg = Number(toplamKg.toFixed(4))
+    toplamMt = Number(toplamMt.toFixed(4))
+    toplamAdet = Number(toplamAdet.toFixed(4))
     const row: KalemRow = { ...emptyKalem(), ...hamBarkodHedef }
     row.key = hamBarkodHedef.key
     row.uuid = hamBarkodHedef.uuid ?? null
@@ -2120,11 +2152,11 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     row.partiNo = secilenler.length === 1 ? (secilenler[0].partiNo ?? '') : (hamBarkodHedef.partiNo ?? '')
     row.topSayisi = secilenler.length
     row.hesapBirimi = hamBarkodHedef.hesapBirimi || birimKey
-    row.brutKg = birimKey === 'kg' ? toplam : 0
-    row.kg = birimKey === 'kg' ? toplam : 0
-    row.brutMt = birimKey === 'mt' ? toplam : 0
-    row.mt = birimKey === 'mt' ? toplam : 0
-    row.adet = birimKey === 'adet' ? toplam : 0
+    row.brutKg = toplamKg
+    row.kg = toplamKg
+    row.brutMt = toplamMt
+    row.mt = toplamMt
+    row.adet = toplamAdet
     row.sanalKg = row.kg
     row.sanalMt = row.mt
     row.sanalAdet = row.adet
