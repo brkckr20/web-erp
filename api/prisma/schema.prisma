@@ -762,6 +762,8 @@ model CariHesapFis {
   masrafYeri  String?   @map("masraf_yeri") @db.VarChar(100)
   masrafYeriId Int?     @map("masraf_yeri_id")
   masrafYeriRef MasrafYeri? @relation("CariHesapFisMasrafYeri", fields: [masrafYeriId], references: [id])
+  // POS tahsilat/iptal gibi işlemlerde ilgili irsaliyeye bağ (izlenebilirlik, çifte iptal tespiti).
+  kaynakIrsaliyeId Int?  @map("kaynak_irsaliye_id")
   aciklama    String?   @db.VarChar(1000)
 
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -771,6 +773,7 @@ model CariHesapFis {
 
   @@unique([fisTipi, fisNo])
   @@index([fisTarihi])
+  @@index([kaynakIrsaliyeId])
   @@map("cari_hesap_fis")
 }
 
@@ -935,6 +938,9 @@ model Irsaliye {
   // Doluysa: 202-Fason Talimatı'ndan oluşmuş irsaliyedir (134-Fasona Çıkış).
   // İlişkisiz skaler FK'dır, referansı uygulama yönetir.
   talimatId         Int?     @map("talimat_id")
+  // Doluysa: bu irsaliye, kaynak irsaliyenin iadesi/iptalidir (örn. POS 121 -> 2).
+  // İlişkisiz skaler FK'dır; çifte iptal tespiti ve izlenebilirlik için kullanılır.
+  kaynakIrsaliyeId  Int?     @map("kaynak_irsaliye_id")
   sevkNo            String?  @map("sevk_no") @db.VarChar(50)
   sevkTarihi        DateTime? @map("sevk_tarihi")
   terminTarihi      DateTime? @map("termin_tarihi")
@@ -982,6 +988,7 @@ model Irsaliye {
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@unique([irsaliyeTipi, irsaliyeNo])
+  @@index([kaynakIrsaliyeId])
   @@map("irsaliye")
 }
 
@@ -1038,6 +1045,8 @@ model IrsaliyeKalem {
   // Bu kalemin üretildiği kaynak irsaliye kalemi (örn. 202-Talimat -> 134-Çıkış,
   // 134-Çıkış -> 11-Giriş). İlişkisiz skaler FK'dır, referansı uygulama yönetir.
   kaynakKalemId     Int?     @map("kaynak_kalem_id")
+  // POS kısmi iade: iade satırının hangi satış satırından döndüğünü tutar.
+  kaynakIrsaliyeKalemId Int? @map("kaynak_irsaliye_kalem_id")
   fire              Decimal? @db.Decimal(18, 4)
   // Fason kumaş bilgileri: istenen gramaj ve ebat talimattan (202) çıkışa (134)
   // otomatik taşınır; top sayısı 134 girişinde kullanılır.
@@ -1080,6 +1089,7 @@ model IrsaliyeKalem {
 
   // 201 → 1 (ve 202 → 134 → 11) zincirinde ters sorgu: bu kalemden türetilenler.
   @@index([kaynakKalemId])
+  @@index([kaynakIrsaliyeKalemId])
   @@map("irsaliye_kalem")
 }
 

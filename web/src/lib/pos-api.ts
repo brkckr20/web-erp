@@ -60,6 +60,50 @@ export interface PosTarihceSatiri {
   irsaliyeTarihi: string
   kalemSayisi: number
   toplam: number
+  iadeToplam?: number
+  kalanTutar?: number
+  durum?: 'SATIS' | 'KISMI' | 'IPTAL'
+  iptalEdildi?: boolean
+  iadeIrsaliyeNo?: string | null
+}
+
+export interface PosIptalSonuc {
+  iadeIrsaliyeId: number
+  iadeIrsaliyeNo: string | null
+  fisId: number
+  iadeToplam?: number
+  kalanTutar?: number
+  durum?: 'KISMI' | 'IPTAL' | 'SATIS'
+}
+
+export interface PosIadeDetayKalem {
+  id: number
+  malzemeId: number | null
+  barkod?: string | null
+  kod: string
+  ad: string
+  renk: string | null
+  beden: string | null
+  miktar: number
+  birimFiyat: number
+  iskontoTutari: number
+  satirTutari: number
+  iadeEdilenMiktar: number
+  iadeEdilenTutar: number
+  kalanMiktar: number
+  kalanTutar: number
+}
+
+export interface PosIadeDetay {
+  id: number
+  irsaliyeNo: string | null
+  irsaliyeTarihi: string
+  cariHesapId: number | null
+  durum: 'SATIS' | 'KISMI' | 'IPTAL'
+  toplam: number
+  iadeToplam: number
+  kalanTutar: number
+  kalemler: PosIadeDetayKalem[]
 }
 
 export interface PosSatisSonuc {
@@ -80,8 +124,12 @@ export interface PosSatisPayload {
 export const posApi = {
   ayarlar: (terminalId?: number) => api.get<PosAyar>(`/pos/ayarlar${terminalId ? `?terminalId=${terminalId}` : ''}`),
   barkodAra: (kod: string) => api.get<PosUrun>(`/pos/barkod/${encodeURIComponent(kod)}`),
-  tarihce: (cariId: number) => api.get<PosTarihceSatiri[]>(`/pos/tarihce/${cariId}`),
+  tarihce: (cariId: number, tarih?: string) => api.get<PosTarihceSatiri[]>(`/pos/tarihce/${cariId}${tarih ? `?tarih=${encodeURIComponent(tarih)}` : ''}`),
   satis: (payload: PosSatisPayload) => api.post<PosSatisSonuc>('/pos/satis', payload),
+  satisIadeDetay: (id: number) => api.get<PosIadeDetay>(`/pos/satis/${id}/iade-detay`),
+  satisIade: (id: number, kalemler: { kaynakIrsaliyeKalemId: number; miktar: number }[]) =>
+    api.post<PosIptalSonuc>(`/pos/satis/${id}/iade`, { kalemler }),
+  satisIptal: (id: number) => api.post<PosIptalSonuc>(`/pos/satis/${id}/iptal`, {}),
   terminaller: (aktifMi = false) => api.get<PosTerminal[]>(`/pos/terminaller${aktifMi ? '?aktif=1' : ''}`),
   terminalKaydet: (dto: PosTerminalKayit, id?: number) =>
     id ? api.put<PosTerminal>(`/pos/terminal/${id}`, dto) : api.post<PosTerminal>('/pos/terminal', dto),

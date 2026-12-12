@@ -42,13 +42,30 @@ export class PosController {
   }
 
   @Get('tarihce/:cariId')
-  tarihce(@Param('cariId', ParseIntPipe) cariId: number) {
-    return this.service.tarihce(cariId)
+  tarihce(@Param('cariId', ParseIntPipe) cariId: number, @Query('tarih') tarih?: string) {
+    return this.service.tarihce(cariId, tarih)
   }
 
   @Post('satis')
   @Izin('pos.kaydet')
   satis(@Body() dto: PosSatisDto, @Req() req: { user?: { id?: number } }) {
     return this.service.satisOlustur(dto, req.user?.id)
+  }
+
+  @Get('satis/:id/iade-detay')
+  satisIadeDetay(@Param('id', ParseIntPipe) id: number) {
+    return this.service.satisIadeDetay(id)
+  }
+
+  @Post('satis/:id/iade')
+  @Izin('pos.kaydet')
+  satisIade(@Param('id', ParseIntPipe) id: number, @Body() dto: { kalemler: { kaynakIrsaliyeKalemId: number; miktar: number }[] }) {
+    return this.service.satisIade(id, dto)
+  }
+
+  @Post('satis/:id/iptal')
+  @Izin('pos.kaydet')
+  satisIptal(@Param('id', ParseIntPipe) id: number) {
+    return this.service.satisIptal(id)
   }
 }

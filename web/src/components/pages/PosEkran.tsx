@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { App, Button, Input, Modal, Spin, Table } from 'antd'
+import { App, Button, DatePicker, Input, InputNumber, Modal, Spin, Table } from 'antd'
+import dayjs from 'dayjs'
 import type { InputRef } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { CheckCircleFilled, CheckCircleOutlined, CrownFilled, DeleteOutlined, EnvironmentOutlined, PhoneOutlined, PlusOutlined, RollbackOutlined, TagOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons'
@@ -49,7 +50,7 @@ interface Props {
 }
 
 export default function PosEkran({ onOpenCariKarti }: Props) {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const [ayar, setAyar] = useState<PosAyar | null>(null)
   const [sekiller, setSekiller] = useState<OdemeSekli[]>([])
   const [kampanyalar, setKampanyalar] = useState<Kampanya[]>([])
@@ -545,18 +546,66 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     )
   }, [stokSatirlari, stokMalzeme])
 
-  // ————— Tarihçe modalı —————
+  // ————— Tarihçe / iade modalı —————
   const [tarihce, setTarihce] = useState<PosTarihceSatiri[]>([])
+  const [tarihceTarih, setTarihceTarih] = useState(dayjs())
+  const [tarihceYukleniyor, setTarihceYukleniyor] = useState(false)
+  const [iadeModal, setIadeModal] = useState<{ acik: boolean; yukleniyor: boolean; gonderiliyor: boolean; detay: import('@/lib/pos-api').PosIadeDetay | null; miktarlar: Record<number, number> }>({ acik: false, yukleniyor: false, gonderiliyor: false, detay: null, miktarlar: {} })
+  const tarihceYukle = async (tarih = tarihceTarih) => {
+    if (!cari?.id) {
+      message.warning('Önce müşteri seçin')
+      return
+    }
+    setTarihceYukleniyor(true)
+    try {
+      setTarihce(await posApi.tarihce(cari.id, tarih.format('YYYY-MM-DD')))
+    } catch {
+      setTarihce([])
+    } finally {
+      setTarihceYukleniyor(false)
+    }
+  }
   const acTarihceModal = async () => {
     if (!cari?.id) {
       message.warning('Önce müşteri seçin')
       return
     }
+    const bugun = dayjs()
+    setTarihceTarih(bugun)
     setTarihceModal(true)
+    await tarihceYukle(bugun)
+  }
+  const iadeAc = async (satir: PosTarihceSatiri) => {
+    setIadeModal({ acik: true, yukleniyor: true, gonderiliyor: false, detay: null, miktarlar: {} })
     try {
-      setTarihce(await posApi.tarihce(cari.id))
-    } catch {
-      setTarihce([])
+      const detay = await posApi.satisIadeDetay(satir.id)
+      const miktarlar: Record<number, number> = {}
+      detay.kalemler.forEach((k) => { miktarlar[k.id] = 0 })
+      setIadeModal({ acik: true, yukleniyor: false, gonderiliyor: false, detay, miktarlar })
+    } catch (e) {
+      message.error((e as Error)?.message ?? 'İade detayı alınamadı')
+      setIadeModal((s) => ({ ...s, acik: false, yukleniyor: false }))
+    }
+  }
+  const iadeGonder = async () => {
+    const d = iadeModal.detay
+    if (!d) return
+    const kalemler = d.kalemler
+      .map((k) => ({ kaynakIrsaliyeKalemId: k.id, miktar: Number(iadeModal.miktarlar[k.id] ?? 0) }))
+      .filter((k) => k.miktar > 0)
+    if (!kalemler.length) {
+      message.warning('İade miktarı girin')
+      return
+    }
+    setIadeModal((s) => ({ ...s, gonderiliyor: true }))
+    try {
+      const sonuc = await posApi.satisIade(d.id, kalemler)
+      message.success(`İade alındı — ${sonuc.iadeIrsaliyeNo ?? sonuc.iadeIrsaliyeId} (${para(sonuc.iadeToplam ?? 0)} ₺)`)
+      setIadeModal({ acik: false, yukleniyor: false, gonderiliyor: false, detay: null, miktarlar: {} })
+      if (cari?.id) setTarihce(await posApi.tarihce(cari.id))
+    } catch (e) {
+      message.error((e as Error)?.message ?? 'İade kaydedilemedi')
+      setIadeModal((s) => ({ ...s, gonderiliyor: false }))
     }
   }
 
@@ -1240,21 +1289,101 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
       </Modal>
 
       {/* Tarihçe modalı */}
-      <Modal open={tarihceModal} title={`Satış Geçmişi — ${cari?.ad ?? ''}`} onCancel={() => setTarihceModal(false)} footer={null} width={560} destroyOnHidden>
+      <Modal open={tarihceModal} title={`Satış Geçmişi — ${cari?.ad ?? ''}`} onCancel={() => setTarihceModal(false)} footer={null} width={900} destroyOnHidden>
+        <div className="!flex !items-center !gap-2 !mb-2">
+          <DatePicker value={tarihceTarih} onChange={(v) => v && setTarihceTarih(v)} format="DD.MM.YYYY" allowClear={false} />
+          <Button type="primary" loading={tarihceYukleniyor} onClick={() => tarihceYukle()}>Yükle</Button>
+          <span className="!text-[12px] !text-gray-500">Seçili günün fişleri listelenir.</span>
+        </div>
         <Table
           size="small"
           rowKey="id"
           dataSource={tarihce}
+          loading={tarihceYukleniyor}
           pagination={{ pageSize: 8, showSizeChanger: false }}
           columns={
             [
               { title: 'Tarih', dataIndex: 'irsaliyeTarihi', width: 150, render: (v: string) => new Date(v).toLocaleString('tr-TR') },
               { title: 'İrsaliye No', dataIndex: 'irsaliyeNo', width: 120 },
-              { title: 'Kalem', dataIndex: 'kalemSayisi', width: 80, align: 'right' },
-              { title: 'Toplam', dataIndex: 'toplam', width: 120, align: 'right', render: (v: number) => para(v) },
+              { title: 'Kalem', dataIndex: 'kalemSayisi', width: 70, align: 'right' },
+              { title: 'Toplam', dataIndex: 'toplam', width: 110, align: 'right', render: (v: number) => para(v) },
+              {
+                title: 'Durum',
+                key: 'durum',
+                width: 220,
+                render: (_: unknown, r: PosTarihceSatiri) => {
+                  if (r.durum === 'IPTAL' || r.iptalEdildi) return <span className="!text-red-600">İptal edildi {r.iadeIrsaliyeNo ? `(${r.iadeIrsaliyeNo})` : ''}</span>
+                  if (r.durum === 'KISMI') return <span className="!text-amber-600">Kısmi iade (kalan {para(r.kalanTutar ?? 0)} ₺)</span>
+                  return <span className="!text-green-700">Tamamlandı</span>
+                },
+              },
+              {
+                title: '',
+                key: 'aksiyon',
+                width: 110,
+                render: (_: unknown, r: PosTarihceSatiri) =>
+                  r.durum === 'IPTAL' || r.iptalEdildi ? null : (
+                    <Button size="small" danger onClick={() => iadeAc(r)}>
+                      {r.durum === 'KISMI' ? 'İade / Kapat' : 'İade Et'}
+                    </Button>
+                  ),
+              },
             ] as ColumnsType<PosTarihceSatiri>
           }
         />
+      </Modal>
+
+      <Modal
+        open={iadeModal.acik}
+        title={`İade — ${iadeModal.detay?.irsaliyeNo ?? ''}`}
+        onCancel={() => !iadeModal.gonderiliyor && setIadeModal({ acik: false, yukleniyor: false, gonderiliyor: false, detay: null, miktarlar: {} })}
+        onOk={iadeGonder}
+        okText="İadeyi Tamamla"
+        cancelText="Vazgeç"
+        okButtonProps={{ danger: true, loading: iadeModal.gonderiliyor, disabled: !iadeModal.detay || iadeModal.detay.kalanTutar <= 0 }}
+        width={860}
+        destroyOnHidden
+      >
+        <Spin spinning={iadeModal.yukleniyor}>
+          {iadeModal.detay && (
+            <>
+              <div className="!mb-2 !text-[12px] !text-gray-600">Kalan tutar: <b>{para(iadeModal.detay.kalanTutar)} ₺</b> (toplam {para(iadeModal.detay.toplam)} ₺, iade {para(iadeModal.detay.iadeToplam)} ₺)</div>
+              <Table
+                size="small"
+                rowKey="id"
+                pagination={false}
+                dataSource={iadeModal.detay.kalemler}
+                columns={[
+                  { title: 'Barkod', dataIndex: 'barkod', width: 150, render: (_: string, r: any) => r.barkod || r.kod || '' },
+                  { title: 'Ürün', dataIndex: 'ad', ellipsis: true, render: (v: string, r: any) => `${v}${r.renk ? ` / ${r.renk}` : ''}${r.beden ? ` / ${r.beden}` : ''}` },
+                  { title: 'Satılan', dataIndex: 'miktar', width: 80, align: 'right' },
+                  { title: 'İade', dataIndex: 'iadeEdilenMiktar', width: 70, align: 'right' },
+                  { title: 'Kalan', dataIndex: 'kalanMiktar', width: 70, align: 'right' },
+                  { title: 'Kalan Tutar', dataIndex: 'kalanTutar', width: 100, align: 'right', render: (v: number) => para(v) },
+                  {
+                    title: 'İade Adedi',
+                    key: 'iade',
+                    width: 140,
+                    render: (_: unknown, r: any) => (
+                      <div className="!flex !gap-1 !items-center">
+                        <InputNumber
+                          min={0}
+                          max={r.kalanMiktar}
+                          value={iadeModal.miktarlar[r.id] ?? 0}
+                          disabled={r.kalanMiktar <= 0}
+                          size="small"
+                          style={{ width: 80 }}
+                          onChange={(v) => setIadeModal((s) => ({ ...s, miktarlar: { ...s.miktarlar, [r.id]: Number(v ?? 0) } }))}
+                        />
+                        <Button size="small" disabled={r.kalanMiktar <= 0} onClick={() => setIadeModal((s) => ({ ...s, miktarlar: { ...s.miktarlar, [r.id]: r.kalanMiktar } }))}>Tümü</Button>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </>
+          )}
+        </Spin>
       </Modal>
     </div>
   )

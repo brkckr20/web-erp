@@ -170,7 +170,7 @@ export class CariHesapFisService {
 
   // ---------- Mahsup fişi üretimi ----------
 
-  private async syncMuhasebeFis(tx: Prisma.TransactionClient, fisId: number) {
+  async syncMuhasebeFis(tx: Prisma.TransactionClient, fisId: number) {
     const fis = await tx.cariHesapFis.findUnique({ where: { id: fisId }, include: fisDetayInclude })
     if (!fis) return
 
@@ -367,6 +367,11 @@ export class CariHesapFisService {
       data.dovizKuru = ham != null && ham !== '' && !isNaN(kur) ? new Prisma.Decimal(kur) : null
     }
     if ('kurTarihi' in dto) data.kurTarihi = tarih(dto.kurTarihi)
+    if ('kaynakIrsaliyeId' in dto) {
+      const ham = (dto as any).kaynakIrsaliyeId
+      const n = Number(ham)
+      data.kaynakIrsaliyeId = ham != null && ham !== '' && Number.isFinite(n) ? Math.trunc(n) : null
+    }
     return data
   }
 

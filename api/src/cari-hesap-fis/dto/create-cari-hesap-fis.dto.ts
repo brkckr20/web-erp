@@ -28,6 +28,7 @@ export class CreateCariHesapFisDto {
   kurTarihi?: string | null
   masrafYeri?: string | null
   masrafYeriId?: number | null
+  kaynakIrsaliyeId?: number | null
   aciklama?: string | null
   hareketler: CariHesapHareketDto[]
 }
