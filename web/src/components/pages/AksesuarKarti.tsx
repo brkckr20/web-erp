@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
-import { Input, Switch, App, Spin, Tabs, Button, Row, Col } from 'antd'
+import { Input, Switch, App, Spin, Tabs, Button, Row, Col, Select } from 'antd'
 import { SearchOutlined, UploadOutlined, DeleteOutlined } from '@ant-design/icons'
 import { AgGridReact } from 'ag-grid-react'
 import type { ColDef } from 'ag-grid-community'
@@ -43,6 +43,8 @@ const emptyData: AksesuarFormData = {
   boyOlcu: null,
   kapak: null,
   micron: null,
+  adetAgirlik: null,
+  hesapBirimi: null,
   model: null,
 }
 
@@ -227,6 +229,8 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
           boyOlcu: (data as any).boyOlcu ?? null,
           kapak: (data as any).kapak ?? null,
           micron: (data as any).micron ?? null,
+          adetAgirlik: (data as any).adetAgirlik ?? null,
+          hesapBirimi: (data as any).hesapBirimi ?? null,
           model: (data as any).model ?? null,
           maliyetGrupKodu: data.maliyetGrupKodu ?? null,
         })
@@ -434,12 +438,12 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
     'Kursör': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ureticiKodu'],
     'Etiket': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'derece', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
     'Paket Kartı': ['cinsi', 'renk', 'ureticiKodu', 'ebat', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
-    'Kapaklı Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'kapak', 'micron', 'ozellik1', 'ozellik2'],
+    'Kapaklı Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'kapak', 'micron', 'adetAgirlik', 'ozellik1', 'ozellik2'],
     'Koli': ['ebat', 'ozellik1'],
     'Kutu': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
     'Lastik': ['cinsi', 'ebat', 'renk', 'ozellik1'],
     'Ponpon': ['cinsi', 'ebat'],
-    'Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'renk', 'ozellik1', 'ozellik2', 'micron'],
+    'Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'renk', 'ozellik1', 'ozellik2', 'micron', 'adetAgirlik'],
     'Püskül': ['cinsi', 'ebat'],
     'Pvc Çanta': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'micron'],
     'Saçak': ['cinsi', 'ebat', 'model'],
@@ -451,6 +455,21 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
     Object.entries(tipFields).map(([ad, alanlar]) => [normalizeTipAd(ad), alanlar]),
   )
   const fields = tipFieldsNormalize[normalizeTipAd(tipAd)] ?? ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1']
+
+  // Poşet birim ağırlığı: EN × BOY × MİKRON / 1000 (canlı önizleme; kayıttan sonra ekrana düşer).
+  const birimAgirlik = useMemo(() => {
+    const parse = (v?: string | number | null) => {
+      const s = String(v ?? '').trim().replace(',', '.')
+      if (!s) return null
+      const n = Number(s)
+      return Number.isFinite(n) ? n : null
+    }
+    const e = parse(form.enOlcu)
+    const b = parse(form.boyOlcu)
+    const m = parse(form.micron)
+    if (e == null || b == null || m == null || e <= 0 || b <= 0 || m <= 0) return null
+    return Math.round(((e * b * m) / 1000) * 1e6) / 1e6
+  }, [form.enOlcu, form.boyOlcu, form.micron])
 
   const alanSatirlari: Record<string, ReactNode> = {
     cinsi: (
@@ -519,6 +538,18 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
         <Input size="small" value={form.micron ?? ''} readOnly className="!text-[11px] !max-w-xs" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A', cursor: 'pointer' }} onClick={() => setMicronModalOpen(true)} />} onClick={() => setMicronModalOpen(true)} />
       </div>
     ),
+    adetAgirlik: (
+      <div key="adetAgirlik" className="!flex !items-center !gap-2">
+        <label className="!text-[10px] !font-semibold !uppercase !w-20">Ağırlık</label>
+        <span className="!text-[11px] !font-semibold">
+          {(() => {
+            const v = birimAgirlik ?? Number(form.adetAgirlik)
+            return v != null && Number.isFinite(v) && v > 0 ? v.toLocaleString('tr-TR', { maximumFractionDigits: 6 }) : '—'
+          })()}
+        </span>
+        <span className="!text-[10px] !text-gray-400">En × Boy × Mikron / 1000</span>
+      </div>
+    ),
     ozellik1: (
       <div key="ozellik1" className="!flex !items-center !gap-2">
         <label className="!text-[10px] !font-semibold !uppercase !w-20">Özellik 1</label>
@@ -569,6 +600,25 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
           </div>
         </div>
         {fields.map((f) => alanSatirlari[f]).filter(Boolean)}
+        <div className="!flex !items-center !gap-2">
+          <label className="!text-[10px] !font-semibold !uppercase !w-20">Hesap Birimi</label>
+          <Select
+            size="small"
+            value={form.hesapBirimi || undefined}
+            onChange={(v) => set('hesapBirimi', v ?? null)}
+            allowClear
+            placeholder="Adet"
+            className="!max-w-xs !w-40 !text-[11px]"
+            options={[
+              { value: 'brutKg', label: 'Brüt Kg' },
+              { value: 'kg', label: 'Kg' },
+              { value: 'brutMt', label: 'Brüt Mt' },
+              { value: 'mt', label: 'Mt' },
+              { value: 'adet', label: 'Adet' },
+            ]}
+          />
+          <span className="!text-[10px] !text-gray-400">Kg seçili ve ağırlık doluysa tedarik hesabı kg üretilir</span>
+        </div>
         <div className="!flex !items-center !gap-2">
           <label className="!text-[10px] !font-semibold !uppercase !w-20">Maliyet Grubu</label>
           <SearchableMaliyetGrupSelect tur="aksesuar" value={form.maliyetGrupKodu} onChange={(kod) => set('maliyetGrupKodu', kod || null)} className="!max-w-xs" />

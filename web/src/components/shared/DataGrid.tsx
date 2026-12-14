@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useMemo, useRef, useState, useImperativeHandle, useCallback } from 'react'
+import { forwardRef, useMemo, useRef, useState, useImperativeHandle, useCallback, useEffect } from 'react'
 import { Button, Popover, Checkbox, App } from 'antd'
 import { SettingOutlined, FileExcelOutlined } from '@ant-design/icons'
 import { AgGridReact } from 'ag-grid-react'
@@ -16,6 +16,9 @@ import { parseSayiGirdi } from '@/lib/sayi'
 
 const kolonLayoutKey = (ekranAdi: string, kullaniciId?: number | null) =>
   `kolon_layout_${kullaniciId ?? 'anonim'}_${ekranAdi}`
+
+// Ctrl+A'nın hangi grid'e gideceği: son tıklanan DataGrid'in api'si.
+const sonCtrlGridApi: { current: GridApi<any> | null } = { current: null }
 
 function loadLayout(ekranAdi: string, kullaniciId?: number | null): KolonKaydi[] {
   if (typeof window === 'undefined') return []
@@ -136,6 +139,22 @@ function DataGridInner<T>(
     }
     return { checkboxes: false, headerCheckbox: false, enableClickSelection: true, ...rowSelection }
   }, [enableRowSelection, rowSelection])
+
+  // Ctrl+A: son tıklanan grid'in satırlarını seç (tarayıcının "sayfadaki her şeyi seç"i yerine).
+  useEffect(() => {
+    if (!resolvedRowSelection) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'a') return
+      const api = gridApiRef.current
+      if (!api || api !== sonCtrlGridApi.current || (api as any).isDestroyed?.()) return
+      const ae = document.activeElement as HTMLElement | null
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return
+      e.preventDefault()
+      api.selectAll('filtered')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [resolvedRowSelection])
 
   const syncHiddenColsFromGrid = useCallback(() => {
     const api = gridApiRef.current
@@ -292,7 +311,10 @@ function DataGridInner<T>(
           )}
         </div>
       )}
-      <div className="!flex-1 !min-h-0">
+      <div
+        className="!flex-1 !min-h-0"
+        onMouseDownCapture={() => { sonCtrlGridApi.current = gridApiRef.current }}
+      >
         <AgGridReact<T>
           {...rest}
           theme={antGridTheme}

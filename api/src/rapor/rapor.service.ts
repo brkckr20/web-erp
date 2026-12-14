@@ -108,6 +108,8 @@ export class RaporService {
         renkAd: string | null;
         siparisNo: string | null;
         partiNo: string | null;
+        barkod: string | null;
+        beden: string | null;
         kg: unknown;
         mt: unknown;
         adet: unknown;
@@ -156,6 +158,10 @@ export class RaporService {
           ) x
         ) AS siparisNo,
         ik.parti_no AS partiNo,
+        -- Barkod: mamul varyant barkodu (malzeme+renk+beden anahtarıyla). Beden,
+        -- barkoda bagli bedendir (irsaliye kalemindeki ebat).
+        mv.barkod AS barkod,
+        ik.ebat AS beden,
         SUM(
           CASE
             WHEN i.irsaliye_tipi IN ${GIRIS}
@@ -188,10 +194,12 @@ export class RaporService {
       JOIN malzeme m    ON m.id = ik.malzeme_id
       LEFT JOIN depo d  ON d.id = i.depo_id
       LEFT JOIN renk r  ON r.id = ik.varyant1_renk_id
+      LEFT JOIN beden bd ON bd.kod = ik.ebat
+      LEFT JOIN mamul_varyant mv ON mv.mamul_id = m.id AND mv.renk_id = ik.varyant1_renk_id AND mv.beden_id = bd.id
       WHERE i.tamamlandi = 1
         AND d.kod IS NOT NULL
-      GROUP BY d.kod, d.ad, m.kod, m.ad, r.kod, r.ad, ik.parti_no
-      ORDER BY d.kod, m.kod, r.kod, ik.parti_no
+      GROUP BY d.kod, d.ad, m.kod, m.ad, r.kod, r.ad, ik.parti_no, mv.barkod, ik.ebat
+      ORDER BY d.kod, m.kod, r.kod, ik.parti_no, ik.ebat
     `)
 
     return rows.map((r) => ({
@@ -203,6 +211,8 @@ export class RaporService {
       renkAd: r.renkAd,
       siparisNo: r.siparisNo,
       partiNo: r.partiNo,
+      barkod: r.barkod ?? null,
+      beden: r.beden ?? null,
       kg: Number(r.kg) || 0,
       mt: Number(r.mt) || 0,
       adet: Number(r.adet) || 0,
@@ -391,6 +401,8 @@ export class RaporService {
           ${depoKod ? `AND d2.kod = '${depoKod.replace(/'/g, "''")}'` : ''}
           AND i2.irsaliye_tipi IN ${CIKIS}
           AND ik2.takip_no IS NOT NULL
+          -- POS satis satirlari mamul barkodu tasiyabilir; ham KK barkodu tuketimi sayilmaz.
+          AND NOT (i2.irsaliye_tipi = '121' AND i2.kayit_yapan = 'POS')
         GROUP BY ik2.takip_no
       )
       SELECT

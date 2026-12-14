@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { IrsaliyeService } from '../irsaliye/irsaliye.service'
 import { CariHesapFisService } from '../cari-hesap-fis/cari-hesap-fis.service'
 import { ParametreService } from '../parametre/parametre.service'
-import { PosSatisDto, PosTerminalDto } from './dto/pos-satis.dto'
+import { PosSatisDto, PosTerminalDto, PosDegisimDto } from './dto/pos-satis.dto'
 
 const POS_TIP = '121'
 const para = (v: number) => Math.round((Number(v) + Number.EPSILON) * 100) / 100
@@ -173,7 +173,7 @@ export class PosService {
     const varyant = await this.prisma.mamulVaryant.findFirst({
       where: { barkod: aranan, mamul: { kullanimda: true, tip: 7 } },
       include: {
-        mamul: { select: { id: true, kod: true, ad: true, hesapBirimi: true, kategori: true, sezon: true, kampanyaGrubu: true } },
+        mamul: { select: { id: true, kod: true, ad: true, hesapBirimi: true, kategori: true, sezon: true, kampanyaGrubu: true, kdvGenel: true } },
         renk: true,
         beden: true,
       },
@@ -202,6 +202,7 @@ export class PosService {
         mamul: null as { kod: string; ad: string } | null,
         fiyat,
         doviz: 'TRY',
+        kdv: kdvOrani(varyant.mamul.kdvGenel) as number | null,
       }
     }
 
@@ -210,7 +211,7 @@ export class PosService {
       this.prisma.malzeme.findFirst({
         where: { kullanimda: true, ...where },
         orderBy: { id: 'asc' },
-        select: { id: true, kod: true, ad: true, barkod: true, pluKodu: true, hesapBirimi: true, renk: true, ebat: true, kategori: true, sezon: true, ozelKod: true, kampanyaGrubu: true },
+        select: { id: true, kod: true, ad: true, barkod: true, pluKodu: true, hesapBirimi: true, renk: true, ebat: true, kategori: true, sezon: true, ozelKod: true, kampanyaGrubu: true, kdvGenel: true },
       })
     const malzeme = (await bul({ barkod: aranan })) ?? (await bul({ kod: aranan })) ?? (await bul({ pluKodu: aranan }))
     if (!malzeme) throw new NotFoundException(`Barkod/kod bulunamadı: ${aranan}`)
@@ -226,6 +227,7 @@ export class PosService {
       renkHex: renkKayit?.renk ?? null,
       fiyat: fiyat?.fiyat == null ? null : Number(fiyat.fiyat),
       doviz: fiyat?.dovizCinsi ?? 'TRY',
+      kdv: kdvOrani(malzeme.kdvGenel) as number | null,
     }
   }
 
@@ -613,6 +615,7 @@ export class PosService {
     let toplamKur = 0
     const kalemler: {
       malzemeId: number
+      takipNo: string | null
       miktar: Prisma.Decimal
       birimFiyat: Prisma.Decimal
       varyant1RenkId: number | null
@@ -662,6 +665,7 @@ export class PosService {
       const olcuBirimi = (malzeme.hesapBirimi ?? '').trim() || 'Adet'
       kalemler.push({
         malzemeId: malzeme.id,
+        takipNo: String(k.barkod ?? '').trim().slice(0, 100) || null,
         miktar: new Prisma.Decimal(miktar),
         birimFiyat: new Prisma.Decimal(birim),
         varyant1RenkId: renkId,
@@ -757,6 +761,284 @@ export class PosService {
       return { irsaliyeId: irsaliye.id, irsaliyeNo: irsaliye.irsaliyeNo, toplam: para(toplamKur / 100), fisId }
     }
     throw new BadRequestException('İrsaliye numarası üretilemedi, tekrar deneyin')
+  }
+
+  /**
+   * POS değişim: seçilen satırların iadesi (2) + yeni ürünlerin satışı (121) tek akışta.
+   * Fiyat farkı kasaya yansır: pozitifse nakit tahsilat (2), negatifse nakit iade (1) fişi;
+   * fark yoksa kasa fişi üretilmez. İade kuralları satisIade ile birebir aynıdır.
+   */
+  async satisDegisim(irsaliyeId: number, dto: PosDegisimDto, kullaniciId?: number) {
+    if (!dto?.iadeKalemler?.length) throw new BadRequestException('İade edilecek kalem seçilmelidir')
+    if (!dto?.yeniKalemler?.length) throw new BadRequestException('Değişim için yeni ürün eklenmelidir')
+
+    const kaynak = await this.prisma.irsaliye.findUnique({
+      where: { id: irsaliyeId },
+      include: { kalemler: { orderBy: { id: 'asc' } } },
+    })
+    if (!kaynak || kaynak.irsaliyeTipi !== POS_TIP) throw new NotFoundException('POS satışı bulunamadı')
+    if (!kaynak.cariHesapId) throw new BadRequestException('Satışın cari hesabı yok, değişim yapılamaz')
+
+    const iadeIrsaliyeler = await this.prisma.irsaliye.findMany({
+      where: { irsaliyeTipi: '2', kaynakIrsaliyeId: kaynak.id },
+      include: { kalemler: { select: { kaynakIrsaliyeKalemId: true, miktar: true, satirTutari: true } } },
+    })
+    const iadeMiktar = new Map<number, number>()
+    const iadeTutar = new Map<number, number>()
+    for (const iade of iadeIrsaliyeler) {
+      for (const k of iade.kalemler) {
+        const kid = k.kaynakIrsaliyeKalemId
+        if (kid == null) continue
+        iadeMiktar.set(kid, para((iadeMiktar.get(kid) ?? 0) + Number(k.miktar ?? 0)))
+        iadeTutar.set(kid, para((iadeTutar.get(kid) ?? 0) + Number(k.satirTutari ?? 0)))
+      }
+    }
+
+    const istenecek = new Map<number, number>()
+    for (const satir of dto.iadeKalemler) {
+      const kid = Number(satir.kaynakIrsaliyeKalemId)
+      const miktar = para(Number(satir.miktar))
+      if (!Number.isFinite(kid) || kid <= 0) throw new BadRequestException('Geçersiz iade kalemi')
+      if (!Number.isFinite(miktar) || miktar <= 0) throw new BadRequestException('İade miktarı geçersiz')
+      istenecek.set(kid, para((istenecek.get(kid) ?? 0) + miktar))
+    }
+
+    const iadeKalemler: { kaynak: (typeof kaynak.kalemler)[number]; miktar: number; satirTutari: number; iskontoTutari: number }[] = []
+    let iadeToplamKurus = 0
+    for (const k of kaynak.kalemler) {
+      const satilan = para(Number(k.miktar ?? 0))
+      const donen = para(iadeMiktar.get(k.id) ?? 0)
+      const kalan = para(Math.max(0, satilan - donen))
+      const satirTutar = para(Number(k.satirTutari ?? 0))
+      const donenTutar = para(iadeTutar.get(k.id) ?? 0)
+      const kalanTutar = para(Math.max(0, satirTutar - donenTutar))
+
+      const istenen = para(istenecek.get(k.id) ?? 0)
+      if (istenen <= 0) continue
+      if (istenen - kalan > 0.0001) throw new BadRequestException(`İade miktarı kalan miktarı aşıyor (kalem #${k.id})`)
+
+      const tamMi = Math.abs(istenen - kalan) <= 0.0001
+      const istenenKurusTutar = tamMi
+        ? Math.round(kalanTutar * 100)
+        : Math.min(Math.round(kalanTutar * 100), Math.round((satirTutar * (istenen / satilan)) * 100))
+      const kaynakIskonto = para(Number(k.iskontoTutari ?? 0))
+      const iskontoKurus = tamMi
+        ? Math.round(kaynakIskonto * (kalan / satilan) * 100)
+        : Math.round((kaynakIskonto * (istenen / satilan)) * 100)
+
+      iadeToplamKurus += istenenKurusTutar
+      iadeKalemler.push({
+        kaynak: k,
+        miktar: istenen,
+        satirTutari: para(istenenKurusTutar / 100),
+        iskontoTutari: para(Math.max(0, iskontoKurus) / 100),
+      })
+      istenecek.delete(k.id)
+    }
+    if (istenecek.size > 0) throw new BadRequestException('İade kalemi satışta bulunamadı')
+    if (iadeKalemler.length === 0) throw new BadRequestException('İade edilecek kalem seçilmelidir')
+    if (iadeToplamKurus <= 0) throw new BadRequestException('İade tutarı geçersiz')
+
+    // Yeni ürün satırları — satisOlustur ile aynı matemati̇k; cari satışın carisi̇dir.
+    const ayar = await this.ayarlar(dto.terminalId ?? undefined, kullaniciId)
+    let yeniToplamKurus = 0
+    const yeniKalemler: {
+      malzemeId: number
+      takipNo: string | null
+      miktar: Prisma.Decimal
+      birimFiyat: Prisma.Decimal
+      varyant1RenkId: number | null
+      ebat: string | null
+      adet: number | null
+      olcuBirimi: string | null
+      kdv: number | null
+      kdvDahil: boolean | null
+      satirTutari: Prisma.Decimal
+      iskontoTutari: Prisma.Decimal
+    }[] = []
+    for (const k of dto.yeniKalemler) {
+      const miktar = Number(k.miktar)
+      if (!Number.isFinite(miktar) || miktar <= 0) throw new BadRequestException('Ürün miktarı geçersiz')
+      const malzeme = await this.prisma.malzeme.findUnique({
+        where: { id: Number(k.malzemeId) },
+        select: { id: true, kullanimda: true, hesapBirimi: true, kdvGenel: true },
+      })
+      if (!malzeme || !malzeme.kullanimda) throw new BadRequestException('Ürün bulunamadı veya pasif')
+      let renkId: number | null = null
+      if (k.renkId != null && Number.isFinite(Number(k.renkId))) {
+        const renk = await this.prisma.renk.findUnique({ where: { id: Number(k.renkId) }, select: { id: true } })
+        if (!renk) throw new BadRequestException(`Renk kaydı bulunamadı (id=${k.renkId})`)
+        renkId = renk.id
+      }
+      let birim =
+        k.birimFiyat === undefined || k.birimFiyat === null || String(k.birimFiyat).trim() === ''
+          ? null
+          : Number(k.birimFiyat)
+      if (birim == null || !Number.isFinite(birim)) {
+        const fiyat = await this.gecerliFiyat(malzeme.id)
+        birim = fiyat?.fiyat != null ? Number(fiyat.fiyat) : 0
+      }
+      if (!Number.isFinite(birim) || birim < 0) throw new BadRequestException('Birim fiyat geçersiz')
+      const netKurus = Math.round(miktar * birim * 100)
+      yeniToplamKurus += netKurus
+      const olcuBirimi = (malzeme.hesapBirimi ?? '').trim() || 'Adet'
+      yeniKalemler.push({
+        malzemeId: malzeme.id,
+        takipNo: String(k.barkod ?? '').trim().slice(0, 100) || null,
+        miktar: new Prisma.Decimal(miktar),
+        birimFiyat: new Prisma.Decimal(birim),
+        varyant1RenkId: renkId,
+        ebat: (k.beden ?? '').trim().slice(0, 100) || null,
+        adet: Number.isFinite(miktar) && miktar === Math.round(miktar) ? Math.round(miktar) : null,
+        olcuBirimi: olcuBirimi.slice(0, 20),
+        kdv: kdvOrani(malzeme.kdvGenel),
+        kdvDahil: true,
+        iskontoTutari: new Prisma.Decimal(0),
+        satirTutari: new Prisma.Decimal(netKurus / 100),
+      })
+    }
+
+    const farkKurus = yeniToplamKurus - iadeToplamKurus
+    const kasaGl = ayar.kasa?.muhasebeHesapKodu?.trim() || null
+    if (farkKurus !== 0 && !kasaGl)
+      throw new BadRequestException('POS Kasa parametresi tanımlı değil (Muhasebe Parametreleri → POS)')
+
+    for (let deneme = 0; deneme < 5; deneme++) {
+      const { irsaliyeNo: iadeNo } = await this.irsaliyeler.nextIrsaliyeNo('2')
+      const { irsaliyeNo: satisNo } = await this.irsaliyeler.nextIrsaliyeNo(POS_TIP)
+      try {
+        const cift = await this.prisma.$transaction(async (tx) => {
+          const iadeIrsaliye = await tx.irsaliye.create({
+            data: {
+              irsaliyeTipi: '2',
+              irsaliyeNo: iadeNo,
+              irsaliyeTarihi: new Date(),
+              aciklama: `POS Değişim İadesi - ${kaynak.irsaliyeNo ?? kaynak.id}`,
+              tamamlandi: true,
+              kayitYapan: 'POS',
+              kayitTarihi: new Date(),
+              cariHesapId: kaynak.cariHesapId,
+              depoId: kaynak.depoId ?? null,
+              kaynakIrsaliyeId: kaynak.id,
+              kalemler: {
+                createMany: {
+                  data: iadeKalemler.map((x) => ({
+                    malzemeId: x.kaynak.malzemeId,
+                    miktar: new Prisma.Decimal(x.miktar),
+                    birimFiyat: x.kaynak.birimFiyat ?? undefined,
+                    satirTutari: new Prisma.Decimal(x.satirTutari),
+                    iskontoTutari: new Prisma.Decimal(x.iskontoTutari),
+                    iskontoOrani: x.kaynak.iskontoOrani ?? undefined,
+                    varyant1RenkId: x.kaynak.varyant1RenkId ?? null,
+                    ebat: x.kaynak.ebat ?? null,
+                    adet: Number.isFinite(x.miktar) && x.miktar === Math.round(x.miktar) ? Math.round(x.miktar) : null,
+                    olcuBirimi: x.kaynak.olcuBirimi ?? null,
+                    kdv: x.kaynak.kdv ?? null,
+                    kdvDahil: x.kaynak.kdvDahil ?? null,
+                    doviz: x.kaynak.doviz ?? 'TRY',
+                    aciklama: x.kaynak.aciklama ?? null,
+                    kaynakIrsaliyeKalemId: x.kaynak.id,
+                  })),
+                },
+              },
+            },
+            select: { id: true, irsaliyeNo: true },
+          })
+          const yeniSatis = await tx.irsaliye.create({
+            data: {
+              irsaliyeTipi: POS_TIP,
+              irsaliyeNo: satisNo,
+              irsaliyeTarihi: new Date(),
+              aciklama: `POS Değişim Satışı (dönüş: ${kaynak.irsaliyeNo ?? kaynak.id})`,
+              tamamlandi: true,
+              kayitYapan: 'POS',
+              kayitTarihi: new Date(),
+              cariHesapId: kaynak.cariHesapId,
+              depoId: kaynak.depoId ?? ayar.depoId ?? null,
+              kalemler: {
+                createMany: {
+                  data: yeniKalemler.map((k) => ({ ...k, doviz: 'TRY' })),
+                },
+              },
+            },
+            select: { id: true, irsaliyeNo: true },
+          })
+          return { iadeIrsaliye, yeniSatis }
+        })
+
+        let fisId: number | null = null
+        try {
+          if (farkKurus > 0) {
+            const fis = await this.cariFisleri.create({
+              fisTipi: '2',
+              fisTarihi: new Date().toISOString(),
+              belgeNo: cift.yeniSatis.irsaliyeNo,
+              dovizCinsi: 'TRY',
+              dovizKuru: 1,
+              kaynakIrsaliyeId: cift.yeniSatis.id,
+              aciklama: `POS Değişim fark tahsilatı - ${kaynak.irsaliyeNo ?? kaynak.id}`,
+              hareketler: [
+                {
+                  cariHesapId: kaynak.cariHesapId,
+                  hesapKodu: kasaGl,
+                  hesapAdi: ayar.kasa?.ad ?? 'Kasa',
+                  alacak: tutarKurus(farkKurus / 100),
+                  doviz: 'TRY',
+                  dovizKuru: 1,
+                  aciklama: 'Değişim fark tahsilatı (nakit)',
+                },
+              ],
+            } as any)
+            if (!fis) throw new Error('Fark tahsilat fişi oluşturulamadı')
+            fisId = fis.id
+          } else if (farkKurus < 0) {
+            const fis = await this.cariFisleri.create({
+              fisTipi: '1',
+              fisTarihi: new Date().toISOString(),
+              belgeNo: kaynak.irsaliyeNo,
+              dovizCinsi: 'TRY',
+              dovizKuru: 1,
+              kaynakIrsaliyeId: cift.iadeIrsaliye.id,
+              aciklama: `POS Değişim nakit iadesi - ${kaynak.irsaliyeNo ?? kaynak.id}`,
+              hareketler: [
+                {
+                  cariHesapId: kaynak.cariHesapId,
+                  hesapKodu: kasaGl,
+                  hesapAdi: ayar.kasa?.ad ?? 'Kasa',
+                  borc: tutarKurus(-farkKurus / 100),
+                  alacak: 0,
+                  doviz: 'TRY',
+                  dovizKuru: 1,
+                  aciklama: 'Değişim fark iadesi (nakit)',
+                },
+              ],
+            } as any)
+            if (!fis) throw new Error('Fark iade fişi oluşturulamadı')
+            fisId = fis.id
+          }
+        } catch (e) {
+          // Kasa fişi üretilemezse çift belgeler geri alınır (nakit hareketi olmadan satış/iade kalmaz).
+          await this.prisma.irsaliye.delete({ where: { id: cift.yeniSatis.id } }).catch(() => undefined)
+          await this.prisma.irsaliye.delete({ where: { id: cift.iadeIrsaliye.id } }).catch(() => undefined)
+          throw e
+        }
+
+        return {
+          iadeIrsaliyeId: cift.iadeIrsaliye.id,
+          iadeIrsaliyeNo: cift.iadeIrsaliye.irsaliyeNo,
+          yeniIrsaliyeId: cift.yeniSatis.id,
+          yeniIrsaliyeNo: cift.yeniSatis.irsaliyeNo,
+          fisId,
+          iadeToplam: para(iadeToplamKurus / 100),
+          yeniToplam: para(yeniToplamKurus / 100),
+          fark: para(farkKurus / 100),
+        }
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue
+        throw e
+      }
+    }
+    throw new BadRequestException('Değişim belgeleri numaralandırılamadı, tekrar deneyin')
   }
 }
 

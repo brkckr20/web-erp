@@ -13,7 +13,7 @@ const tire = (v: string | null) => v || '-'
 
 /** Satırın birleşik anahtarı (id'siz). Tıklanan satırın hafızası için. */
 const satirAnahtari = (r: DepoStokDetaySatir) =>
-  [r.depoKod, r.malzemeKod, r.renkKod, r.siparisNo, r.partiNo].map((v) => v ?? '').join('|')
+  [r.depoKod, r.malzemeKod, r.renkKod, r.siparisNo, r.partiNo, r.barkod, r.beden].map((v) => v ?? '').join('|')
 
 export default function DepoStokDetay({ onStokEkstresi }: { onStokEkstresi?: (malzemeKod: string, depoKod?: string) => void }) {
   const [satirlar, setSatirlar] = useState<DepoStokDetaySatir[]>([])
@@ -54,7 +54,9 @@ export default function DepoStokDetay({ onStokEkstresi }: { onStokEkstresi?: (ma
           (r.renkKod ?? '').toLowerCase().includes(q) ||
           (r.renkAd ?? '').toLowerCase().includes(q) ||
           (r.siparisNo ?? '').toLowerCase().includes(q) ||
-          (r.partiNo ?? '').toLowerCase().includes(q),
+          (r.partiNo ?? '').toLowerCase().includes(q) ||
+          (r.barkod ?? '').toLowerCase().includes(q) ||
+          (r.beden ?? '').toLowerCase().includes(q),
       )
     }
     return rows
@@ -82,8 +84,10 @@ export default function DepoStokDetay({ onStokEkstresi }: { onStokEkstresi?: (ma
       { headerName: 'Depo Adı', field: 'depoAd', width: 140, resizable: true },
       { headerName: 'Malzeme Kodu', field: 'malzemeKod', width: 120, resizable: true },
       { headerName: 'Malzeme Adı', field: 'malzemeAd', width: 170, resizable: true },
-      { headerName: 'Renk Kodu', field: 'renkKod', width: 110, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
-      { headerName: 'Renk Adı', field: 'renkAd', width: 150, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
+          { headerName: 'Renk Kodu', field: 'renkKod', width: 110, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
+          { headerName: 'Renk Adı', field: 'renkAd', width: 150, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
+          { headerName: 'Barkod', field: 'barkod', width: 140, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
+          { headerName: 'Beden', field: 'beden', width: 90, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
       { headerName: 'Sipariş No', field: 'siparisNo', width: 110, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
       { headerName: 'Parti No', field: 'partiNo', width: 110, resizable: true, valueFormatter: (p) => tire(p.value as string | null) },
       ...dinamik,
@@ -110,7 +114,7 @@ export default function DepoStokDetay({ onStokEkstresi }: { onStokEkstresi?: (ma
           />
           <Input
             size="small"
-            placeholder="Malzeme / Renk / Sipariş / Parti ara..."
+            placeholder="Malzeme / Renk / Barkod / Beden / Sipariş / Parti ara..."
             allowClear
             prefix={<SearchOutlined style={{ fontSize: 12, color: '#9ca3af' }} />}
             value={arama}
@@ -157,7 +161,7 @@ export default function DepoStokDetay({ onStokEkstresi }: { onStokEkstresi?: (ma
               Toplam {filtrelenmis.length} kayıt
             </span>
             <span className="!text-[11px] !text-[#9ca3af] !tabular-nums">
-              Depo-Malzeme-Renk-Sipariş-Parti: {satirlar.length}
+              Depo-Malzeme-Renk-Beden-Sipariş-Parti: {satirlar.length}
             </span>
           </div>
         </div>

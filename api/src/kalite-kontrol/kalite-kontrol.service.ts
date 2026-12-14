@@ -453,7 +453,8 @@ export class KaliteKontrolService {
     return db.irsaliyeKalem.findMany({
       where: {
         takipNo: { in: benzersiz },
-        irsaliye: { tamamlandi: true, irsaliyeTipi: { in: BARKOD_KULLANAN_CIKIS_TIPLERI } },
+        // POS satis satirlarindaki takipNo mamul barkodudur; KK cikis kullanimi sayilmaz.
+        irsaliye: { tamamlandi: true, irsaliyeTipi: { in: BARKOD_KULLANAN_CIKIS_TIPLERI }, NOT: { irsaliyeTipi: '121', kayitYapan: 'POS' } },
       },
       select: { takipNo: true, irsaliye: { select: { irsaliyeNo: true } } },
     })

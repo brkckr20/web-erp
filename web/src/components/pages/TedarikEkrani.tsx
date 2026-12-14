@@ -451,7 +451,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
         { headerName: 'Malzeme Adı', field: 'malzemeAdi', flex: 1, minWidth: 160 },
         { headerName: 'Varyant-1', field: 'varyant', width: 100 },
         { headerName: 'Renk', field: 'renk', width: 150 },
-        { headerName: 'Miktar', field: 'miktar', width: 100, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },
+        { headerName: 'Miktar', field: tip === 'aksesuar' ? 'kfMiktar' : 'miktar', width: 100, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },
         { headerName: 'Birim', field: 'birim', width: 80 },
       ]
     }
@@ -473,7 +473,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
         { headerName: 'Malzeme Adı', field: 'malzemeAdi', flex: 1, minWidth: 180 },
         { headerName: 'Varyant-1', field: 'varyant', width: 110 },
         { headerName: 'Renk', field: 'renk', width: 150 },
-        { headerName: 'Miktar', field: 'miktar', width: 110, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },
+        { headerName: 'Miktar', field: tip === 'aksesuar' ? 'kfMiktar' : 'miktar', width: 110, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },
         { headerName: 'Birim', field: 'birim', width: 80 },
       ]
     }

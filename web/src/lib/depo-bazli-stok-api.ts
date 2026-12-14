@@ -30,6 +30,10 @@ export interface DepoStokDetaySatir {
   renkAd: string | null
   siparisNo: string | null
   partiNo: string | null
+  /** Mamul varyant barkodu (malzeme+renk+beden). */
+  barkod: string | null
+  /** Barkoda bagli beden (irsaliye kalemi ebadı). */
+  beden: string | null
 }
 
 export const depoStokDetayApi = {

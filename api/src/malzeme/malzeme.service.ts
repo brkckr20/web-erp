@@ -113,8 +113,26 @@ export class MalzemeService {
     }
   }
 
+  private sayiyaCevir(v: unknown): number | null {
+    if (v == null) return null
+    const s = String(v).trim().replace(',', '.')
+    if (!s) return null
+    const n = Number(s)
+    return Number.isFinite(n) ? n : null
+  }
+
+  /** Poşet birim ağırlığı: EN × BOY × MİKRON / 1000. Ölçüler eksik/bozuksa null (eski davranış). */
+  private hesaplaAdetAgirlik(en: unknown, boy: unknown, micron: unknown): number | null {
+    const e = this.sayiyaCevir(en)
+    const b = this.sayiyaCevir(boy)
+    const m = this.sayiyaCevir(micron)
+    if (e == null || b == null || m == null || e <= 0 || b <= 0 || m <= 0) return null
+    return Math.round(((e * b * m) / 1000) * 1e6) / 1e6
+  }
+
   async create(dto: CreateMalzemeDto) {
     const data = this.prepareData(dto as any)
+    data.adetAgirlik = this.hesaplaAdetAgirlik(data.enOlcu, data.boyOlcu, data.micron)
     await this.ureticiKoduKontrol(data.ureticiFirmaKodu)
     await this.maliyetGrupKoduKontrol(data.maliyetGrupKodu)
     if (!data.maliyetGrupKodu && Number(data.tip) === 2) {
@@ -127,8 +145,12 @@ export class MalzemeService {
   }
 
   async update(id: number, dto: UpdateMalzemeDto) {
-    await this.findOne(id)
+    const mevcut = await this.findOne(id)
     const data = this.prepareData(dto as any)
+    const en = 'enOlcu' in data ? data.enOlcu : mevcut.enOlcu
+    const boy = 'boyOlcu' in data ? data.boyOlcu : mevcut.boyOlcu
+    const micron = 'micron' in data ? data.micron : mevcut.micron
+    data.adetAgirlik = this.hesaplaAdetAgirlik(en, boy, micron)
     await this.ureticiKoduKontrol(data.ureticiFirmaKodu)
     await this.maliyetGrupKoduKontrol(data.maliyetGrupKodu)
     return this.prisma.malzeme.update({ where: { id }, data })

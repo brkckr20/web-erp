@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, ParseIntPipe } from '@nestjs/common'
 import { Izin } from '../auth/izin.decorator'
 import { PosService } from './pos.service'
-import { PosSatisDto, PosTerminalDto } from './dto/pos-satis.dto'
+import { PosSatisDto, PosTerminalDto, PosDegisimDto } from './dto/pos-satis.dto'
 
 @Controller('pos')
 @Izin('pos.goruntule')
@@ -61,6 +61,12 @@ export class PosController {
   @Izin('pos.kaydet')
   satisIade(@Param('id', ParseIntPipe) id: number, @Body() dto: { kalemler: { kaynakIrsaliyeKalemId: number; miktar: number }[] }) {
     return this.service.satisIade(id, dto)
+  }
+
+  @Post('satis/:id/degisim')
+  @Izin('pos.kaydet')
+  satisDegisim(@Param('id', ParseIntPipe) id: number, @Body() dto: PosDegisimDto, @Req() req: { user?: { id?: number } }) {
+    return this.service.satisDegisim(id, dto, req.user?.id)
   }
 
   @Post('satis/:id/iptal')

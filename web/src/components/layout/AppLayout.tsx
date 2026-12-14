@@ -2116,10 +2116,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )
     }
     if (tab.key === 'iplik-planlama') {
-      return <IplikPlanlama onYeniSatinalmaSiparis={openYeniSatinalmaSiparis} onIrsaliyeAc={openIrsaliyeKarti} onFasonTalimat={openFasonTalimat} />
+      return <IplikPlanlama onYeniSatinalmaSiparis={openYeniSatinalmaSiparis} onIrsaliyeAc={openIrsaliyeKarti} onFasonTalimat={openFasonTalimat} onMalAlimIrsaliye={(kalemler) => openYeniIrsaliye('1', null, kalemler)} onUretimeCikis={openUretimeCikis} />
     }
     if (tab.key === 'aksesuar-planlama') {
-      return <AksesuarPlanlama onYeniSatinalmaSiparis={openYeniSatinalmaSiparis} onIrsaliyeAc={openIrsaliyeKarti} onFasonTalimat={openFasonTalimat} />
+      return <AksesuarPlanlama onYeniSatinalmaSiparis={openYeniSatinalmaSiparis} onIrsaliyeAc={openIrsaliyeKarti} onFasonTalimat={openFasonTalimat} onMalAlimIrsaliye={(kalemler) => openYeniIrsaliye('1', null, kalemler)} onUretimeCikis={openUretimeCikis} />
     }
     if (tab.key === 'siparis-karti-yeni') {
       return <SiparisKarti isNew key={`yeni-${yeniSiparisKey}`} onTedarik={openTedarik} onModelKartAc={openModelKarti} onKirliChange={(b) => setKirli(tab.key, b)} />
@@ -2249,6 +2249,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           baslangicKalemler={hasBaslangic ? (baslangic as any) : undefined}
           baslangicTalimatId={irsaliyeTipi === '134' ? baslangicTalimatId : undefined}
           onCreateIrsaliye={handleCreateIrsaliye}
+          onCreateFatura={handleCreateFatura}
           onOpenIrsaliye={openIrsaliyeKarti}
           onKirliChange={(b) => setKirli(tab.key, b)}
         />

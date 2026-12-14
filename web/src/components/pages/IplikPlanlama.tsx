@@ -20,6 +20,7 @@ import { tedarikApi, type KumasPlanlamaSatir, type KumasHareketSatiri } from '@/
 import { fasonTipiApi, parseKategoriler, type FasonTipi } from '@/lib/fason-tipi-api'
 import type { IrsaliyeBaslangicKalem } from '@/components/pages/IrsaliyeKarti'
 import { baslangicKalemleriBirlestir } from '@/components/pages/IrsaliyeKarti'
+import type { StokFisiBaslangicKalem } from '@/data/modules'
 
 const fisTipiAdlari: Record<string, string> = {
   '1': 'Mal Alım İrsaliyesi',
@@ -33,7 +34,7 @@ const fisTipiAdlari: Record<string, string> = {
   '201': 'Satın Alma Siparişi',
 }
 
-export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, onFasonTalimat }: { onYeniSatinalmaSiparis?: (kalemler: IrsaliyeBaslangicKalem[]) => void; onIrsaliyeAc?: (info: { id: number; irsaliyeTipi: string; irsaliyeNo: string }) => void; onFasonTalimat?: (fasonTipiId: number, kalemler: IrsaliyeBaslangicKalem[]) => void }) {
+export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, onFasonTalimat, onMalAlimIrsaliye, onUretimeCikis }: { onYeniSatinalmaSiparis?: (kalemler: IrsaliyeBaslangicKalem[]) => void; onIrsaliyeAc?: (info: { id: number; irsaliyeTipi: string; irsaliyeNo: string }) => void; onFasonTalimat?: (fasonTipiId: number, kalemler: IrsaliyeBaslangicKalem[]) => void; onMalAlimIrsaliye?: (kalemler: IrsaliyeBaslangicKalem[]) => void; onUretimeCikis?: (kalemler: StokFisiBaslangicKalem[]) => void }) {
   const [satirlar, setSatirlar] = useState<KumasPlanlamaSatir[]>([])
   const [arama, setArama] = useState('')
   const [fasonTipleri, setFasonTipleri] = useState<FasonTipi[]>([])
@@ -262,6 +263,26 @@ export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, on
       }),
     )
 
+  // 140-Üretime Çıkış Fişi kalemleri: miktar birime göre kg/mt/adet alanına yazılır.
+  const satirlariStokFisineCevir = (satirlar: KumasPlanlamaSatir[]): StokFisiBaslangicKalem[] =>
+    satirlar
+      .map((r) => {
+        const miktar = Number(r.gerekenMiktar) || 0
+        const base: StokFisiBaslangicKalem = {
+          malzemeKod: r.malzemeKod,
+          malzemeAd: r.malzemeAd,
+          varyant1RenkId: r.varyant1RenkId ?? null,
+          varyant1RenkKod: r.varyant1 || '',
+          varyant1RenkAd: r.varyant1Aciklama ?? '',
+          aciklama: `${r.siparisNo}${r.modelKod ? ' - ' + r.modelKod : ''}`,
+        }
+        const birim = (r.birim || 'adet').toLowerCase()
+        if (birim === 'kg') return { ...base, kg: miktar, hesapBirimi: 'kg' }
+        if (birim === 'mt') return { ...base, mt: miktar, hesapBirimi: 'mt' }
+        return { ...base, adet: miktar, hesapBirimi: 'adet' }
+      })
+      .filter((k) => ((k.kg ?? 0) || (k.mt ?? 0) || (k.adet ?? 0)) > 0)
+
   const handleMenuClick: MenuProps['onClick'] = ({ key }) => {
     if (key === 'satinalma-talimat' || key === 'ham-satinalma-talimat' || key === 'satinalma-talimat-birlesik') {
       const secili = gridRef.current?.api?.getSelectedRows() as KumasPlanlamaSatir[] | undefined
@@ -313,11 +334,39 @@ export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, on
       return
     }
     if (key === 'mal-alim-irsaliye') {
-      message.info('Mal Alım İrsaliyesi yakında')
+      const secili = gridRef.current?.api?.getSelectedRows() as KumasPlanlamaSatir[] | undefined
+      if (!secili || secili.length === 0) {
+        message.warning('Önce satır seçin (çoklu seçim için Ctrl+click)')
+        return
+      }
+      const kalemler = satirlariKalemeCevir(secili)
+      const olustur = () => onMalAlimIrsaliye?.(kalemler)
+      const bayatSayisi = secili.filter((r) => r.guncelMi === false).length
+      if (bayatSayisi > 0) {
+        Modal.confirm({
+          title: 'Seçili satırların tedarik hesabı güncel değil',
+          content: `${bayatSayisi} satır için sipariş bilgileri sonradan değişmiş, miktarlar eski olabilir. Yine de devam edilsin mi?`,
+          okText: 'Yine de Devam Et',
+          cancelText: 'Vazgeç',
+          onOk: olustur,
+        })
+        return
+      }
+      olustur()
       return
     }
     if (key === 'uretime-cikis') {
-      message.info('Üretime Çıkış İrsaliyesi yakında')
+      const secili = gridRef.current?.api?.getSelectedRows() as KumasPlanlamaSatir[] | undefined
+      if (!secili || secili.length === 0) {
+        message.warning('Önce satır seçin (çoklu seçim için Ctrl+click)')
+        return
+      }
+      const kalemler = satirlariStokFisineCevir(secili)
+      if (kalemler.length === 0) {
+        message.warning('Seçili satırlarda çıkışa konu Miktar yok')
+        return
+      }
+      onUretimeCikis?.(kalemler)
       return
     }
     if (key === 'hareket-detaylari') {

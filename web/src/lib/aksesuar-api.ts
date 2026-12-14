@@ -32,6 +32,9 @@ export type AksesuarFormData = {
   micron: string | null
   model: string | null
   maliyetGrupKodu?: string | null
+  hesapBirimi?: string | null
+  /** Salt okunur: EN × BOY × MİKRON / 1000 (backend hesaplar). */
+  adetAgirlik?: number | string | null
 }
 
 export const aksesuarApi = {

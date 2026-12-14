@@ -52,6 +52,8 @@ export interface PosUrun {
   mamul: { kod: string; ad: string } | null
   fiyat: number | null
   doviz: string
+  /** KDV oranı (malzeme/mamül kartındaki kdvGenel; %20 gibi sayısal değer). */
+  kdv?: number | null
 }
 
 export interface PosTarihceSatiri {
@@ -115,7 +117,7 @@ export interface PosSatisSonuc {
 
 export interface PosSatisPayload {
   cariHesapKodu?: string | null
-  kalemler: { malzemeId: number; miktar: number; birimFiyat?: number | null; iskontoTutari?: number | null; renkId?: number | null; beden?: string | null }[]
+  kalemler: { malzemeId: number; miktar: number; birimFiyat?: number | null; iskontoTutari?: number | null; renkId?: number | null; beden?: string | null; barkod?: string | null }[]
   odemeler: { odemeSekliId: number; tutar: number }[]
   aciklama?: string | null
   terminalId?: number | null
@@ -129,6 +131,24 @@ export const posApi = {
   satisIadeDetay: (id: number) => api.get<PosIadeDetay>(`/pos/satis/${id}/iade-detay`),
   satisIade: (id: number, kalemler: { kaynakIrsaliyeKalemId: number; miktar: number }[]) =>
     api.post<PosIptalSonuc>(`/pos/satis/${id}/iade`, { kalemler }),
+  satisDegisim: (
+    id: number,
+    payload: {
+      iadeKalemler: { kaynakIrsaliyeKalemId: number; miktar: number }[]
+      yeniKalemler: { malzemeId: number; miktar: number; birimFiyat?: number | null; barkod?: string | null; renkId?: number | null; beden?: string | null }[]
+      terminalId?: number | null
+    },
+  ) =>
+    api.post<{
+      iadeIrsaliyeId: number
+      iadeIrsaliyeNo: string | null
+      yeniIrsaliyeId: number
+      yeniIrsaliyeNo: string | null
+      fisId: number | null
+      iadeToplam: number
+      yeniToplam: number
+      fark: number
+    }>(`/pos/satis/${id}/degisim`, payload),
   satisIptal: (id: number) => api.post<PosIptalSonuc>(`/pos/satis/${id}/iptal`, {}),
   terminaller: (aktifMi = false) => api.get<PosTerminal[]>(`/pos/terminaller${aktifMi ? '?aktif=1' : ''}`),
   terminalKaydet: (dto: PosTerminalKayit, id?: number) =>

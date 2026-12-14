@@ -277,6 +277,20 @@ export class TedarikService {
           gr.hesap_birimi AS grup_hesap_birimi,
           rk.tip         AS recete_tip,
           rk.miktar_bolen AS miktar_bolen,
+          m.adet_agirlik   AS adet_agirlik,
+          -- Birim: malzeme kartındaki hesap birimi öncelikli, sonra malzeme grubu,
+          -- boşsa tip varsayılanı (iplik → KG, aksesuar → ADET).
+          CASE
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(m.hesap_birimi)
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(gr.hesap_birimi)
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN rk.miktar_bolen = 1 THEN N'ADET'
+            WHEN rk.tip = 4 THEN N'ADET'
+            ELSE N'KG'
+          END AS birim_cozulmus,
           kg.id          AS kumas_grup_id,
           kg.kod         AS kumas_grup_kod,
           g.renk_id      AS renk_id,
@@ -316,7 +330,18 @@ export class TedarikService {
           -- (varyantsız) erişim kalemleri bugünkü gibi renksiz hesaplanır.
           AND (kg.id IS NULL OR g.id IS NOT NULL)
         GROUP BY
-          m.id, m.kod, m.ad, m.hesap_birimi, gr.hesap_birimi, rk.tip, rk.miktar_bolen,
+          m.id, m.kod, m.ad, m.hesap_birimi, gr.hesap_birimi, rk.tip, rk.miktar_bolen, m.adet_agirlik,
+          CASE
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(m.hesap_birimi)
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(gr.hesap_birimi)
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN rk.miktar_bolen = 1 THEN N'ADET'
+            WHEN rk.tip = 4 THEN N'ADET'
+            ELSE N'KG'
+          END,
           kg.id, kg.kod,
           g.renk_id, rn.kod, rn.ad,
           rk.id, sk.id
@@ -336,33 +361,36 @@ export class TedarikService {
         d.renk_ad             AS renkAd,
         d.recete_kalem_id     AS receteKalemId,
         d.siparis_kalem_id    AS siparisKalemId,
-        -- Birim: malzeme kartındaki hesap birimi öncelikli, sonra malzeme grubu,
-        -- boşsa tip varsayılanı (iplik → KG, aksesuar → ADET).
-        CASE
-          WHEN UPPER(ISNULL(d.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(d.hesap_birimi)
-          WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
-          WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
-          WHEN UPPER(ISNULL(d.grup_hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(d.grup_hesap_birimi)
-          WHEN UPPER(ISNULL(d.grup_hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
-          WHEN UPPER(ISNULL(d.grup_hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
-          WHEN d.miktar_bolen = 1 THEN N'ADET'
-          WHEN d.recete_tip = 4 THEN N'ADET'
-          ELSE N'KG'
-        END AS birim,
-        CAST(d.brut AS FLOAT) AS brutMiktar,
+        -- Birim detay CTE'de çözüldü; poşet ağırlığı varsa (uç birim KG) miktar kg'ya çevrilir.
+        d.birim_cozulmus AS birim,
+        CASE WHEN d.agirlik <> 1.0
+             THEN CAST(ROUND(d.brut * d.agirlik, 3) AS FLOAT)
+             ELSE CAST(d.brut AS FLOAT) END AS brutMiktar,
         -- Miktar Bölen: kesim fazlası uygulanmaz, kürat yukarı yuvarlanır.
-        CASE WHEN d.miktar_bolen = 1
+        -- kg çevriminde üst sınır 0,001 kg'a yukarı yuvarlanır.
+        CASE WHEN d.agirlik <> 1.0
+             THEN CASE WHEN d.miktar_bolen = 1
+                       THEN ROUND(CEILING(d.brut * d.agirlik * 1000.0) / 1000.0, 3)
+                       ELSE ROUND(CEILING(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0) * d.agirlik * 1000.0) / 1000.0, 3) END
+             WHEN d.miktar_bolen = 1
              THEN CAST(CEILING(d.brut) AS FLOAT)
              WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'ADET'
-             THEN CAST(CEILING(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) AS FLOAT)
-             ELSE CAST(ROUND(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0), 6) AS FLOAT) END AS netMiktar,
-        CASE WHEN d.miktar_bolen = 1
+             THEN CAST(CEILING(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) AS FLOAT)
+             ELSE CAST(ROUND(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0), 6) AS FLOAT) END AS netMiktar,
+        CASE WHEN d.agirlik <> 1.0
+             THEN ROUND(CEILING(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id) * d.agirlik * 1000.0) / 1000.0, 3)
+             WHEN d.miktar_bolen = 1
              THEN CAST(CEILING(SUM(d.brut) OVER (PARTITION BY d.malzeme_id)) AS FLOAT)
              WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'ADET'
-             THEN CAST(CEILING(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id)) AS FLOAT)
-             ELSE CAST(ROUND(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id), 6) AS FLOAT) END AS kumasNetToplam
-      FROM detay d
-      JOIN siparis s ON s.id = ${siparisId}
+             THEN CAST(CEILING(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id)) AS FLOAT)
+             ELSE CAST(ROUND(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id), 6) AS FLOAT) END AS kumasNetToplam
+      FROM (
+        SELECT d.*, s.kesim_fazlasi,
+               CASE WHEN d.recete_tip = 4 AND d.adet_agirlik IS NOT NULL AND d.birim_cozulmus = N'KG'
+                    THEN CONVERT(FLOAT, d.adet_agirlik) ELSE 1.0 END AS agirlik
+        FROM detay d
+        JOIN siparis s ON s.id = ${siparisId}
+      ) d
       ORDER BY d.malzeme_kod
     `
 

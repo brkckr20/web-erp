@@ -1141,7 +1141,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     setTimeout(() => focusCellEditor('malzemeKod', newIndex), 50)
   }
 
-  const handleKaydet = async () => {
+  const handleKaydet = async (): Promise<number | undefined> => {
     if (!cariKod) {
       message.warning('Cari hesap zorunludur')
       return
@@ -1272,6 +1272,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         await irsaliyeApi.update(id, updatePayload as Irsaliye)
       message.success('İrsaliye güncellendi')
       temizle()
+      return id
     } else {
       const created = await irsaliyeApi.create({
         irsaliyeNo,
@@ -1323,12 +1324,23 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       }
       message.success('İrsaliye ve kalemler kaydedildi')
       temizle()
+      return created.id
     }
   } catch (err: unknown) {
     message.error('Hata: ' + ((err as Error)?.message ?? String(err)))
+    return undefined
   } finally {
     setLoading(false)
     }
+  }
+
+  const handleFaturaOlustur = async () => {
+    let hedefId = id
+    if (!hedefId) {
+      hedefId = await handleKaydet()
+      if (!hedefId) return
+    }
+    onCreateFatura?.({ faturaTipi: irsaliyeTipi, irsaliyeIds: [hedefId], fasonTipiId: fasonTipiKayit })
   }
 
   const handleFaturaAc = async () => {
@@ -2487,7 +2499,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           { key: 'barkod-detay', label: 'Barkod Detayları', onClick: openBarkodDetay },
           { key: 'tahsis-detay', label: 'Tahsis Detayları', onClick: openTahsisDetay },
           { key: 'fason-gidenler', label: 'Fason Gidenler', onClick: () => openFasonGidenler() },
-          ...(id ? [{ key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: () => onCreateFatura?.({ faturaTipi: irsaliyeTipi, irsaliyeIds: [id], fasonTipiId: fasonTipiKayit }) }] : []),
+          { key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: handleFaturaOlustur },
         ]
       : irsaliyeTipi === '201'
         ? [
@@ -2508,7 +2520,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                   { key: 'acik-talimatlar', label: 'Açık Talimatlar (202)...', onClick: openAcikTalimatlari },
                   { key: 'ham-barkod-sec', label: 'Ham Barkoddan Seç (FIFO)...', onClick: openHamBarkodSec },
                   { key: 'barkod-detay', label: 'Barkod Detayları', onClick: openBarkodDetay },
-                  ...(id ? [{ key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: () => onCreateFatura?.({ faturaTipi: irsaliyeTipi, irsaliyeIds: [id], fasonTipiId: fasonTipiKayit }) }] : []),
+                  { key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: handleFaturaOlustur },
                   { key: 'tahsis-detay', label: 'Tahsis Detayları', onClick: openTahsisDetay },
                   { key: 'prosesler', label: 'Prosesler...', onClick: openProsesler },
                 ]
@@ -2518,10 +2530,13 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                     ...(HAM_STOK_GIRIS_TIPLERI.has(irsaliyeTipi)
                       ? [{ key: 'tahsis-detay', label: 'Tahsis Detayları', onClick: openTahsisDetay }]
                       : []),
-                    { key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: () => onCreateFatura?.({ faturaTipi: irsaliyeTipi, irsaliyeIds: [id], fasonTipiId: fasonTipiKayit }) },
+                    { key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: handleFaturaOlustur },
                     ...(irsaliyeTipi === '1' && onayIzinli ? [{ key: 'siparis-tamamlandi', label: 'Siparişi Tamamlandı İşaretle', onClick: handleKaynakSiparisTamamla }] : []),
                   ]
-                : [{ key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar }]
+                : [
+                    { key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar },
+                    { key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: handleFaturaOlustur },
+                  ]
 
   const eIrsaliyeMenuItems: NonNullable<MenuProps['items']> = [
     {

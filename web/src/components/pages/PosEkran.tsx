@@ -31,12 +31,32 @@ interface SepetSatir {
   renkHex?: string | null
   ebat?: string | null
   mamulKod?: string | null
+  kdv?: number | null
 }
 
 let kalemSayac = 0
 let odemeKalemSayac = 0
+let dgKalemSayac = 0
+
+interface DegSimSatir {
+  key: string
+  malzemeId: number
+  kod: string
+  ad: string
+  miktar: number
+  birimFiyat: number
+  barkod?: string | null
+  renk?: string | null
+  renkId?: number | null
+  ebat?: string | null
+}
 
 const kur = (v: number) => Math.round(v * 100)
+// Sunucudaki kdvOrani ile birebir: malzeme kartındaki serbest metni sayıya çevirir ("20 %", "8,10" → 8.10).
+const kdvOraniniCoz = (v: unknown): number | null => {
+  const n = parseFloat(String(v ?? '').replace(/\s|%/g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
 const brutKurusu = (liste: SepetSatir[]) => liste.reduce((a, s) => a + kur(s.miktar * s.birimFiyat), 0)
 // Sunucu matematiği ile birebir: satır kuru bazında net = brüt − min(iskonto, brüt).
 const netKurusHesapla = (liste: SepetSatir[], isk: Map<string, number>) =>
@@ -95,7 +115,6 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const brutKurus = useMemo(() => brutKurusu(sepet), [sepet])
   const toplam = brutKurus / 100
   const odenen = useMemo(() => odemeler.reduce((a, o) => a + o.tutar, 0), [odemeler])
-  const kdvOrani = 20
   const sadakatPuani = 0
 
   const [uygulananKampanyaIds, setUygulananKampanyaIds] = useState<number[]>([])
@@ -153,7 +172,25 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const indirim = Math.round((toplam - netToplam) * 100) / 100
   const kalan = Math.round(netKurus - odemeler.reduce((a, o) => a + kur(o.tutar), 0)) / 100
   const genelToplam = netToplam
-  const kdvTutari = Math.round((genelToplam - genelToplam / (1 + kdvOrani / 100)) * 100) / 100
+  // KDV kırılımı: satır netleri (kampanya iskontosu düşülmüş) ürünün gerçek KDV
+  // oranına göre gruplanır; fiyatlar KDV dahil olduğundan oran matraha çevrilir.
+  const kdvGruplari = useMemo(() => {
+    const gruplar = new Map<number | null, number>()
+    sepet.forEach((s) => {
+      const brut = kur(s.miktar * s.birimFiyat)
+      const net = brut - Math.min(kur(iskRowTl.get(s.key) ?? 0), brut)
+      const oran = s.kdv ?? null
+      gruplar.set(oran, (gruplar.get(oran) ?? 0) + net)
+    })
+    return [...gruplar.entries()]
+      .filter(([, kurus]) => kurus > 0)
+      .sort((a, b) => (a[0] ?? -1) - (b[0] ?? -1))
+      .map(([oran, kurus]) => {
+        const tl = kurus / 100
+        const kdv = oran == null ? null : Math.round((tl - tl / (1 + oran / 100)) * 100) / 100
+        return { oran, matrah: Math.round((tl - (kdv ?? 0)) * 100) / 100, kdv }
+      })
+  }, [sepet, iskRowTl])
   const odenecek = Math.round((genelToplam - odenen) * 100) / 100
 
   // Hesap makinesi varsayılanı: net − ödenen (sepet değişimi ve kampanya onay/geri alma sonrası).
@@ -252,6 +289,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     renkHex?: string | null
     ebat?: string | null
     mamul?: { kod: string; ad: string } | null
+    kdv?: number | null
   }) => {
     // Aynı ürünün farklı renk/bedenleri AYNI sepette ayrı satır kalır (beden bazlı satış raporu için).
     const mevcut = sepet.find(
@@ -261,7 +299,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
         (s.ebat ?? null) === (m.ebat ?? null),
     )
     const yeni = mevcut
-      ? sepet.map((s) => (s === mevcut ? { ...s, miktar: s.miktar + 1 } : s))
+      ? sepet.map((s) => (s === mevcut ? { ...s, miktar: s.miktar + 1, kdv: s.kdv ?? m.kdv ?? null } : s))
       : [
           ...sepet,
           {
@@ -278,6 +316,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
             renkHex: m.renkHex ?? null,
             ebat: m.ebat ?? null,
             mamulKod: m.mamul?.kod ?? null,
+            kdv: m.kdv ?? null,
           },
         ]
     setSepet(yeni)
@@ -285,7 +324,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   }
 
   const barkodOkut = async (ham: string) => {
-    const kod = ham.trim()
+    const kod = (ham ?? '').trim().toUpperCase()
     setBarkod('')
     if (!kod) return
     try {
@@ -450,7 +489,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
         cariHesapKodu: cari?.kod ?? hedefCari,
         kalemler: sepet.map((s) => {
           const isk = Math.round((iskRowTl.get(s.key) ?? 0) * 100) / 100
-          return { malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat, iskontoTutari: isk > 0 ? isk : null, renkId: s.renkId ?? null, beden: s.ebat ?? null }
+          return { malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat, iskontoTutari: isk > 0 ? isk : null, renkId: s.renkId ?? null, beden: s.ebat ?? null, barkod: s.barkod ?? null }
         }),
         odemeler: liste.map((o) => ({ odemeSekliId: o.odemeSekliId, tutar: o.tutar })),
       })
@@ -551,6 +590,9 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
   const [tarihceTarih, setTarihceTarih] = useState(dayjs())
   const [tarihceYukleniyor, setTarihceYukleniyor] = useState(false)
   const [iadeModal, setIadeModal] = useState<{ acik: boolean; yukleniyor: boolean; gonderiliyor: boolean; detay: import('@/lib/pos-api').PosIadeDetay | null; miktarlar: Record<number, number> }>({ acik: false, yukleniyor: false, gonderiliyor: false, detay: null, miktarlar: {} })
+  const [dgSepet, setDgSepet] = useState<DegSimSatir[]>([])
+  const [dgKod, setDgKod] = useState('')
+  const [dgEkleniyor, setDgEkleniyor] = useState(false)
   const tarihceYukle = async (tarih = tarihceTarih) => {
     if (!cari?.id) {
       message.warning('Önce müşteri seçin')
@@ -576,6 +618,8 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     await tarihceYukle(bugun)
   }
   const iadeAc = async (satir: PosTarihceSatiri) => {
+    setDgSepet([])
+    setDgKod('')
     setIadeModal({ acik: true, yukleniyor: true, gonderiliyor: false, detay: null, miktarlar: {} })
     try {
       const detay = await posApi.satisIadeDetay(satir.id)
@@ -587,6 +631,59 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
       setIadeModal((s) => ({ ...s, acik: false, yukleniyor: false }))
     }
   }
+  const dgUrunEkle = async () => {
+    const kod = dgKod.trim().toUpperCase()
+    if (!kod) return
+    setDgEkleniyor(true)
+    try {
+      const urun = await posApi.barkodAra(kod)
+      setDgSepet((p) => {
+        const ayni = p.find(
+          (x) => x.malzemeId === urun.id && (x.renk ?? null) === (urun.renk ?? null) && (x.ebat ?? null) === (urun.ebat ?? null),
+        )
+        if (ayni) return p.map((x) => (x === ayni ? { ...x, miktar: x.miktar + 1 } : x))
+        return [
+          ...p,
+          {
+            key: `dg${++dgKalemSayac}`,
+            malzemeId: urun.id,
+            kod: urun.kod,
+            ad: urun.ad,
+            miktar: 1,
+            birimFiyat: urun.fiyat ?? 0,
+            barkod: urun.barkod ?? null,
+            renk: urun.renk ?? null,
+            renkId: urun.renkId ?? null,
+            ebat: urun.ebat ?? null,
+          },
+        ]
+      })
+      setDgKod('')
+      if (urun.fiyat == null) message.warning(`${urun.kod} için fiyat tanımsız — listeden girin`)
+    } catch (e) {
+      message.error((e as Error)?.message ?? 'Ürün bulunamadı')
+    } finally {
+      setDgEkleniyor(false)
+    }
+  }
+
+  // Sunucu iade matematiğiyle birebir ön izleme: tam satırda kalan tutar, kısmide oransal.
+  const dgIadeTahmini = useMemo(() => {
+    const d = iadeModal.detay
+    if (!d) return 0
+    let kurus = 0
+    d.kalemler.forEach((k) => {
+      const x = Number(iadeModal.miktarlar[k.id] ?? 0)
+      if (x <= 0) return
+      const tam = Math.abs(x - k.kalanMiktar) <= 0.0001
+      const t = tam ? k.kalanTutar : Math.min(k.kalanTutar, (k.satirTutari * x) / (k.miktar || 1))
+      kurus += Math.round(t * 100)
+    })
+    return kurus / 100
+  }, [iadeModal.detay, iadeModal.miktarlar])
+  const dgYeniTutar = useMemo(() => dgSepet.reduce((a, s) => a + Math.round(s.miktar * s.birimFiyat * 100), 0) / 100, [dgSepet])
+  const dgFark = Math.round(dgYeniTutar * 100 - Math.round(dgIadeTahmini * 100)) / 100
+
   const iadeGonder = async () => {
     const d = iadeModal.detay
     if (!d) return
@@ -599,6 +696,22 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
     }
     setIadeModal((s) => ({ ...s, gonderiliyor: true }))
     try {
+      if (dgSepet.length > 0) {
+        const sonuc = await posApi.satisDegisim(d.id, {
+          iadeKalemler: kalemler,
+          yeniKalemler: dgSepet.map((s) => ({ malzemeId: s.malzemeId, miktar: s.miktar, birimFiyat: s.birimFiyat, barkod: s.barkod ?? null, renkId: s.renkId ?? null, beden: s.ebat ?? null })),
+        })
+        await tarihceYukle().catch(() => {})
+        const fark = sonuc.fark ?? 0
+        message.success(
+          `Değişim tamam — İade ${sonuc.iadeIrsaliyeNo}, Yeni Satış ${sonuc.yeniIrsaliyeNo}` +
+            (fark > 0 ? ` · Kasadan tahsil: ${para(fark)} ₺` : fark < 0 ? ` · Müşteriye nakit iade: ${para(Math.abs(fark))} ₺` : ' · Fark yok'),
+        )
+        setIadeModal({ acik: false, yukleniyor: false, gonderiliyor: false, detay: null, miktarlar: {} })
+        setDgSepet([])
+        setDgKod('')
+        return
+      }
       const sonuc = await posApi.satisIade(d.id, kalemler)
       message.success(`İade alındı — ${sonuc.iadeIrsaliyeNo ?? sonuc.iadeIrsaliyeId} (${para(sonuc.iadeToplam ?? 0)} ₺)`)
       setIadeModal({ acik: false, yukleniyor: false, gonderiliyor: false, detay: null, miktarlar: {} })
@@ -608,6 +721,12 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
       setIadeModal((s) => ({ ...s, gonderiliyor: false }))
     }
   }
+
+  const dgKalemSil = (key: string) => setDgSepet((p) => p.filter((x) => x.key !== key))
+  const dgMiktarDegis = (key: string, miktar: number) =>
+    setDgSepet((p) => p.map((x) => (x.key === key ? { ...x, miktar: Math.max(0, miktar) } : x)))
+  const dgFiyatDegis = (key: string, fiyat: number) =>
+    setDgSepet((p) => p.map((x) => (x.key === key ? { ...x, birimFiyat: Math.max(0, fiyat) } : x)))
 
   const panelSinif = '!bg-white !border !border-gray-200 !rounded-sm !flex !flex-col !overflow-hidden'
   const ustBar = '!flex !flex-wrap !items-center !gap-1 !p-1.5 !border-b !border-gray-200 !flex-shrink-0'
@@ -713,7 +832,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
               ref={barkodRef}
               size="large"
               value={barkod}
-              onChange={(e) => setBarkod(e.target.value)}
+              onChange={(e) => setBarkod(e.target.value.toUpperCase())}
               onPressEnter={() => barkodOkut(barkod)}
               placeholder="Barkod okutun veya kod yazıp Enter..."
               className="!text-[15px] !font-semibold !tracking-wide !bg-amber-50/70 [&_input]:!bg-transparent [&_input]:!text-[15px] [&_input]:!font-semibold"
@@ -961,7 +1080,6 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                 <span className="!tabular-nums">−{para(indirim)} ₺</span>
               </div>
             )}
-            <div className="!text-[10px] !text-[#9ca3af] !mt-1">Kampanya onaylanınca indirim sepete ve tahsilata işlenir; satışta irsaliye satırlarına iskonto olarak yazılır.</div>
           </div>
         </div>
 
@@ -1037,10 +1155,12 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                 <b className="!tabular-nums">-{para(indirim)} ₺</b>
               </div>
             )}
-            <div className="!flex !items-center !justify-between !text-[11px] !text-gray-400">
-              <span>KDV (dahil, %{kdvOrani})</span>
-              <span className="!tabular-nums">{para(kdvTutari)} ₺</span>
-            </div>
+            {kdvGruplari.map((g) => (
+              <div key={g.oran ?? 'tan'} className="!flex !items-center !justify-between !text-[11px] !text-gray-400">
+                <span title={`Matrah: ${para(g.matrah)} ₺`}>KDV (dahil, {g.oran == null ? 'oran yok' : `%${g.oran}`})</span>
+                <span className="!tabular-nums">{g.kdv == null ? '—' : `${para(g.kdv)} ₺`}</span>
+              </div>
+            ))}
             <div className="!border-t !border-gray-200 !pt-2 !flex !flex-col !gap-2">
               <div className="!flex !items-center !justify-between !text-[13px] !font-bold !text-gray-800">
                 <span className="!uppercase !tracking-wide">Genel Toplam</span>
@@ -1066,7 +1186,6 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                 ))}
               </div>
             )}
-            <div className="!mt-auto !text-[10px] !text-[#9ca3af]">KDV ürün bazlı oranlarla Faz 2&apos;de hesaplanacak.</div>
           </div>
         </div>
 
@@ -1079,7 +1198,7 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
             <Button size="large" icon={<PlusOutlined />} onClick={yeniSatis} className="!flex !flex-col !gap-1 !text-[12px] !font-bold">
               Yeni Satış
             </Button>
-            <Button size="large" icon={<RollbackOutlined />} onClick={() => message.info('İade akışı henüz hazır değil')} className="!flex !flex-col !gap-1 !text-[12px] !font-bold">
+            <Button size="large" icon={<RollbackOutlined />} onClick={acTarihceModal} className="!flex !flex-col !gap-1 !text-[12px] !font-bold">
               İade
             </Button>
             <Button
@@ -1192,12 +1311,12 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                 key: 'ek',
                 width: 90,
                 render: (_: unknown, m: Malzeme) => (
-                  <Button size="small" onClick={() => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null, kampanyaGrubu: m.kampanyaGrubu })}>Sepete Ekle</Button>
+                  <Button size="small" onClick={() => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null, kampanyaGrubu: m.kampanyaGrubu, kdv: kdvOraniniCoz(m.kdvGenel) })}>Sepete Ekle</Button>
                 ),
               },
             ] as ColumnsType<Malzeme>
           }
-          onRow={(m) => ({ onDoubleClick: () => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null, kampanyaGrubu: m.kampanyaGrubu }) })}
+          onRow={(m) => ({ onDoubleClick: () => sepeteEkle({ id: m.id, kod: m.kod, ad: m.ad, fiyat: null, kampanyaGrubu: m.kampanyaGrubu, kdv: kdvOraniniCoz(m.kdvGenel) }) })}
         />
       </Modal>
 
@@ -1335,10 +1454,10 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
 
       <Modal
         open={iadeModal.acik}
-        title={`İade — ${iadeModal.detay?.irsaliyeNo ?? ''}`}
+        title={`${dgSepet.length ? 'Değişim' : 'İade'} — ${iadeModal.detay?.irsaliyeNo ?? ''}`}
         onCancel={() => !iadeModal.gonderiliyor && setIadeModal({ acik: false, yukleniyor: false, gonderiliyor: false, detay: null, miktarlar: {} })}
         onOk={iadeGonder}
-        okText="İadeyi Tamamla"
+        okText={dgSepet.length ? 'Değişimi Tamamla' : 'İadeyi Tamamla'}
         cancelText="Vazgeç"
         okButtonProps={{ danger: true, loading: iadeModal.gonderiliyor, disabled: !iadeModal.detay || iadeModal.detay.kalanTutar <= 0 }}
         width={860}
@@ -1381,6 +1500,60 @@ export default function PosEkran({ onOpenCariKarti }: Props) {
                   },
                 ]}
               />
+              <div className="!mt-3 !border-t !border-gray-200 !pt-2">
+                <div className="!text-[11px] !font-bold !text-gray-700 !mb-1">
+                  Ürün değişimi (opsiyonel) — iadeye karşılık yeni ürün okutun; fiyat farkı kasaya işlenir
+                </div>
+                <div className="!flex !gap-1 !mb-2">
+                  <Input
+                    size="small"
+                    placeholder="Değişilecek ürün barkod / kod"
+                    value={dgKod}
+                    onChange={(e) => setDgKod(e.target.value.toUpperCase())}
+                    onPressEnter={dgUrunEkle}
+                    className="!w-72 !text-[12px]"
+                  />
+                  <Button size="small" type="primary" loading={dgEkleniyor} onClick={dgUrunEkle}>Ekle</Button>
+                </div>
+                {dgSepet.length > 0 && (
+                  <>
+                    <Table
+                      size="small"
+                      rowKey="key"
+                      pagination={false}
+                      dataSource={dgSepet}
+                      columns={[
+                        { title: 'Ürün', dataIndex: 'ad', ellipsis: true, render: (v: string, r: DegSimSatir) => `${v}${r.renk ? ` / ${r.renk}` : ''}${r.ebat ? ` / ${r.ebat}` : ''}` },
+                        {
+                          title: 'Adet',
+                          key: 'miktar',
+                          width: 90,
+                          render: (_: unknown, r: DegSimSatir) => (
+                            <InputNumber size="small" min={1} value={r.miktar} style={{ width: 70 }} onChange={(v) => dgMiktarDegis(r.key, Number(v ?? 1))} />
+                          ),
+                        },
+                        {
+                          title: 'Birim Fiyat',
+                          key: 'fiyat',
+                          width: 120,
+                          render: (_: unknown, r: DegSimSatir) => (
+                            <InputNumber size="small" min={0} value={r.birimFiyat} style={{ width: 100 }} onChange={(v) => dgFiyatDegis(r.key, Number(v ?? 0))} />
+                          ),
+                        },
+                        { title: 'Tutar', key: 'tutar', width: 100, align: 'right', render: (_: unknown, r: DegSimSatir) => para(r.miktar * r.birimFiyat) },
+                        { title: '', key: 'sil', width: 40, render: (_: unknown, r: DegSimSatir) => <Button size="small" danger onClick={() => dgKalemSil(r.key)}>✕</Button> },
+                      ]}
+                    />
+                    <div className="!mt-2 !flex !flex-col !gap-0.5 !text-[12px] !items-end">
+                      <span className="!text-gray-600">Dönüş tutarı: <b>{para(dgIadeTahmini)} ₺</b></span>
+                      <span className="!text-gray-600">Yeni ürünler: <b>{para(dgYeniTutar)} ₺</b></span>
+                      {dgFark > 0 && <span className="!font-bold !text-red-600">Fark tahsilatı (nakit): {para(dgFark)} ₺</span>}
+                      {dgFark < 0 && <span className="!font-bold !text-green-700">Müşteriye nakit iade: {para(Math.abs(dgFark))} ₺</span>}
+                      {dgFark === 0 && <span className="!text-gray-500">Fark yok — kasa hareketi üretilmeyecek</span>}
+                    </div>
+                  </>
+                )}
+              </div>
             </>
           )}
         </Spin>

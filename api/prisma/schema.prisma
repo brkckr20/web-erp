@@ -342,6 +342,8 @@ model Malzeme {
   boyOlcu           String?  @map("boy_olcu") @db.VarChar(100)
   kapak             String?  @db.VarChar(100)
   micron            String?  @db.VarChar(100)
+  // Poşet birim ağırlığı: en_olcu × boy_olcu × micron / 1000 (kaydedilirken otomatik hesaplanır)
+  adetAgirlik       Decimal? @map("adet_agirlik") @db.Decimal(18, 6)
   grm2              Decimal? @db.Decimal(10, 2)
   en                Decimal? @db.Decimal(10, 2)
   boy               Decimal? @db.Decimal(10, 2)
