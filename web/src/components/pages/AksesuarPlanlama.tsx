@@ -210,6 +210,52 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
       valueFormatter: (p) =>
         Number(p.value).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
     },
+    {
+      headerName: 'Tahsisli',
+      field: 'tahsisEdilen',
+      width: 110,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) =>
+        Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Free Stok',
+      field: 'freeStok',
+      width: 110,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) =>
+        Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+      cellStyle: (p) =>
+        Number(p.value || 0) > 0 ? { backgroundColor: '#cffafe', color: '#155e75', fontWeight: 600 } : undefined,
+    },
+    {
+      headerName: 'Açık',
+      field: 'acikMiktar',
+      width: 100,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) =>
+        Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+      cellStyle: (p) =>
+        Number(p.value || 0) > 0.0005 ? { backgroundColor: '#fee2e2', color: '#991b1b', fontWeight: 600 } : undefined,
+    },
+    {
+      headerName: 'Öneri',
+      width: 150,
+      resizable: true,
+      valueGetter: (p) => {
+        if (p.data?.oneri === 'TAMAM') return 'Karşılandı'
+        if (p.data?.oneri === 'FREE_TAHSIS') return 'Free Stoktan Tahsis Et'
+        return 'Satın Al Gerekli'
+      },
+      cellStyle: (p) => {
+        if (p.data?.oneri === 'TAMAM') return { backgroundColor: '#dcfce7', color: '#166534', fontWeight: 600 }
+        if (p.data?.oneri === 'FREE_TAHSIS') return { backgroundColor: '#cffafe', color: '#155e75', fontWeight: 600 }
+        return { backgroundColor: '#fee2e2', color: '#991b1b', fontWeight: 600 }
+      },
+    },
   ], [])
 
   const sorguMetni = arama.trim() ? ` - "${arama.trim()}"` : ''
@@ -402,7 +448,7 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
       <div className="!p-3 !flex !flex-col !h-full">
         <div className="!flex !items-center !justify-between !mb-3">
           <div className="!text-[10px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider">
-            İplik Planlama
+            Aksesuar Planlama
           </div>
           <div className="!flex !items-center !gap-1.5">
             <Input
@@ -453,8 +499,8 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
                 rowData={filtrelenmis}
                 columnDefs={columns}
                 domLayout="normal"
-                storageKey="iplik-planlama"
-                exportFileName="iplik-planlama"
+                storageKey="aksesuar-planlama"
+                exportFileName="aksesuar-planlama"
                 enableRowSelection
                 getRowClass={(p) => (p.data?.guncelMi === false ? 'bayat-satir' : '')}
                 onCellContextMenu={(e: CellContextMenuEvent<KumasPlanlamaSatir>) => {

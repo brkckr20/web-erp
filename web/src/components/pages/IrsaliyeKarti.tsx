@@ -466,7 +466,7 @@ const formatTarih = (d: string | null) => {
   return dt.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-function TurkishNumberInput({ value, onChange, className, onEnter }: { value: number; onChange: (v: number) => void; className?: string; onEnter?: () => void }) {
+function TurkishNumberInput({ value, onChange, className, onEnter, disabled }: { value: number; onChange: (v: number) => void; className?: string; onEnter?: () => void; disabled?: boolean }) {
   const [focused, setFocused] = useState(false)
   const [draft, setDraft] = useState('')
 
@@ -477,6 +477,7 @@ function TurkishNumberInput({ value, onChange, className, onEnter }: { value: nu
       size="small"
       type="text"
       value={display}
+      disabled={disabled}
       onFocus={() => {
         setFocused(true)
         setDraft(value === 0 ? '' : String(value).replace('.', ','))
@@ -1268,7 +1269,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           guncelleyen: kayitYapan,
           ...eIrsaliyePayload,
         }
-        if (!satirKilitli) updatePayload.kalemler = kalemPayload
+        updatePayload.kalemler = kalemPayload
         await irsaliyeApi.update(id, updatePayload as Irsaliye)
       message.success('İrsaliye güncellendi')
       temizle()
@@ -1462,20 +1463,22 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       resizable: false, sortable: false, filter: false, cellClass: '!p-0',
       cellRenderer: (p: { data: KalemRow }) => (
         <div className="!flex !items-center !justify-center !h-full !w-full">
-          <Popconfirm
-            title="Satırı sil"
-            description="Bu satırı silmek istediğinize emin misiniz?"
-            okText="Evet, sil"
-            cancelText="Vazgeç"
-            okButtonProps={{ danger: true, size: 'small' }}
-            cancelButtonProps={{ size: 'small' }}
-            placement="right"
-            onConfirm={() => removeKalem(p.data.key)}
-          >
-            <Tooltip title="Satır Sil">
-              <Button type="text" danger size="small" icon={<DeleteOutlined />} />
-            </Tooltip>
-          </Popconfirm>
+          {satirKilitli ? null : (
+            <Popconfirm
+              title="Satırı sil"
+              description="Bu satırı silmek istediğinize emin misiniz?"
+              okText="Evet, sil"
+              cancelText="Vazgeç"
+              okButtonProps={{ danger: true, size: 'small' }}
+              cancelButtonProps={{ size: 'small' }}
+              placement="right"
+              onConfirm={() => removeKalem(p.data.key)}
+            >
+              <Tooltip title="Satır Sil">
+                <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+              </Tooltip>
+            </Popconfirm>
+          )}
         </div>
       ),
     },
@@ -1674,6 +1677,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { brutKg: val })}
           onEnter={() => p.node.rowIndex != null && focusNextCell('brutKg', p.node.rowIndex)}
+          disabled={satirKilitli}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
       ),
@@ -1685,6 +1689,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { kg: val })}
           onEnter={() => p.node.rowIndex != null && focusNextCell('kg', p.node.rowIndex)}
+          disabled={satirKilitli}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
       ),
@@ -1696,6 +1701,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { brutMt: val })}
           onEnter={() => p.node.rowIndex != null && focusNextCell('brutMt', p.node.rowIndex)}
+          disabled={satirKilitli}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
       ),
@@ -1707,6 +1713,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { mt: val })}
           onEnter={() => p.node.rowIndex != null && focusNextCell('mt', p.node.rowIndex)}
+          disabled={satirKilitli}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
       ),
@@ -1718,6 +1725,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { adet: val })}
           onEnter={() => p.node.rowIndex != null && focusNextCell('adet', p.node.rowIndex)}
+          disabled={satirKilitli}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
       ),
@@ -1751,6 +1759,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           size="small"
           value={p.data.hesapBirimi}
           onChange={(val) => updateKalem(p.data.key, { hesapBirimi: val })}
+          disabled={satirKilitli}
           variant="borderless"
           className="!w-full !h-full !text-[12px] kalem-select"
           popupMatchSelectWidth={false}
@@ -1840,7 +1849,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         />
       ),
     },
-  ], [irsaliyeTipi])
+  ], [irsaliyeTipi, satirKilitli])
 
   const storageKey = 'irsaliyeKarti_' + irsaliyeTipi
   const kolonLayoutKey = useCallback(
@@ -3263,7 +3272,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             <div className="!flex !items-center !justify-between !px-3 !pt-2 !pb-1 !flex-shrink-0">
               <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">Satır Detayları</div>
               <div className="!flex !items-center !gap-1">
-                {satirKilitli && <Tag color="warning" className="!text-[11px] !mr-1">Satırlar kilitli (onaylı)</Tag>}
+                {satirKilitli && <Tag color="warning" className="!text-[11px] !mr-1">Miktarlar kilitli (onaylı)</Tag>}
                 <Popover
                   content={kolonChooserContent}
                   title={<span className="!text-[12px] !font-semibold">Sütunlar</span>}
@@ -3288,8 +3297,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                 </Button>
               </div>
             </div>
-            <div style={{ width: '100%' }} className={`kalemler-grid !h-full ${satirKilitli ? '!opacity-60' : ''}`}>
-              <div className={satirKilitli ? '!pointer-events-none !h-full' : '!h-full'}>
+            <div style={{ width: '100%' }} className="kalemler-grid !h-full">
+              <div className="!h-full">
               <Dropdown menu={{ items: contextMenuItems }} trigger={['contextMenu']}>
                 <div style={{ height: '100%', width: '100%' }}>
                     <AgGridReact

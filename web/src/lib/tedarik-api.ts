@@ -50,7 +50,7 @@ export interface TedarikIhtiyac {
   guncellemeTarihi: string | null
 }
 
-export type KarsilamaOneri = 'STOK' | 'BOYADA' | 'HAM_BOYA' | 'FREE_TAHSIS' | 'TEMIN'
+export type KarsilamaOneri = 'STOK' | 'BOYADA' | 'HAM_BOYA' | 'FREE_TAHSIS' | 'TEMIN' | 'TAMAM'
 
 export interface KumasPlanlamaSatir {
   siparisNo: string

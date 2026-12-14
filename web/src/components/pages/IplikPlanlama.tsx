@@ -210,6 +210,111 @@ export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, on
       valueFormatter: (p) =>
         Number(p.value).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
     },
+    {
+      headerName: 'Renkli Stok (Kg)',
+      field: 'renkliStokKg',
+      width: 120,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Renkli Stok (Mt)',
+      field: 'renkliStokMt',
+      width: 120,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Renkli Stok (Adet)',
+      field: 'renkliStokAdet',
+      width: 125,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Ham Stok (Kg)',
+      field: 'hamStokKg',
+      width: 110,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Ham Stok (Mt)',
+      field: 'hamStokMt',
+      width: 110,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Ham Stok (Adet)',
+      field: 'hamStokAdet',
+      width: 115,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) => Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Tahsis Edilen',
+      field: 'tahsisEdilen',
+      width: 115,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) =>
+        Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Free Stok',
+      field: 'freeStok',
+      width: 110,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) =>
+        Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+      cellStyle: (p) => (Number(p.value || 0) > 0 ? { backgroundColor: '#cffafe', color: '#155e75', fontWeight: 600 } : undefined),
+    },
+    {
+      headerName: 'Boyada Bekleyen',
+      field: 'boyaGiden',
+      width: 130,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) =>
+        Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+      cellStyle: (p) => (Number(p.value || 0) > 0 ? { backgroundColor: '#ede9fe', color: '#5b21b6', fontWeight: 600 } : undefined),
+    },
+    {
+      headerName: 'Açık',
+      field: 'acikMiktar',
+      width: 110,
+      type: 'rightAligned',
+      resizable: true,
+      valueFormatter: (p) =>
+        Number(p.value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+    },
+    {
+      headerName: 'Öneri',
+      width: 150,
+      resizable: true,
+      valueGetter: (p) => {
+        if (p.data?.oneri === 'STOK') return 'Stoktan Karşıla'
+        if (p.data?.oneri === 'BOYADA') return 'Boyada Bekliyor'
+        if (p.data?.oneri === 'HAM_BOYA') return 'Hamı Boyaya Gönder'
+        if (p.data?.oneri === 'FREE_TAHSIS') return 'Free Stoktan Tahsis Et'
+        return 'Temin Gerekli'
+      },
+      cellStyle: (p) => {
+        if (p.data?.oneri === 'STOK') return { backgroundColor: '#dcfce7', color: '#166534', fontWeight: 600 }
+        if (p.data?.oneri === 'BOYADA') return { backgroundColor: '#ede9fe', color: '#5b21b6', fontWeight: 600 }
+        if (p.data?.oneri === 'HAM_BOYA') return { backgroundColor: '#ffedd5', color: '#9a3412', fontWeight: 600 }
+        if (p.data?.oneri === 'FREE_TAHSIS') return { backgroundColor: '#cffafe', color: '#155e75', fontWeight: 600 }
+        return { backgroundColor: '#fee2e2', color: '#991b1b', fontWeight: 600 }
+      },
+    },
   ], [])
 
   const sorguMetni = arama.trim() ? ` - "${arama.trim()}"` : ''

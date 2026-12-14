@@ -410,7 +410,15 @@ export class TedarikService {
   //   kalemler (siparis_kalem_id) + stok_tahsis kayıtları. Free stok ayrı kolondur.
   // - freeStok: malzemenin hiçbir siparişe bağlı olmayan ham bakiyesi (tahsis kaynağı).
   // Giriş/çıkış listeleri depoStokDetay ile aynıdır; yalnızca tamamlandi=1 sayılır.
+  // Kumaş planlama — planlamaTipi('kumas'). Boya/renkli akışı kumaşla birebir ortak
+  // (Kullanıcı kararı Aralık 2026: iplik de hem boyalı satın alınabilir hem ham alınıp
+  // boyaya gönderilebilir; bu yüzden aynı motor kullanılır).
   async planlamaKumas() {
+    return this.planlamaTipi('kumas')
+  }
+
+  private async planlamaTipi(tip: 'kumas' | 'iplik') {
+    const safeTip = tip === 'iplik' ? 'iplik' : 'kumas'
     const GIRIS = STOK_GIRIS_TIPLERI
     const CIKIS = STOK_CIKIS_TIPLERI
     const rows = await this.prisma.$queryRawUnsafe<
@@ -512,7 +520,7 @@ export class TedarikService {
           AND ti.renk_id IS NOT NULL
           AND ik2.varyant1_renk_id IS NULL
       ) hs
-      WHERE ti.tip = N'kumas'
+      WHERE ti.tip = N'${safeTip}'
       GROUP BY
         s.siparis_no, s.musteri_order_no, mm.kod, mm.ad, sk.miktar, ch.ad,
         ti.malzeme_kod,         ti.malzeme_ad,
@@ -943,85 +951,17 @@ export class TedarikService {
     })
   }
 
+  // İplik planlama — planlamaTipi('iplik'). Kullanıcı kararı (Aralık 2026):
+  // iplik bazen boyalı (renkli) satın alınır, bazen de ham alınıp boyaya gönderilir;
+  // bu yüzden Kumaş planlama motorunun tamamı iplik için de geçerlidir.
   async planlamaIplik() {
-    const rows = await this.prisma.$queryRaw<
-      {
-        siparisNo: string
-        siparisId: number | null
-        siparisKalemId: number | null
-        modelKod: string | null
-        modelAd: string | null
-        siparisMiktar: unknown
-        musteriAd: string | null
-        malzemeKod: string
-        malzemeAd: string
-        malzemeId: number | null
-        islem: string | null
-        varyant1: string
-        varyant1Aciklama: string
-        varyant1RenkId: number | null
-        gerekenMiktar: unknown
-        bayat: unknown
-        birim: string
-      }[]
-    >`
-      SELECT
-        s.siparis_no        AS siparisNo,
-        MIN(s.id)           AS siparisId,
-        MIN(ti.siparis_kalem_id) AS siparisKalemId,
-        mm.kod              AS modelKod,
-        mm.ad               AS modelAd,
-        sk.miktar           AS siparisMiktar,
-        ch.ad               AS musteriAd,
-        ti.malzeme_kod      AS malzemeKod,
-        ti.malzeme_ad       AS malzemeAd,
-        ti.malzeme_id       AS malzemeId,
-        rk.islem            AS islem,
-        ti.renk_kod         AS varyant1,
-        ti.renk_ad          AS varyant1Aciklama,
-        ti.renk_id          AS varyant1RenkId,
-        SUM(ti.net_miktar)  AS gerekenMiktar,
-        MIN(CASE WHEN ti.durum = N'guncel-degil' THEN 1 ELSE 0 END) AS bayat,
-        MIN(ti.birim)       AS birim
-      FROM tedarik_ihtiyac ti
-      JOIN siparis s          ON s.id = ti.siparis_id
-      LEFT JOIN cari_hesap ch ON ch.id = s.cari_hesap_id
-      JOIN siparis_kalem sk   ON sk.id = ti.siparis_kalem_id
-      LEFT JOIN malzeme mm    ON mm.id = sk.malzeme_id
-      LEFT JOIN recete_kalem rk ON rk.id = ti.recete_kalem_id
-      WHERE ti.tip = N'iplik'
-      GROUP BY
-        s.siparis_no, mm.kod, mm.ad, sk.miktar, ch.ad,
-        ti.malzeme_kod,         ti.malzeme_ad,
-        ti.malzeme_id,
-        rk.islem,
-        ti.renk_id, ti.renk_kod, ti.renk_ad
-      ORDER BY s.siparis_no, mm.kod, ti.malzeme_kod, ti.renk_kod
-    `
-
-    return rows.map((r) => ({
-      siparisNo: r.siparisNo,
-      siparisId: r.siparisId ?? null,
-      siparisKalemId: r.siparisKalemId ?? null,
-      modelKod: r.modelKod,
-      modelAd: r.modelAd,
-      siparisMiktar: Number(r.siparisMiktar) || 0,
-      musteriAd: r.musteriAd,
-      malzemeKod: r.malzemeKod,
-      malzemeAd: r.malzemeAd,
-      islem: r.islem,
-      varyant1: r.varyant1,
-      varyant1Aciklama: r.varyant1Aciklama,
-      varyant1RenkId: r.varyant1RenkId,
-      gerekenMiktar: Number(r.gerekenMiktar) || 0,
-      guncelMi: Number(r.bayat ?? 0) === 0,
-      birim: r.birim,
-    }))
+    return this.planlamaTipi('iplik')
   }
 
   async planlamaIplikHareketler(siparisNo: string, malzemeKod: string) {
     const rows = await this.prisma.$queryRaw<
       {
+        kalemId: number
         irsaliyeId: number
         fisNo: string
         fisTipi: string
@@ -1034,6 +974,7 @@ export class TedarikService {
       }[]
     >`
       SELECT
+        ik.id               AS kalemId,
         i.id                AS irsaliyeId,
         i.irsaliye_no       AS fisNo,
         i.irsaliye_tipi     AS fisTipi,
@@ -1053,12 +994,14 @@ export class TedarikService {
     `
 
     return rows.map((r) => ({
+      kalemId: r.kalemId,
       irsaliyeId: r.irsaliyeId,
       fisNo: r.fisNo,
       fisTipi: r.fisTipi,
       fisTarihi: r.fisTarihi,
       miktar: Number(r.miktar) || 0,
       birim: r.birim,
+      tahsisMiktar: 0,
       depoAd: r.depoAd,
       cariAd: r.cariAd,
       aciklama: r.aciklama,
@@ -1121,29 +1064,83 @@ export class TedarikService {
       ORDER BY s.siparis_no, mm.kod, ti.malzeme_kod, ti.renk_kod
     `
 
-    return rows.map((r) => ({
-      siparisNo: r.siparisNo,
-      siparisId: r.siparisId ?? null,
-      siparisKalemId: r.siparisKalemId ?? null,
-      modelKod: r.modelKod,
-      modelAd: r.modelAd,
-      siparisMiktar: Number(r.siparisMiktar) || 0,
-      musteriAd: r.musteriAd,
-      malzemeKod: r.malzemeKod,
-      malzemeAd: r.malzemeAd,
-      islem: r.islem,
-      varyant1: r.varyant1,
-      varyant1Aciklama: r.varyant1Aciklama,
-      varyant1RenkId: r.varyant1RenkId,
-      gerekenMiktar: Number(r.gerekenMiktar) || 0,
-      guncelMi: Number(r.bayat ?? 0) === 0,
-      birim: r.birim,
-    }))
+    const freeCache = new Map<string, number>()
+    const tahsisCache = new Map<string, number>()
+    const out: {
+      siparisNo: string
+      siparisId: number | null
+      siparisKalemId: number | null
+      modelKod: string | null
+      modelAd: string | null
+      siparisMiktar: number
+      musteriAd: string | null
+      malzemeKod: string
+      malzemeAd: string
+      islem: string | null
+      varyant1: string
+      varyant1Aciklama: string
+      varyant1RenkId: number | null
+      gerekenMiktar: number
+      guncelMi: boolean
+      birim: string
+      freeStok: number
+      tahsisEdilen: number
+      acikMiktar: number
+      oneri: 'TAMAM' | 'FREE_TAHSIS' | 'TEMIN'
+    }[] = []
+    for (const r of rows) {
+      const birim = r.birim || 'adet'
+      const malzemeId = r.malzemeId ?? null
+      const gereken = Number(r.gerekenMiktar) || 0
+      let freeStok = 0
+      if (malzemeId != null) {
+        const fk = `${malzemeId}|${birim}`
+        if (!freeCache.has(fk)) freeCache.set(fk, await this.serbestMalzeme(malzemeId, birim))
+        freeStok = freeCache.get(fk) ?? 0
+      }
+      let tahsisEdilen = 0
+      const sk = r.siparisKalemId ?? null
+      if (malzemeId != null && sk != null) {
+        const tk = `${sk}|${malzemeId}|${birim}`
+        if (!tahsisCache.has(tk))
+          tahsisCache.set(tk, await this.siparisKalemTahsisli(sk, malzemeId, birim))
+        tahsisEdilen = tahsisCache.get(tk) ?? 0
+      }
+      const acikMiktar = this.yuvarla(Math.max(0, gereken - tahsisEdilen))
+      // Aksesuar önerisi (boya yok): ihtiyaç kapandıysa TAMAM, açık varsa ve serbest stok
+      // varsa FREE_TAHSIS, serbest stok yoksa TEMIN. Epsilon 0.0005 (Decimal 18,4).
+      const oneri: 'TAMAM' | 'FREE_TAHSIS' | 'TEMIN' =
+        acikMiktar <= 0.0005 ? 'TAMAM' : freeStok > 0.0005 ? 'FREE_TAHSIS' : 'TEMIN'
+      out.push({
+        siparisNo: r.siparisNo,
+        siparisId: r.siparisId ?? null,
+        siparisKalemId: r.siparisKalemId ?? null,
+        modelKod: r.modelKod,
+        modelAd: r.modelAd,
+        siparisMiktar: Number(r.siparisMiktar) || 0,
+        musteriAd: r.musteriAd,
+        malzemeKod: r.malzemeKod,
+        malzemeAd: r.malzemeAd,
+        islem: r.islem,
+        varyant1: r.varyant1,
+        varyant1Aciklama: r.varyant1Aciklama,
+        varyant1RenkId: r.varyant1RenkId,
+        gerekenMiktar: gereken,
+        guncelMi: Number(r.bayat ?? 0) === 0,
+        birim,
+        freeStok,
+        tahsisEdilen,
+        acikMiktar,
+        oneri,
+      })
+    }
+    return out
   }
 
   async planlamaAksesuarHareketler(siparisNo: string, malzemeKod: string) {
     const rows = await this.prisma.$queryRaw<
       {
+        kalemId: number
         irsaliyeId: number
         fisNo: string
         fisTipi: string
@@ -1156,6 +1153,7 @@ export class TedarikService {
       }[]
     >`
       SELECT
+        ik.id               AS kalemId,
         i.id                AS irsaliyeId,
         i.irsaliye_no       AS fisNo,
         i.irsaliye_tipi     AS fisTipi,
@@ -1175,12 +1173,14 @@ export class TedarikService {
     `
 
     return rows.map((r) => ({
+      kalemId: r.kalemId,
       irsaliyeId: r.irsaliyeId,
       fisNo: r.fisNo,
       fisTipi: r.fisTipi,
       fisTarihi: r.fisTarihi,
       miktar: Number(r.miktar) || 0,
       birim: r.birim,
+      tahsisMiktar: 0,
       depoAd: r.depoAd,
       cariAd: r.cariAd,
       aciklama: r.aciklama,
@@ -1725,6 +1725,55 @@ export class TedarikService {
     const bagli = Number(rows[0]?.bagli) || 0
     const tahsisli = Number(tahsis._sum.miktar ?? 0)
     return this.yuvarla(Math.max(0, toplam - bagli - tahsisli))
+  }
+
+  // Aksesuar için: malzemenin serbest (hiçbir siparişe bağlı olmayan) stoğu.
+  // Renk gözetilmez — kullanıcı kararı: aksesuarda renk varyantı tahsis/stok hesabında etkili değil
+  // (RULES.md #4: miktar Decimal(18,4) üzerinden okunur). Bu erişim `serbestHam`'dan farklı olarak
+  // `varyant1_renk_id IS NULL` filtresi UYGULAMAZ.
+  private async serbestMalzeme(malzemeId: number, birim: string) {
+    const qty = this.stokMiktarIfadesi(birim, 'ik2')
+    const rows = await this.prisma.$queryRawUnsafe<{ toplam: unknown; bagli: unknown }[]>(`
+      SELECT
+        SUM(CASE WHEN i2.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI} THEN ${qty}
+                 WHEN i2.irsaliye_tipi IN ${STOK_CIKIS_TIPLERI} THEN -${qty}
+                 ELSE 0 END) AS toplam,
+        SUM(CASE WHEN i2.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI} AND ik2.siparis_kalem_id IS NOT NULL THEN ${qty} ELSE 0 END) AS bagli
+      FROM irsaliye_kalem ik2
+      JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
+      WHERE i2.tamamlandi = 1
+        AND ik2.malzeme_id = ${malzemeId}
+    `)
+    const tahsis = await this.prisma.stokTahsis.aggregate({
+      where: { malzemeId },
+      _sum: { miktar: true },
+    })
+    const toplam = Number(rows[0]?.toplam) || 0
+    const bagli = Number(rows[0]?.bagli) || 0
+    const tahsisli = Number(tahsis._sum.miktar ?? 0)
+    return this.yuvarla(Math.max(0, toplam - bagli - tahsisli))
+  }
+
+  // Aksesuar için: bir sipariş kaleminin bu malzemeden bağlı miktarı.
+  // İki kaynak toplanır: tamamlanmış siparişe bağlı giriş satırları (siparis_kalem_id = X)
+  // ve StokTahsis üzerinden bu sipariş kalemine elle tahsis edilen miktarlar.
+  // Renk gözetilmez (aksesuar kararı).
+  private async siparisKalemTahsisli(siparisKalemId: number, malzemeId: number, birim: string) {
+    const qty = this.stokMiktarIfadesi(birim, 'ik3')
+    const rows = await this.prisma.$queryRawUnsafe<{ bagli: unknown }[]>(`
+      SELECT ISNULL(SUM(${qty}), 0) AS bagli
+      FROM irsaliye_kalem ik3
+      JOIN irsaliye i3 ON i3.id = ik3.irsaliye_id
+      WHERE i3.tamamlandi = 1
+        AND i3.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI}
+        AND ik3.malzeme_id = ${malzemeId}
+        AND ik3.siparis_kalem_id = ${siparisKalemId}
+    `)
+    const tahsis = await this.prisma.stokTahsis.aggregate({
+      where: { siparisKalemId, malzemeId },
+      _sum: { miktar: true },
+    })
+    return this.yuvarla((Number(rows[0]?.bagli) || 0) + Number(tahsis._sum.miktar ?? 0))
   }
 
   // FIFO kaynaklar: en eski tamamlanmış, renksiz, siparişe bağlı olmayan giriş kalemleri.

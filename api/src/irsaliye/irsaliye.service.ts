@@ -614,9 +614,41 @@ export class IrsaliyeService {
   async update(id: number, dto: UpdateIrsaliyeDto) {
     const mevcut = await this.findOne(id)
     const data: any = { ...dto }
-    if (mevcut.irsaliyeTipi === '201' && mevcut.onaylandi && Array.isArray((dto as any).kalemler)) {
-      throw new BadRequestException('Onaylı siparişin satırları değiştirilemez. Önce onayı kaldırın.')
+    // 201 onaylı sipariş: satır silme/ekleme ve mikroitar/ölçü değişikliği kapalı,
+    // diğer alanlar (fiyat/KDV/iskonto/döviz/açıklama/varyant vb.) düzenlenebilir.
+    // Sunucu miktar alanlarını payload'dan düşürerek DB'deki değerleri korur.
+    const satirKilitli = mevcut.irsaliyeTipi === '201' && mevcut.onaylandi
+    if (satirKilitli && Array.isArray((dto as any).kalemler)) {
+      const mevcutKalemler = await this.prisma.irsaliyeKalem.findMany({
+        where: { irsaliyeId: id },
+        select: { id: true, uuid: true },
+      })
+      const mevcutUuid = new Set(
+        mevcutKalemler.map((k) => k.uuid).filter((x): x is string => Boolean(x)),
+      )
+      const gelenKalemler = (dto as any).kalemler as any[]
+      const gelenUuidler = gelenKalemler.map((k) => (k?.uuid as string | null) ?? null)
+      const uyumsuz =
+        mevcutKalemler.length !== mevcutUuid.size ||
+        gelenKalemler.length !== mevcutUuid.size ||
+        gelenUuidler.some((u) => !u || !mevcutUuid.has(u)) ||
+        new Set(gelenUuidler).size !== gelenUuidler.length
+      if (uyumsuz) {
+        throw new BadRequestException(
+          'Onaylı siparişte satır eklenemez/silinemez. Miktar dışı alanları düzenleyebilirsiniz.',
+        )
+      }
     }
+    const MIKTAR_KORUNAN_FIELDS = [
+      'brutAgirlik',
+      'netAgirlik',
+      'brutMetre',
+      'netMetre',
+      'adet',
+      'miktar',
+      'olcuBirimi',
+      'fire',
+    ] as const
     // 201'de kaydet, onay bilgisini (ve onaylayan/tarihi) ezmez.
     if (mevcut.irsaliyeTipi === '201') delete data.onaylandi
     delete data.onaylayan
@@ -665,6 +697,9 @@ export class IrsaliyeService {
           const uuid = (k as any).uuid ?? null
           const eski = uuid ? eskiByUuid.get(uuid) : null
           const kalemData = kalemDataHazirla(k)
+          if (satirKilitli) {
+            for (const f of MIKTAR_KORUNAN_FIELDS) delete kalemData[f]
+          }
           const tahsisler = mevcut.irsaliyeTipi === '134' ? await otomatik134TahsisHazirla(tx, k) : (k as any).tahsisler
           if (mevcut.irsaliyeTipi === '134' && (!kalemData.siparisKalemId || kalemData.siparisKalemId == null) && Array.isArray(tahsisler) && tahsisler.length === 1) {
             kalemData.siparisKalemId = tahsisler[0].siparisKalemId ?? null
