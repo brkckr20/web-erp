@@ -13,18 +13,22 @@ export interface Islem {
   tip: number
   /** Varsayılan proses: 202/134 Prosesler modalında boş satıra seçili gelir. */
   varsayilan?: boolean
+  /** Alınan hizmet kartı (Malzeme.tip=6); doluysa işlem hizmet operasyonudur. */
+  hizmetMalzemeId?: number | null
+  hizmetMalzeme?: { id: number; kod: string; ad: string } | null
 }
 export interface CreateIslem {
-  kod: string
+  kod?: string
   ad: string
   birim?: string | null
   sira?: number
   aktif?: boolean
   tip?: number
   varsayilan?: boolean
+  hizmetMalzemeId?: number | null
 }
 
-// Eski adla uyumluluk (IslemKartlari ekranından re-export edilir)
+// Kart ekranlarında kullanılan ad.
 export type IslemKarti = Islem
 
 export const islemApi = {

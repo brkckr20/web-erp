@@ -31,9 +31,24 @@ export interface UretimHareket {
 
 export type UretimHareketForm = Omit<UretimHareket, 'id' | 'createdAt' | 'updatedAt'>
 
+export interface HizmetAdayi extends UretimHareket {
+  bagliMiktar: number
+  kalan: number
+  hizmetMalzemeId: number | null
+  hizmetMalzemeKod: string | null
+  hizmetMalzemeAd: string | null
+  kdv: number
+  kdvDahil: boolean
+  oneriAciklama: string
+}
+
 export const uretimHareketApi = {
   list: (siparisNo?: string) =>
     api.get<UretimHareket[]>(`/uretim-hareket${siparisNo ? `?siparisNo=${encodeURIComponent(siparisNo)}` : ''}`),
+  hizmetAdaylari: (yon: 'gidis' | 'gelis', cariHesapId: number) =>
+    api.get<HizmetAdayi[]>(
+      `/uretim-hareket/hizmet-adaylari?yon=${encodeURIComponent(yon)}&cariHesapId=${cariHesapId}`,
+    ),
   get: (id: number) => api.get<UretimHareket>(`/uretim-hareket/${id}`),
   create: (data: UretimHareketForm) => api.post<UretimHareket>('/uretim-hareket', data),
   topluOlustur: (kayitlar: UretimHareketForm[]) =>

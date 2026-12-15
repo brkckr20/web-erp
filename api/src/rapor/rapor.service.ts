@@ -75,6 +75,8 @@ export class RaporService {
       LEFT JOIN depo d  ON d.id = i.depo_id
       WHERE i.tamamlandi = 1
         AND d.kod IS NOT NULL
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m.tip, 0) <> 6
       GROUP BY d.kod, d.ad, m.kod, m.ad
       ORDER BY d.kod, m.kod
     `;
@@ -136,6 +138,7 @@ export class RaporService {
             LEFT JOIN siparis_kalem sk2 ON sk2.id = ik2.siparis_kalem_id
             LEFT JOIN siparis s2 ON s2.id = sk2.siparis_id
             WHERE i2.tamamlandi = 1
+              AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
               AND d2.kod = d.kod
               AND m2.kod = m.kod
               AND ISNULL(r2.kod, '') = ISNULL(r.kod, '')
@@ -150,6 +153,7 @@ export class RaporService {
             JOIN malzeme m2 ON m2.id = ik2.malzeme_id
             LEFT JOIN renk r2 ON r2.id = ik2.varyant1_renk_id
             WHERE i2.tamamlandi = 1
+              AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
               AND d2.kod = d.kod
               AND m2.kod = m.kod
               AND ISNULL(r2.kod, '') = ISNULL(r.kod, '')
@@ -198,6 +202,8 @@ export class RaporService {
       LEFT JOIN mamul_varyant mv ON mv.mamul_id = m.id AND mv.renk_id = ik.varyant1_renk_id AND mv.beden_id = bd.id
       WHERE i.tamamlandi = 1
         AND d.kod IS NOT NULL
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m.tip, 0) <> 6
       GROUP BY d.kod, d.ad, m.kod, m.ad, r.kod, r.ad, ik.parti_no, mv.barkod, ik.ebat
       ORDER BY d.kod, m.kod, r.kod, ik.parti_no, ik.ebat
     `)
@@ -276,12 +282,15 @@ export class RaporService {
           FROM irsaliye_kalem ik2
           JOIN malzeme m2 ON m2.id = ik2.malzeme_id
           WHERE m2.kod = ${malzemeKod}
+            AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
             AND ISNULL(ik2.aciklama, '') <> ''
         ) d2
         GROUP BY d2.irsaliye_id, d2.malzeme_id
       ) a ON a.irsaliye_id = i.id AND a.malzeme_id = ik.malzeme_id
       WHERE m.kod = ${malzemeKod}
         AND i.tamamlandi = 1
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m.tip, 0) <> 6
       GROUP BY i.id, i.irsaliye_tarihi, i.irsaliye_tipi, ft.ad, i.irsaliye_no, d.kod, d.ad, ch.ad
       ORDER BY i.irsaliye_tarihi DESC, i.irsaliye_no DESC
     `;
@@ -377,6 +386,8 @@ export class RaporService {
         JOIN malzeme m ON m.id = ik.malzeme_id
         LEFT JOIN renk r ON r.id = ik.varyant1_renk_id
         WHERE i.tamamlandi = 1 ${depoFiltre}
+          AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+          AND ISNULL(m.tip, 0) <> 6
         GROUP BY d.kod, m.kod, r.kod, ik.parti_no
         HAVING SUM(
           CASE
@@ -398,6 +409,7 @@ export class RaporService {
         JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
         JOIN depo d2 ON d2.id = i2.depo_id
         WHERE i2.tamamlandi = 1
+          AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
           ${depoKod ? `AND d2.kod = '${depoKod.replace(/'/g, "''")}'` : ''}
           AND i2.irsaliye_tipi IN ${CIKIS}
           AND ik2.takip_no IS NOT NULL
@@ -533,6 +545,8 @@ export class RaporService {
         AND ISNULL(s.partiNo,'') = ISNULL(ik.parti_no,'')
       WHERE i.tamamlandi = 1
         ${depoFiltre}
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m.tip, 0) <> 6
         AND i.irsaliye_tipi IN ${GIRIS}
         AND ik.takip_no IS NOT NULL
         AND NOT EXISTS (
@@ -630,6 +644,8 @@ export class RaporService {
       LEFT JOIN renk r         ON r.id = ik.varyant1_renk_id
       WHERE ik.takip_no = ${barkod}
         AND i.tamamlandi = 1
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m.tip, 0) <> 6
       ORDER BY i.irsaliye_tarihi ASC, i.irsaliye_no ASC, ik.id ASC
     `;
 

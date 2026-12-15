@@ -25,6 +25,8 @@ export class CreateFaturaKalemDto {
   varyant1RenkId?: number
   varyant2RenkId?: number
   boyahaneRenkId?: number | null
+  /** Hizmet satırı: kaynak üretim hareketi (kalan takibi için bağlantı). */
+  uretimHareketId?: number | null
 }
 
 export class UpdateFaturaKalemDto extends CreateFaturaKalemDto {}

@@ -498,6 +498,8 @@ export class TedarikService {
         JOIN malzeme m2  ON m2.id = ik2.malzeme_id
         LEFT JOIN renk r2 ON r2.id = ik2.varyant1_renk_id
         WHERE i2.tamamlandi = 1
+          AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
+          AND ISNULL(m2.tip, 0) <> 6
           AND (m2.id = ti.malzeme_id OR (ti.malzeme_id IS NULL AND m2.kod = ti.malzeme_kod))
           AND (r2.kod = ti.renk_kod OR (ti.renk_kod IS NULL AND ik2.varyant1_renk_id IS NULL))
       ) rs
@@ -516,6 +518,8 @@ export class TedarikService {
         JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
         JOIN malzeme m2  ON m2.id = ik2.malzeme_id
         WHERE i2.tamamlandi = 1
+          AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
+          AND ISNULL(m2.tip, 0) <> 6
           AND (m2.id = ti.malzeme_id OR (ti.malzeme_id IS NULL AND m2.kod = ti.malzeme_kod))
           AND ti.renk_id IS NOT NULL
           AND ik2.varyant1_renk_id IS NULL
@@ -558,6 +562,7 @@ export class TedarikService {
       LEFT JOIN irsaliye_kalem kk ON kk.id = ik.kaynak_kalem_id
       LEFT JOIN irsaliye_kalem_tahsis t ON t.irsaliye_kalem_id = ik.id
       WHERE i.irsaliye_tipi = '134' AND i.tamamlandi = 1
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
     `,
     )
 
@@ -670,6 +675,8 @@ export class TedarikService {
       JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
       JOIN malzeme m2  ON m2.id = ik2.malzeme_id
       WHERE i2.tamamlandi = 1
+        AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m2.tip, 0) <> 6
         AND ik2.siparis_kalem_id IS NOT NULL
         AND ik2.varyant1_renk_id IS NULL
       GROUP BY ik2.siparis_kalem_id, m2.id
@@ -852,6 +859,7 @@ export class TedarikService {
       LEFT JOIN irsaliye_kalem kk ON kk.id = ik.kaynak_kalem_id
       LEFT JOIN irsaliye_kalem_tahsis t ON t.irsaliye_kalem_id = ik.id
       WHERE i.irsaliye_tipi = '11' AND i.tamamlandi = 1
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
     `,
     )
     const donusMap = new Map<
@@ -1356,6 +1364,8 @@ export class TedarikService {
       LEFT JOIN renk r ON r.id = ik.varyant1_renk_id
       LEFT JOIN depo d ON d.id = i.depo_id
       WHERE i.tamamlandi = 1
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m.tip, 0) <> 6
         AND (m.id = ${malzemeId ?? null} OR (${malzemeId ?? null} IS NULL AND m.kod = ${malzemeKod}))
         AND (
           (${renkKod ?? null} IS NULL AND ik.varyant1_renk_id IS NULL)
@@ -1714,6 +1724,7 @@ export class TedarikService {
       FROM irsaliye_kalem ik2
       JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
       WHERE i2.tamamlandi = 1
+        AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
         AND ik2.malzeme_id = ${malzemeId}
         AND ik2.varyant1_renk_id IS NULL
     `)
@@ -1742,6 +1753,7 @@ export class TedarikService {
       FROM irsaliye_kalem ik2
       JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
       WHERE i2.tamamlandi = 1
+        AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
         AND ik2.malzeme_id = ${malzemeId}
     `)
     const tahsis = await this.prisma.stokTahsis.aggregate({

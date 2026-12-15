@@ -2,6 +2,11 @@
 
 import { api } from './api'
 
+export interface KesimGonderimIslem {
+  islemKod: string
+  islemAd: string
+}
+
 export interface Kesim {
   id: number
   siparisNo: string
@@ -31,11 +36,33 @@ export interface Kesim {
   cariHesapId: number | null
   cariKod?: string | null
   cariAd?: string | null
+  gonderimIslemleri?: KesimGonderimIslem[]
   createdAt: string
   updatedAt: string
 }
 
-export type KesimForm = Omit<Kesim, 'id' | 'createdAt' | 'updatedAt'>
+export type KesimForm = Omit<Kesim, 'id' | 'createdAt' | 'updatedAt' | 'gonderimIslemleri'>
+
+export interface KesimIslemKalite {
+  kalite: string
+  miktar: number
+}
+
+export interface KesimIslemSatir {
+  kesimId: number
+  operasyonKod: string
+  kaliteler: KesimIslemKalite[]
+}
+
+export interface KesimIslemPayload {
+  cariKod: string
+  cariAd?: string | null
+  tarih?: string
+  aciklama?: string | null
+  kayitYapan?: string | null
+  olusturanKullanici?: number | null
+  satirlar: KesimIslemSatir[]
+}
 
 export const kesimApi = {
   list: (siparisNo?: string) =>
@@ -43,6 +70,7 @@ export const kesimApi = {
   get: (id: number) => api.get<Kesim>(`/kesim/${id}`),
   create: (data: KesimForm) => api.post<Kesim>('/kesim', data),
   topluOlustur: (kayitlar: KesimForm[]) => api.post<Kesim[]>('/kesim/toplu', { kayitlar }),
+  islemleriGonder: (data: KesimIslemPayload) => api.post<{ olusturulan: number }>('/kesim/islemler', data),
   update: (id: number, data: KesimForm) => api.put<Kesim>(`/kesim/${id}`, data),
   remove: (id: number) => api.delete<void>(`/kesim/${id}`),
 }

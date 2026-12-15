@@ -111,7 +111,8 @@ const SiparisGirisi = dinamikEkran(() => import('@/components/pages/SiparisGiris
 const SiparisKarti = dinamikEkran(() => import('@/components/pages/SiparisKarti'))
 const TedarikEkrani = dinamikEkran(() => import('@/components/pages/TedarikEkrani'))
 const UretimHareketGirisi = dinamikEkran(() => import('@/components/pages/UretimHareketGirisi'))
-const IslemKartlari = dinamikEkran(() => import('@/components/pages/IslemKartlari'))
+const IslemListesi = dinamikEkran(() => import('@/components/pages/IslemListesi'))
+const IslemKarti = dinamikEkran(() => import('@/components/pages/IslemKarti'))
 const KesimKarti = dinamikEkran(() => import('@/components/pages/KesimKarti'))
 const IadeTalepleri = dinamikEkran(() => import('@/components/pages/IadeTalepleri'))
 const KumasPlanlama = dinamikEkran(() => import('@/components/pages/KumasPlanlama'))
@@ -1088,6 +1089,50 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const key = 'numarator-karti-yeni'
     setTabs((prev) => {
       const tab: Tab = { key, label: 'Yeni Numaratör Kartı', moduleKey: 'stok', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openIslemKarti = useCallback((kod: string) => {
+    const key = 'islem-karti-' + kod
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'İşlem Kartı - ' + kod, moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniIslem = useCallback(() => {
+    const key = 'islem-karti-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni İşlem Kartı', moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openProsesKarti = useCallback((kod: string) => {
+    const key = 'proses-karti-' + kod
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Proses Kartı - ' + kod, moduleKey: 'siparis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniProses = useCallback(() => {
+    const key = 'proses-karti-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni Proses Kartı', moduleKey: 'siparis', isForm: true }
       const exists = prev.find((t) => t.key === key)
       if (!exists) return [...prev, tab]
       return prev
@@ -2131,10 +2176,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       return <UretimHareketGirisi />
     }
     if (tab.key === 'islem-kartlari') {
-      return <IslemKartlari />
+      return <IslemListesi onSelect={openIslemKarti} onNew={openYeniIslem} />
+    }
+    if (tab.key === 'islem-karti-yeni') {
+      return <IslemKarti isNew onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('islem-karti-')) {
+      return <IslemKarti kod={tab.key.replace('islem-karti-', '')} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'proses-tanimlari') {
-      return <IslemKartlari sabitTip={2} onKirliChange={(b) => setKirli(tab.key, b)} />
+      return <IslemListesi sabitTip={2} onSelect={openProsesKarti} onNew={openYeniProses} />
+    }
+    if (tab.key === 'proses-karti-yeni') {
+      return <IslemKarti isNew sabitTip={2} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('proses-karti-')) {
+      return <IslemKarti kod={tab.key.replace('proses-karti-', '')} sabitTip={2} onKirliChange={(b) => setKirli(tab.key, b)} />
     }
     if (tab.key === 'kumas-tedarik-raporu') {
       return <KumasTedarikRaporu />

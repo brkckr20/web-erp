@@ -18,6 +18,7 @@ import { masrafYeriApi } from '@/lib/masraf-yeri-api'
 import type { Irsaliye } from '@/lib/irsaliye-api'
 import { irsaliyeApi } from '@/lib/irsaliye-api'
 import { fasonTipiApi } from '@/lib/fason-tipi-api'
+import { uretimHareketApi, type HizmetAdayi } from '@/lib/uretim-hareket-api'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
 import { cariHesapApi } from '@/lib/cari-hesap-api'
 import { depoApi } from '@/lib/depo-api'
@@ -71,6 +72,8 @@ interface KalemRow {
   /** Doluysa irsaliyeden snapshot: miktar kolonları kilitli. */
   irsaliyeKalemId: number | null
   irsaliyeNo: string
+  /** Hizmet satırının bağlandığı üretim hareketi. */
+  uretimHareketId: number | null
   tip: string
   malzemeKod: string
   malzemeAd: string
@@ -103,6 +106,7 @@ const emptyKalem = (tip: KalemRow['tip'] = 'Malzeme'): KalemRow => ({
   key: Math.random().toString(36).slice(2),
   irsaliyeKalemId: null,
   irsaliyeNo: '',
+  uretimHareketId: null,
   tip,
   malzemeKod: '',
   malzemeAd: '',
@@ -290,6 +294,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
             key: Math.random().toString(36).slice(2),
             irsaliyeKalemId: k.irsaliyeKalemId ?? null,
             irsaliyeNo: '',
+            uretimHareketId: k.uretimHareketId ?? null,
             tip: k.tip ?? 'Malzeme',
             malzemeKod: k.malzeme?.kod ?? '',
             malzemeAd: k.malzeme?.ad ?? '',
@@ -451,6 +456,103 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     setTimeout(() => focusCellEditor('malzemeKod', newIndex), 50)
   }
 
+  const [hizmetAdayOpen, setHizmetAdayOpen] = useState(false)
+  const [hizmetAdayData, setHizmetAdayData] = useState<HizmetAdayi[]>([])
+  const [hizmetAdayYukleniyor, setHizmetAdayYukleniyor] = useState(false)
+  const [hizmetAdayArama, setHizmetAdayArama] = useState('')
+  const hizmetAdayGridRef = useRef<GridApi>(null)
+
+  const openHizmetAdaylari = async () => {
+    if (!cariKod) {
+      message.warning('Önce cari hesap seçin')
+      return
+    }
+    setHizmetAdayArama('')
+    setHizmetAdayData([])
+    setHizmetAdayOpen(true)
+    setHizmetAdayYukleniyor(true)
+    try {
+      const cari = await cariHesapApi.getByKod(cariKod)
+      if (!cari) {
+        message.warning('Cari hesap bulunamadı')
+        return
+      }
+      const list = await uretimHareketApi.hizmetAdaylari('gelis', cari.id)
+      setHizmetAdayData(list)
+      if (list.length === 0) message.info('Bu cari için uygun hizmet hareketi bulunamadı')
+    } catch (e: unknown) {
+      message.error('Hizmet hareketleri alınamadı: ' + ((e as Error)?.message ?? String(e)))
+      setHizmetAdayData([])
+    } finally {
+      setHizmetAdayYukleniyor(false)
+    }
+  }
+
+  const hizmetAdayFiltreli = useMemo(() => {
+    const arama = hizmetAdayArama.trim().toLocaleLowerCase('tr-TR')
+    if (!arama) return hizmetAdayData
+    return hizmetAdayData.filter((h) =>
+      `${h.siparisNo} ${h.modelKod} ${h.renkAd} ${h.beden} ${h.islemAd} ${h.kalite} ${h.hizmetMalzemeKod ?? ''} ${h.hizmetMalzemeAd ?? ''}`
+        .toLocaleLowerCase('tr-TR')
+        .includes(arama),
+    )
+  }, [hizmetAdayData, hizmetAdayArama])
+
+  const hizmetAdayKolonlar = useMemo<ColDef<HizmetAdayi>[]>(
+    () => [
+      { headerName: 'Sipariş No', field: 'siparisNo', width: 110 },
+      { headerName: 'Model', field: 'modelKod', width: 120 },
+      { headerName: 'Renk', field: 'renkAd', width: 100 },
+      { headerName: 'Beden', field: 'beden', width: 70 },
+      { headerName: 'İşlem', field: 'islemAd', width: 120 },
+      { headerName: 'Kalite', field: 'kalite', width: 80 },
+      { headerName: 'Miktar', field: 'miktar', width: 80, type: 'rightAligned' },
+      { headerName: 'Bağlı', field: 'bagliMiktar', width: 80, type: 'rightAligned' },
+      {
+        headerName: 'Kalan', field: 'kalan', width: 80, type: 'rightAligned',
+        cellClass: '!font-semibold !text-[#f57c00]',
+      },
+      {
+        headerName: 'Hizmet Kartı', width: 170,
+        valueGetter: (p) => (p.data ? `${p.data.hizmetMalzemeKod ?? ''} ${p.data.hizmetMalzemeAd ?? ''}`.trim() : ''),
+      },
+      { headerName: 'Öneri Açıklama', field: 'oneriAciklama', flex: 1, minWidth: 220 },
+    ],
+    [],
+  )
+
+  const hizmetAdaylariIceriAktar = () => {
+    const secili = (hizmetAdayGridRef.current?.getSelectedRows() ?? []) as HizmetAdayi[]
+    if (secili.length === 0) {
+      message.warning('İçe aktarılacak hareket seçiniz')
+      return
+    }
+    const yeniKalemler: KalemRow[] = secili.map((h) => {
+      const miktar = Number(h.kalan) || 0
+      const satir: KalemRow = {
+        ...emptyKalem('Hizmet'),
+        malzemeKod: h.hizmetMalzemeKod ?? '',
+        malzemeAd: h.hizmetMalzemeAd ?? '',
+        adet: miktar,
+        hesapBirimi: 'adet',
+        birimFiyat: Number(h.birimFiyat) || 0,
+        doviz: h.dovizCinsi || 'TL',
+        kdv: Number(h.kdv) || 0,
+        kdvDahil: !!h.kdvDahil,
+        aciklama: h.oneriAciklama ?? '',
+        uretimHareketId: h.id,
+      }
+      satir.satirTutari = satirHesapla(satir).satirTutari
+      return satir
+    })
+    setKalemler((prev) => {
+      const bosMu = prev.every((p) => !p.malzemeKod)
+      return bosMu ? yeniKalemler : [...prev, ...yeniKalemler]
+    })
+    message.success(`${yeniKalemler.length} hizmet satırı içe aktarıldı`)
+    setHizmetAdayOpen(false)
+  }
+
   const openIrsaliyeModal = async () => {
     try {
       const list = await faturaApi.baglanabilirIrsaliyeler()
@@ -472,6 +574,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           key: Math.random().toString(36).slice(2),
           irsaliyeKalemId: k.id ?? null,
           irsaliyeNo: irs.irsaliyeNo ?? '',
+          uretimHareketId: null,
           tip: k.tip ?? 'Malzeme',
           malzemeKod: k.malzeme?.kod ?? '',
           malzemeAd: k.malzeme?.ad ?? '',
@@ -564,6 +667,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
       const depoId = depoRecord?.id ?? null
       const kalemPayload = gecerliKalemler.map((k) => ({
         irsaliyeKalemId: k.irsaliyeKalemId,
+        uretimHareketId: k.irsaliyeKalemId != null ? null : (k.uretimHareketId ?? null),
         malzemeId: malzemeList.find((m) => m.kod === k.malzemeKod)?.id ?? null,
         tip: k.tip || null,
         takipNo: k.barkod || null,
@@ -1090,6 +1194,9 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     { key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar },
     { key: 'satir-ekle', label: 'Satır Ekle', icon: <PlusOutlined />, onClick: addKalem },
     { key: 'irsaliye-ekle', label: 'İrsaliye Ekle...', icon: <LinkOutlined />, onClick: openIrsaliyeModal },
+    ...(cariKod && ['11', '22'].includes(faturaTipi)
+      ? [{ key: 'hizmet-gelen', label: 'Üretim İşçilik Gelen Fişi Oluştur', onClick: openHizmetAdaylari }]
+      : []),
   ]
 
   const kolonChooserContent = (
@@ -1319,6 +1426,53 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
         </div>
       </div>
 
+      <Modal
+        open={hizmetAdayOpen}
+        onCancel={() => setHizmetAdayOpen(false)}
+        width="95vw"
+        title={<span className="!text-[13px] !font-semibold">Üretim İşçilik Gelen Fişi — Hizmet hareketleri</span>}
+        footer={[
+          <Button key="vazgec" onClick={() => setHizmetAdayOpen(false)} className="!text-[12px]">
+            Vazgeç
+          </Button>,
+          <Button key="aktar" type="primary" onClick={hizmetAdaylariIceriAktar} className="!text-[12px]">
+            Seçilenleri İçe Aktar
+          </Button>,
+        ]}
+      >
+        <Spin spinning={hizmetAdayYukleniyor}>
+          <div className="!flex !flex-col !gap-2">
+            <div className="!text-[11px] !px-2 !py-1 !rounded-sm !border !border-[#d9d9d9] !bg-[#fafafa] !text-[#333]">
+              Cari: <span className="!font-semibold">{cariKod}</span> — kalanı olan gelen hizmet hareketleri
+            </div>
+            <Input
+              size="small"
+              placeholder="Sipariş, model, renk, beden, işlem veya hizmet kartı ara..."
+              allowClear
+              value={hizmetAdayArama}
+              onChange={(e) => setHizmetAdayArama(e.target.value)}
+              prefix={<SearchOutlined style={{ fontSize: 12, color: '#9ca3af' }} />}
+              className="!w-80 !text-[12px]"
+            />
+            <div className="!text-[11px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider">
+              Hizmet Hareketleri ({hizmetAdayFiltreli.length} satır, seçip içe aktarın)
+            </div>
+            <div style={{ height: 420 }}>
+              <AgGridReact
+                rowData={hizmetAdayFiltreli}
+                columnDefs={hizmetAdayKolonlar}
+                theme={antTheme}
+                headerHeight={30}
+                rowHeight={28}
+                rowSelection={{ mode: 'multiRow', enableClickSelection: true }}
+                localeText={agGridLocaleTR}
+                defaultColDef={{ resizable: true, sortable: true }}
+                onGridReady={(e) => { hizmetAdayGridRef.current = e.api }}
+              />
+            </div>
+          </div>
+        </Spin>
+      </Modal>
       <Modal
         open={irsaliyeModal}
         onCancel={() => setIrsaliyeModal(false)}

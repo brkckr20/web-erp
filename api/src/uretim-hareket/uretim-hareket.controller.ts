@@ -11,6 +11,11 @@ export class UretimHareketController {
     return this.service.findAll(siparisNo)
   }
 
+  @Get('hizmet-adaylari')
+  hizmetAdaylari(@Query('yon') yon?: string, @Query('cariHesapId') cariHesapId?: string) {
+    return this.service.hizmetAdaylari(yon, cariHesapId)
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id)

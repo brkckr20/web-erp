@@ -38,6 +38,8 @@ export class CreateIrsaliyeKalemDto {
   tahsisler?: CreateIrsaliyeKalemTahsisDto[]
   /** Satıra seçilen prosesler (İşlem id + sıra). */
   prosesler?: { islemId: number; sira?: number }[]
+  /** Hizmet satırı: kaynak üretim hareketi (kalan takibi için bağlantı). */
+  uretimHareketId?: number | null
 }
 
 export class CreateIrsaliyeKalemTahsisDto {

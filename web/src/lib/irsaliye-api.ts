@@ -75,6 +75,8 @@ export interface IrsaliyeKalem {
   siparisKalemId?: number | null
   /** Bu kalemin üretildiği kaynak irsaliye kalemi (202→134, 134→11). */
   kaynakKalemId?: number | null
+  /** Hizmet satırının bağlandığı üretim hareketi (yalnızca tip=Hizmet). */
+  uretimHareketId?: number | null
   /** Fason kumaş bilgileri: istenen gramaj (18,4), ebat, top sayısı. */
   istenenGram?: number | string | null
   ebat?: string | null

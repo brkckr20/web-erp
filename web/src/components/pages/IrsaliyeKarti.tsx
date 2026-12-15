@@ -24,6 +24,7 @@ import { islemApi, type Islem } from '@/lib/islem-api'
 import { faturaApi } from '@/lib/fatura-api'
 import { kaliteKontrolApi, type KaliteKontrolKalemDetay } from '@/lib/kalite-kontrol-api'
 import { fasonTipiApi } from '@/lib/fason-tipi-api'
+import { uretimHareketApi, type HizmetAdayi } from '@/lib/uretim-hareket-api'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
 import { cariHesapApi } from '@/lib/cari-hesap-api'
 import { depoApi } from '@/lib/depo-api'
@@ -263,6 +264,8 @@ interface KalemRow {
   kalemId: number | null
   /** Kaynak irsaliye kalem id'si (bu satır hangi satırdan üretildi). */
   kaynakKalemId: number | null
+  /** Hizmet satırının bağlandığı üretim hareketi. */
+  uretimHareketId: number | null
   /** Fason kumaş bilgileri: istenen gramaj, ebat, top sayısı. */
   istenenGram: number
   ebat: string
@@ -338,6 +341,7 @@ const emptyKalem = (): KalemRow => ({
   hamStokTahsis: [],
   kalemId: null,
   kaynakKalemId: null,
+  uretimHareketId: null,
   istenenGram: 0,
   ebat: '',
   topSayisi: 0,
@@ -900,6 +904,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             siparisKalemId: (k as IrsaliyeKalem).siparisKalemId ?? null,
             kalemId: k.id ?? null,
             kaynakKalemId: (k as IrsaliyeKalem).kaynakKalemId ?? null,
+            uretimHareketId: (k as IrsaliyeKalem).uretimHareketId ?? null,
             istenenGram: Number((k as IrsaliyeKalem).istenenGram) || 0,
             ebat: (k as IrsaliyeKalem).ebat ?? '',
             topSayisi: Number((k as IrsaliyeKalem).topSayisi) || 0,
@@ -946,7 +951,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             const gruplar = new Map<string, KalemRow[]>()
             for (const r of rows) {
               const anahtar = [
-                r.malzemeKod, r.hesapBirimi, r.kaynakKalemId ?? '', r.siparisKalemId ?? '',
+                r.malzemeKod, r.hesapBirimi, r.kaynakKalemId ?? '', r.uretimHareketId ?? '', r.siparisKalemId ?? '',
                 r.boyahaneRenkId ?? '', r.varyant1RenkId ?? '', r.ebat ?? '', r.aciklama ?? '',
                 (r.tahsis ?? []).map((t) => `${t.siparisKalemId}:${t.miktar}`).join('|'),
               ].join('||')
@@ -1019,7 +1024,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
 
   // Fason Talimatı (202) alt tipini kullanıcı seçer -> seçenek listesi gerekir
   useEffect(() => {
-    if (irsaliyeTipi !== '202') return
+    if (irsaliyeTipi !== '202' && irsaliyeTipi !== '134') return
     fasonTipiApi
       .list()
       .then((list) => setFasonTipleri(list.filter((f) => f.kullanimda).map((f) => ({ id: f.id, ad: f.ad }))))
@@ -1180,6 +1185,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           aciklama: k.aciklama || null,
           siparisKalemId: k.siparisKalemId,
           kaynakKalemId: k.kaynakKalemId ?? null,
+          uretimHareketId: k.uretimHareketId ?? null,
           istenenGram: k.istenenGram || null,
           ebat: k.ebat || null,
           boyahaneRenkId: k.boyahaneRenkId,
@@ -1509,6 +1515,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           value={p.data.malzemeKod}
           widthClass="!w-full"
           className="!w-full !h-full !text-[12px] kalem-select"
+          tip={p.data.tip === 'Hizmet' ? 6 : undefined}
           onChange={(kod, rec) => {
             const rawKdv = rec ? String((rec as Malzeme).kdvGenel ?? '').replace('%', '').replace(',', '.') : ''
             const kdv = parseFloat(rawKdv) || 0
@@ -2051,6 +2058,108 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       .finally(() => setAcikTalimatlariYukleniyor(false))
   }
 
+  const [hizmetAdayOpen, setHizmetAdayOpen] = useState(false)
+  const [hizmetAdayYon, setHizmetAdayYon] = useState<'gidis' | 'gelis'>('gidis')
+  const [hizmetAdayData, setHizmetAdayData] = useState<HizmetAdayi[]>([])
+  const [hizmetAdayYukleniyor, setHizmetAdayYukleniyor] = useState(false)
+  const [hizmetAdayArama, setHizmetAdayArama] = useState('')
+  const hizmetAdayGridRef = useRef<GridApi>(null)
+
+  const openHizmetAdaylari = async (yon: 'gidis' | 'gelis') => {
+    if (!cariKod) {
+      message.warning('Önce cari hesap seçin')
+      return
+    }
+    setHizmetAdayYon(yon)
+    setHizmetAdayArama('')
+    setHizmetAdayData([])
+    setHizmetAdayOpen(true)
+    setHizmetAdayYukleniyor(true)
+    try {
+      const cari = await cariHesapApi.getByKod(cariKod)
+      if (!cari) {
+        message.warning('Cari hesap bulunamadı')
+        return
+      }
+      const list = await uretimHareketApi.hizmetAdaylari(yon, cari.id)
+      setHizmetAdayData(list)
+      if (list.length === 0) message.info('Bu cari için uygun hizmet hareketi bulunamadı')
+    } catch (e) {
+      message.error(hataMetni(e))
+      setHizmetAdayData([])
+    } finally {
+      setHizmetAdayYukleniyor(false)
+    }
+  }
+
+  const hizmetAdayFiltreli = useMemo(() => {
+    const arama = hizmetAdayArama.trim().toLocaleLowerCase('tr-TR')
+    if (!arama) return hizmetAdayData
+    return hizmetAdayData.filter((h) =>
+      `${h.siparisNo} ${h.modelKod} ${h.renkAd} ${h.beden} ${h.islemAd} ${h.kalite} ${h.hizmetMalzemeKod ?? ''} ${h.hizmetMalzemeAd ?? ''}`
+        .toLocaleLowerCase('tr-TR')
+        .includes(arama),
+    )
+  }, [hizmetAdayData, hizmetAdayArama])
+
+  const hizmetAdayKolonlar = useMemo<ColDef<HizmetAdayi>[]>(
+    () => [
+      { headerName: 'Sipariş No', field: 'siparisNo', width: 110 },
+      { headerName: 'Model', field: 'modelKod', width: 120 },
+      { headerName: 'Renk', field: 'renkAd', width: 100 },
+      { headerName: 'Beden', field: 'beden', width: 70 },
+      { headerName: 'İşlem', field: 'islemAd', width: 120 },
+      { headerName: 'Kalite', field: 'kalite', width: 80 },
+      { headerName: 'Miktar', field: 'miktar', width: 80, type: 'rightAligned' },
+      { headerName: 'Bağlı', field: 'bagliMiktar', width: 80, type: 'rightAligned' },
+      {
+        headerName: 'Kalan', field: 'kalan', width: 80, type: 'rightAligned',
+        cellClass: '!font-semibold !text-[#f57c00]',
+      },
+      {
+        headerName: 'Hizmet Kartı', width: 170,
+        valueGetter: (p) => (p.data ? `${p.data.hizmetMalzemeKod ?? ''} ${p.data.hizmetMalzemeAd ?? ''}`.trim() : ''),
+      },
+      { headerName: 'Öneri Açıklama', field: 'oneriAciklama', flex: 1, minWidth: 220 },
+    ],
+    [],
+  )
+
+  const hizmetAdaylariIceriAktar = () => {
+    const secili = (hizmetAdayGridRef.current?.getSelectedRows() ?? []) as HizmetAdayi[]
+    if (secili.length === 0) {
+      message.warning('İçe aktarılacak hareket seçiniz')
+      return
+    }
+    const yeniKalemler: KalemRow[] = secili.map((h) => {
+      const miktar = Number(h.kalan) || 0
+      const satir: KalemRow = {
+        ...emptyKalem(),
+        tip: 'Hizmet',
+        malzemeKod: h.hizmetMalzemeKod ?? '',
+        malzemeAd: h.hizmetMalzemeAd ?? '',
+        adet: miktar,
+        hesapBirimi: 'adet',
+        sanalAdet: miktar,
+        birimFiyat: Number(h.birimFiyat) || 0,
+        doviz: h.dovizCinsi || 'TL',
+        kdv: Number(h.kdv) || 0,
+        kdvDahil: !!h.kdvDahil,
+        aciklama: h.oneriAciklama ?? '',
+        kaliteYapilmayacak: true,
+        uretimHareketId: h.id,
+      }
+      satir.satirTutari = satirHesapla(satir).satirTutari
+      return satir
+    })
+    setKalemler((prev) => {
+      const bosMu = prev.every((p) => !p.malzemeKod)
+      return bosMu ? yeniKalemler : [...prev, ...yeniKalemler]
+    })
+    message.success(`${yeniKalemler.length} hizmet satırı içe aktarıldı`)
+    setHizmetAdayOpen(false)
+  }
+
   const openHamBarkodSec = async () => {
     const hedef = sagTikSatir ?? gridApiRef.current?.getSelectedRows()?.[0] ?? null
     if (!hedef || !hedef.malzemeKod) {
@@ -2503,10 +2612,16 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     })
   }
 
+  const fasonTipiEtkinAd = fasonTipiAd || fasonTipleri.find((f) => f.id === fasonTipiKayit)?.ad || ''
+  const fasonTipiIsletme = fasonTipiEtkinAd.trim().toLocaleLowerCase('tr-TR') === 'işletme'
+
   const temelMenuItems: MenuProps['items'] =
     irsaliyeTipi === '11'
       ? [
           { key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar },
+          ...(cariKod
+            ? [{ key: 'hizmet-gelen', label: 'Üretim İşçilik Gelen Fişi Oluştur', onClick: () => openHizmetAdaylari('gelis') }]
+            : []),
           { key: 'barkod-detay', label: 'Barkod Detayları', onClick: openBarkodDetay },
           { key: 'tahsis-detay', label: 'Tahsis Detayları', onClick: openTahsisDetay },
           { key: 'fason-gidenler', label: 'Fason Gidenler', onClick: () => openFasonGidenler() },
@@ -2528,6 +2643,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             : irsaliyeTipi === '134'
               ? [
                   { key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar },
+                  ...(cariKod && depoKod && fasonTipiIsletme
+                    ? [{ key: 'hizmet-sevk', label: 'Üretim İşçilik Sevk İrsaliyesi Oluştur', onClick: () => openHizmetAdaylari('gidis') }]
+                    : []),
                   { key: 'acik-talimatlar', label: 'Açık Talimatlar (202)...', onClick: openAcikTalimatlari },
                   { key: 'ham-barkod-sec', label: 'Ham Barkoddan Seç (FIFO)...', onClick: openHamBarkodSec },
                   { key: 'barkod-detay', label: 'Barkod Detayları', onClick: openBarkodDetay },
@@ -2665,6 +2783,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         // 11 giriş kaleminin kaynağı 134'ün kalemidir (zincir: 202 → 134 → 11).
         kalemId: null,
         kaynakKalemId: k.id ?? null,
+        uretimHareketId: null,
         // Kumaş bilgileri 134'ten 11'e aynen taşınır.
         istenenGram: Number(k.istenenGram) || 0,
         ebat: k.ebat ?? '',
@@ -2747,6 +2866,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         kalemId: null,
         // 134'ün kaynağı 202'nin kalemidir (zincir: 202 → 134 → 11).
         kaynakKalemId: k.id ?? null,
+        uretimHareketId: null,
         istenenGram: Number(k.istenenGram) || 0,
         ebat: k.ebat ?? '',
         topSayisi: Number(k.topSayisi) || 0,
@@ -2802,6 +2922,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     const kaynakKalemIds = new Set<string>()
     for (const i of fasonGidenlerData) {
       for (const k of i.kalemler ?? []) {
+        if (k.tip === 'Hizmet') continue
         if (k.id != null) kaynakKalemIds.add(String(k.id))
       }
     }
@@ -2817,6 +2938,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     for (const giris of fasonGidenGirislerData) {
       if (id != null && giris.id === id) continue
       for (const k of giris.kalemler ?? []) {
+        if (k.tip === 'Hizmet') continue
         const kaynakId = kaynakIdBul(k)
         if (kaynakId == null || !Number.isFinite(kaynakId)) continue
         const m = kalemMiktari(
@@ -2835,6 +2957,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     // Bu fişteki (kaydedilmemiş) 11 kalemleri — kaynak 134 kalemi kaynakKalemId ile
     // taşınır (eski kayıtlarda barkod alanında 134 kalem id'si idi).
     for (const k of kalemler) {
+      if (k.tip === 'Hizmet') continue
       let kaynakId = k.kaynakKalemId ?? null
       if (kaynakId == null && k.barkod && kaynakKalemIds.has(k.barkod)) kaynakId = Number(k.barkod)
       if (kaynakId == null || !Number.isFinite(kaynakId)) continue
@@ -2867,6 +2990,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       const fisMetni = `${i.irsaliyeNo} ${i.sevkNo ?? ''} ${i.cariHesap?.ad ?? ''} ${i.cariHesap?.kod ?? ''} ${i.fasonTipi?.ad ?? ''}`
       const fisEslesme = !arama || fisMetni.toLocaleLowerCase('tr-TR').includes(arama)
       for (const k of i.kalemler ?? []) {
+        if (k.tip === 'Hizmet') continue
         // 134 varyant taşımaz; listede bağlı 202 kaleminin sipariş rengi gösterilir.
         const talimatVaryant =
           k.kaynakKalemId != null ? talimatVaryantlari.get(k.kaynakKalemId) : undefined
@@ -2927,6 +3051,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     for (const cikis of acikTalimatlariCikisData) {
       if (id != null && cikis.id === id) continue
       for (const k of cikis.kalemler ?? []) {
+        if (k.tip === 'Hizmet') continue
         if (k.kaynakKalemId == null) continue
         const key = String(k.kaynakKalemId)
         aktarilan.set(key, (aktarilan.get(key) ?? 0) + metre(k)) // 134 brüt metre
@@ -2934,6 +3059,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     }
     // Açık formdaki (kaydedilmiş veya henüz kaydedilmemiş) 134 kalemlerini de say.
     for (const k of kalemler) {
+      if (k.tip === 'Hizmet') continue
       if (k.kaynakKalemId == null) continue
       const key = String(k.kaynakKalemId)
       aktarilan.set(key, (aktarilan.get(key) ?? 0) + (Number(k.brutMt) || Number(k.mt) || 0)) // brüt mt
@@ -2948,6 +3074,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     })[] = []
     for (const talimat of acikTalimatlariFiltreli) {
       for (const k of talimat.kalemler ?? []) {
+        if (k.tip === 'Hizmet') continue
         const idStr = k.id != null ? String(k.id) : null
         const kalan = metre(k) - (idStr ? (aktarilan.get(idStr) ?? 0) : 0)
         if (idStr && kalan <= 0) continue
@@ -3585,6 +3712,61 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                 localeText={agGridLocaleTR}
                 defaultColDef={{ resizable: true, sortable: true }}
                 onGridReady={(e) => { acikTalimatGridRef.current = e.api }}
+              />
+            </div>
+          </div>
+        </Spin>
+      </Modal>
+      <Modal
+        open={hizmetAdayOpen}
+        onCancel={() => setHizmetAdayOpen(false)}
+        width="95vw"
+        title={
+          <span className="!text-[13px] !font-semibold">
+            {hizmetAdayYon === 'gidis'
+              ? 'Üretim İşçilik Sevk İrsaliyesi — Hizmet hareketleri'
+              : 'Üretim İşçilik Gelen Fişi — Hizmet hareketleri'}
+          </span>
+        }
+        footer={[
+          <Button key="vazgec" onClick={() => setHizmetAdayOpen(false)} className="!text-[12px]">
+            Vazgeç
+          </Button>,
+          <Button key="aktar" type="primary" onClick={hizmetAdaylariIceriAktar} className="!text-[12px]">
+            Seçilenleri İçe Aktar
+          </Button>,
+        ]}
+      >
+        <Spin spinning={hizmetAdayYukleniyor}>
+          <div className="!flex !flex-col !gap-2">
+            <div className="!text-[11px] !px-2 !py-1 !rounded-sm !border !border-[#d9d9d9] !bg-[#fafafa] !text-[#333]">
+              Cari: <span className="!font-semibold">{cariKod}</span>
+              {depoKod ? <> · Depo: <span className="!font-semibold">{depoKod}</span></> : null} —
+              {' '}kalanı olan {hizmetAdayYon === 'gidis' ? 'giden' : 'gelen'} hizmet hareketleri
+            </div>
+            <Input
+              size="small"
+              placeholder="Sipariş, model, renk, beden, işlem veya hizmet kartı ara..."
+              allowClear
+              value={hizmetAdayArama}
+              onChange={(e) => setHizmetAdayArama(e.target.value)}
+              prefix={<SearchOutlined style={{ fontSize: 12, color: '#9ca3af' }} />}
+              className="!w-80 !text-[12px]"
+            />
+            <div className="!text-[11px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider">
+              Hizmet Hareketleri ({hizmetAdayFiltreli.length} satır, seçip içe aktarın)
+            </div>
+            <div style={{ height: 420 }}>
+              <AgGridReact
+                rowData={hizmetAdayFiltreli}
+                columnDefs={hizmetAdayKolonlar}
+                theme={antTheme}
+                headerHeight={30}
+                rowHeight={28}
+                rowSelection={{ mode: 'multiRow', enableClickSelection: true }}
+                localeText={agGridLocaleTR}
+                defaultColDef={{ resizable: true, sortable: true }}
+                onGridReady={(e) => { hizmetAdayGridRef.current = e.api }}
               />
             </div>
           </div>

@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { CreateIrsaliyeDto } from './dto/create-irsaliye.dto'
 import { UpdateIrsaliyeDto } from './dto/create-irsaliye.dto'
 import { CreateIrsaliyeKalemDto } from './dto/create-irsaliye.dto'
+import { belgeHizmetYonu, hizmetBelgeBaglantisiniYaz } from '../uretim-hareket/hizmet-baglanti'
 
 function padIrsaliyeNo(n: number): string {
   return n.toString().padStart(8, '0')
@@ -49,7 +50,7 @@ function fireHesapla(k: any): Prisma.Decimal | null {
 
 // Kalem verisini yazmaya hazırlar: ilişki alanlarını temizler, fire'ı hesaplar.
 function kalemDataHazirla(k: any): any {
-  const { id: _id, malzeme: _malzeme, irsaliye: _irsaliye, fire: _fire, tahsisler: _tahsisler, stokTahsisleri: _stokTahsisleri, islemler: _islemler, prosesler: _prosesler, ...rest } = k
+  const { id: _id, malzeme: _malzeme, irsaliye: _irsaliye, fire: _fire, tahsisler: _tahsisler, stokTahsisleri: _stokTahsisleri, islemler: _islemler, prosesler: _prosesler, uretimHareketId: _uh, uretimHareketBelgeleri: _uhb, ...rest } = k
   return { ...rest, fire: fireHesapla(k) }
 }
 
@@ -62,6 +63,7 @@ const kalemInclude = {
   // Serbest ham stoktan sipariş kalemine yapılan elle tahsisler (Tahsis Detayları).
   stokTahsisleri: true,
   islemler: { include: { islem: true } },
+  uretimHareketBelgeleri: true,
 }
 
 // Kalem satırına seçilen prosesleri yazar (aynı transaction içinde).
@@ -109,6 +111,8 @@ function kalemMiktar134(k: any): number {
 }
 
 async function otomatik134TahsisHazirla(tx: any, k: any): Promise<any[] | undefined> {
+  // Hizmet satırı stok/tedarik ihtiyacı taşımaz; tahsis üretilmez.
+  if (String(k?.tip ?? '') === 'Hizmet') return undefined
   const mevcut = Array.isArray(k?.tahsisler) ? k.tahsisler.filter((t: any) => Number(t?.miktar) > 0) : []
   const miktar = kalemMiktar134(k)
   if (mevcut.length > 0) {
@@ -581,6 +585,12 @@ export class IrsaliyeService {
 
     return this.prisma.$transaction(async (tx) => {
       const irsaliye = await tx.irsaliye.create({ data })
+      const belgeCari = await tx.cariHesap.findUnique({
+        where: { id: irsaliye.cariHesapId ?? -1 },
+        select: { kod: true },
+      })
+      const cariKod = belgeCari?.kod ?? null
+      const hizmetYon = belgeHizmetYonu(irsaliye.irsaliyeTipi)
       if (dto.kalemler && dto.kalemler.length > 0) {
         for (const k of dto.kalemler) {
           const kalemData = kalemDataHazirla(k)
@@ -593,6 +603,14 @@ export class IrsaliyeService {
           })
           await tahsisleriYaz(tx, kalem.id, tahsisler)
           await islemleriYaz(tx, kalem.id, (k as any).prosesler)
+          if ((k as any).uretimHareketId != null) {
+            await hizmetBelgeBaglantisiniYaz(tx, {
+              kalem: k,
+              irsaliyeKalemId: kalem.id,
+              yon: hizmetYon,
+              cariKod,
+            })
+          }
         }
       }
       const olusan = await tx.irsaliye.findUnique({
@@ -681,15 +699,28 @@ export class IrsaliyeService {
 
     return this.prisma.$transaction(async (tx) => {
       await tx.irsaliye.update({ where: { id }, data })
+      const guncelCari = await tx.irsaliye.findUnique({
+        where: { id },
+        select: { cariHesap: { select: { kod: true } } },
+      })
+      const cariKod = guncelCari?.cariHesap?.kod ?? null
+      const hizmetYon = belgeHizmetYonu(mevcut.irsaliyeTipi)
       if (Array.isArray(kalemler)) {
         // Kalemler YERİNDE güncellenir (id korunur). Eski davranış (delete + yeniden
         // create) kalem id'lerini her kayıtta değiştiriyordu → fatura_kalem ve
         // kalite_kontrol_kalem gibi FK'lar bozuluyordu. Eşleştirme uuid üzerinden.
         const eskiler = await tx.irsaliyeKalem.findMany({
           where: { irsaliyeId: id },
-          select: { id: true, uuid: true },
+          select: {
+            id: true,
+            uuid: true,
+            uretimHareketBelgeleri: { select: { id: true, uretimHareketId: true, miktar: true } },
+          },
         })
-        const eskiByUuid = new Map<string, { id: number; uuid: string | null }>()
+        const eskiByUuid = new Map<
+          string,
+          { id: number; uuid: string | null; uretimHareketBelgeleri: { id: number; uretimHareketId: number; miktar: number }[] }
+        >()
         for (const e of eskiler) if (e.uuid) eskiByUuid.set(e.uuid, e)
 
         const korunanKalemIds: number[] = []
@@ -713,6 +744,15 @@ export class IrsaliyeService {
             await tx.irsaliyeKalemIslem.deleteMany({ where: { irsaliyeKalemId: eski.id } })
             await tahsisleriYaz(tx, eski.id, tahsisler)
             await islemleriYaz(tx, eski.id, (k as any).prosesler)
+            if ((k as any).uretimHareketId !== undefined || eski.uretimHareketBelgeleri.length > 0) {
+              await hizmetBelgeBaglantisiniYaz(tx, {
+                kalem: k,
+                mevcutBelgeler: eski.uretimHareketBelgeleri,
+                irsaliyeKalemId: eski.id,
+                yon: hizmetYon,
+                cariKod,
+              })
+            }
             korunanKalemIds.push(eski.id)
           } else {
             const kalem = await tx.irsaliyeKalem.create({
@@ -720,6 +760,14 @@ export class IrsaliyeService {
             })
             await tahsisleriYaz(tx, kalem.id, tahsisler)
             await islemleriYaz(tx, kalem.id, (k as any).prosesler)
+            if ((k as any).uretimHareketId != null) {
+              await hizmetBelgeBaglantisiniYaz(tx, {
+                kalem: k,
+                irsaliyeKalemId: kalem.id,
+                yon: hizmetYon,
+                cariKod,
+              })
+            }
             korunanKalemIds.push(kalem.id)
           }
         }
@@ -758,6 +806,7 @@ export class IrsaliyeService {
                 'Önce bağlı irsaliyeyi silin veya bu kalemleri koruyun.',
             )
           }
+          await tx.uretimHareketBelge.deleteMany({ where: { irsaliyeKalemId: { in: silinecekIdler } } })
           await tx.irsaliyeKalemTahsis.deleteMany({ where: { irsaliyeKalemId: { in: silinecekIdler } } })
           await tx.irsaliyeKalemIslem.deleteMany({ where: { irsaliyeKalemId: { in: silinecekIdler } } })
           await tx.irsaliyeKalem.deleteMany({ where: { id: { in: silinecekIdler } } })
@@ -862,6 +911,10 @@ export class IrsaliyeService {
             'Önce faturayı silin veya irsaliye bağlantısını kaldırın.',
         )
       }
+      const kalemIds = fis.kalemler.map((k) => k.id)
+      if (kalemIds.length > 0) {
+        await tx.uretimHareketBelge.deleteMany({ where: { irsaliyeKalemId: { in: kalemIds } } })
+      }
       await tx.irsaliyeKalem.deleteMany({ where: { irsaliyeId: id } })
       return tx.irsaliye.delete({ where: { id } })
     })
@@ -876,21 +929,39 @@ export class IrsaliyeService {
 
   async createKalem(dto: CreateIrsaliyeKalemDto) {
     return this.prisma.$transaction(async (tx) => {
+      let fis: any = null
       if (dto.irsaliyeId) {
-        const fis = await tx.irsaliye.findUnique({ where: { id: dto.irsaliyeId }, select: { irsaliyeTipi: true, onaylandi: true } })
+        fis = await tx.irsaliye.findUnique({
+          where: { id: dto.irsaliyeId },
+          select: { irsaliyeTipi: true, onaylandi: true, cariHesap: { select: { kod: true } } },
+        })
         if (fis?.irsaliyeTipi === '201' && fis.onaylandi) {
           throw new BadRequestException('Onaylı siparişin satırları değiştirilemez. Önce onayı kaldırın.')
         }
       }
       const kalem = await tx.irsaliyeKalem.create({ data: kalemDataHazirla(dto) as any })
       await islemleriYaz(tx, kalem.id, (dto as any).prosesler)
+      if (dto.uretimHareketId != null && fis) {
+        await hizmetBelgeBaglantisiniYaz(tx, {
+          kalem: dto,
+          irsaliyeKalemId: kalem.id,
+          yon: belgeHizmetYonu(fis.irsaliyeTipi),
+          cariKod: fis.cariHesap?.kod ?? null,
+        })
+      }
       return kalem
     })
   }
 
   async updateKalem(id: number, dto: CreateIrsaliyeKalemDto) {
     return this.prisma.$transaction(async (tx) => {
-      const mevcut = await tx.irsaliyeKalem.findUnique({ where: { id }, select: { irsaliye: { select: { irsaliyeTipi: true, onaylandi: true } } } })
+      const mevcut = await tx.irsaliyeKalem.findUnique({
+        where: { id },
+        select: {
+          irsaliye: { select: { irsaliyeTipi: true, onaylandi: true, cariHesap: { select: { kod: true } } } },
+          uretimHareketBelgeleri: { select: { id: true, uretimHareketId: true, miktar: true } },
+        },
+      })
       if (mevcut?.irsaliye?.irsaliyeTipi === '201' && mevcut.irsaliye.onaylandi) {
         throw new BadRequestException('Onaylı siparişin satırları değiştirilemez. Önce onayı kaldırın.')
       }
@@ -898,6 +969,15 @@ export class IrsaliyeService {
       if (Array.isArray((dto as any).prosesler)) {
         await tx.irsaliyeKalemIslem.deleteMany({ where: { irsaliyeKalemId: id } })
         await islemleriYaz(tx, id, (dto as any).prosesler)
+      }
+      if (dto.uretimHareketId !== undefined || (mevcut?.uretimHareketBelgeleri.length ?? 0) > 0) {
+        await hizmetBelgeBaglantisiniYaz(tx, {
+          kalem: dto,
+          mevcutBelgeler: mevcut?.uretimHareketBelgeleri,
+          irsaliyeKalemId: id,
+          yon: belgeHizmetYonu(mevcut?.irsaliye.irsaliyeTipi),
+          cariKod: mevcut?.irsaliye.cariHesap?.kod ?? null,
+        })
       }
       return kalem
     })
@@ -938,6 +1018,7 @@ export class IrsaliyeService {
             'Önce faturayı silin veya irsaliye bağlantısını kaldırın.',
         )
       }
+      await tx.uretimHareketBelge.deleteMany({ where: { irsaliyeKalemId: id } })
       return tx.irsaliyeKalem.delete({ where: { id } })
     })
   }

@@ -384,6 +384,7 @@ model Malzeme {
   maliyetHamMaddeKalemleri ModelMaliyetHamMadde[] @relation("MaliyetHamMaddeMalzeme")
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantMalzeme")
   stickerSablonlari MalzemeStickerSablon[] @relation("MalzemeStickerSablon")
+  islemHizmetleri   Islem[] @relation("IslemHizmetMalzeme")
 
   @@index([createdAt])
   @@index([ozelKod])
@@ -1086,6 +1087,8 @@ model IrsaliyeKalem {
   stokTahsisleri    StokTahsis[] @relation("KalemStokTahsisleri")
   // Kalem satırına seçilen boyahane prosesleri (İşlem kartları, sıra yok).
   islemler          IrsaliyeKalemIslem[] @relation("KalemIslemleri")
+  // Bu kaleme bağlanan üretim hareketleri (hizmet sevki / gelen fiş bağlantısı).
+  uretimHareketBelgeleri UretimHareketBelge[] @relation("UretimHareketBelgeIrsaliyeKalem")
 
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
@@ -1233,6 +1236,7 @@ model FaturaKalem {
   varyant1Renk      Renk?    @relation("FaturaKalemVaryant1Renk", fields: [varyant1RenkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   varyant2Renk      Renk?    @relation("FaturaKalemVaryant2Renk", fields: [varyant2RenkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   boyahaneRenk      Renk?    @relation("FaturaKalemBoyahaneRenk", fields: [boyahaneRenkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  uretimHareketBelgeleri UretimHareketBelge[] @relation("UretimHareketBelgeFaturaKalem")
 
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
@@ -2173,11 +2177,14 @@ model Islem {
   tip   Int     @default(1)
   // Varsayılan proses: 202/134'te Prosesler modalı boş satırda bunları seçili getirir.
   varsayilan Boolean @default(false) @map("varsayilan")
+  // Alınan hizmet kartı (Malzeme.tip=6): doluysa bu işlem hizmet operasyonudur.
+  hizmetMalzemeId Int? @map("hizmet_malzeme_id")
+  hizmetMalzeme   Malzeme? @relation("IslemHizmetMalzeme", fields: [hizmetMalzemeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   kalemIslemler IrsaliyeKalemIslem[]
 
-  // Kod tip içinde tektir (aynı kod genel ve proseste ayrı ayrı olabilir).
-  @@unique([kod, tip])
+  // Genel işlem ve prosesler tek kod serisini paylaşır; kod tektir.
+  @@unique([kod])
   @@map("islem")
 }
 
@@ -2235,8 +2242,29 @@ model UretimHareket {
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
+  belgeler           UretimHareketBelge[]
+
   @@index([siparisNo])
   @@map("uretim_hareket")
+}
+
+// Üretim hareketinin irsaliye/fatura kalemine bağlanan kısmı (hizmet sevki/gelen fiş).
+// Kalan = UretimHareket.miktar − bu tablodaki bağlı miktar toplamı.
+model UretimHareketBelge {
+  id              Int            @id @default(autoincrement())
+  uretimHareketId Int            @map("uretim_hareket_id")
+  uretimHareket   UretimHareket  @relation(fields: [uretimHareketId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  irsaliyeKalemId Int?           @map("irsaliye_kalem_id")
+  irsaliyeKalem   IrsaliyeKalem? @relation("UretimHareketBelgeIrsaliyeKalem", fields: [irsaliyeKalemId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  faturaKalemId   Int?           @map("fatura_kalem_id")
+  faturaKalem     FaturaKalem?   @relation("UretimHareketBelgeFaturaKalem", fields: [faturaKalemId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  miktar          Int            @db.Int
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  @@index([uretimHareketId])
+  @@index([irsaliyeKalemId])
+  @@index([faturaKalemId])
+  @@map("uretim_hareket_belge")
 }
 
 // Satın alma fiyat teklifi (tedarikçiden alınan teklifler).

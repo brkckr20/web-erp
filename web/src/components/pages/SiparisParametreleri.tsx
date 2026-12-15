@@ -20,6 +20,7 @@ export default function SiparisParametreleri() {
   const { message } = App.useApp()
   const [kesimFazlasi, setKesimFazlasi] = useState('')
   const [kendiModelKartlari, setKendiModelKartlari] = useState(false)
+  const [uretimHareketLimitKontrol, setUretimHareketLimitKontrol] = useState(false)
   const [yukluyor, setYukluyor] = useState(true)
   const [kaydediyor, setKaydediyor] = useState(false)
 
@@ -27,10 +28,12 @@ export default function SiparisParametreleri() {
     Promise.all([
       parametreApi.get('siparis', 'kesimFazlasi').then((p) => p?.deger ?? '').catch(() => ''),
       parametreApi.get('siparis', 'kendiModelKartlari').then((p) => p?.deger === 'true').catch(() => false),
+      parametreApi.get('siparis', 'uretimHareketLimitKontrol').then((p) => p?.deger === 'true').catch(() => false),
     ])
-      .then(([kf, kendiAktif]) => {
+      .then(([kf, kendiAktif, limitAktif]) => {
         setKesimFazlasi(kf)
         setKendiModelKartlari(kendiAktif)
+        setUretimHareketLimitKontrol(limitAktif)
       })
       .finally(() => setYukluyor(false))
   }, [])
@@ -41,6 +44,7 @@ export default function SiparisParametreleri() {
       await Promise.all([
         parametreApi.set('siparis', 'kesimFazlasi', kesimFazlasi.trim()),
         parametreApi.set('siparis', 'kendiModelKartlari', String(kendiModelKartlari)),
+        parametreApi.set('siparis', 'uretimHareketLimitKontrol', String(uretimHareketLimitKontrol)),
       ])
       message.success('Parametreler kaydedildi')
     } catch {
@@ -96,6 +100,17 @@ export default function SiparisParametreleri() {
                         size="small"
                         checked={kendiModelKartlari}
                         onChange={(v) => setKendiModelKartlari(v)}
+                        disabled={yukluyor}
+                        className="!text-[11px]"
+                      />
+                    </div>
+                    <div className="!h-[2px]" />
+                    <div className="!flex !items-center !gap-2">
+                      <label className="!text-[10px] !font-semibold !uppercase !w-72 !text-right !shrink-0 !whitespace-nowrap">Üretim Hareketlerinde Fazla Giriş/Çıkış Engellenecek</label>
+                      <Switch
+                        size="small"
+                        checked={uretimHareketLimitKontrol}
+                        onChange={(v) => setUretimHareketLimitKontrol(v)}
                         disabled={yukluyor}
                         className="!text-[11px]"
                       />

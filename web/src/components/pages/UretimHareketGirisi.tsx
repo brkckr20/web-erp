@@ -13,6 +13,8 @@ import { uretimHareketApi, type UretimHareket as ApiUretimHareket } from '../../
 import { barkodApi } from '../../lib/barkod-api'
 import { malzemeApi } from '../../lib/malzeme-api'
 import { malzemeEkApi } from '../../lib/malzeme-ek-api'
+import { parametreApi } from '../../lib/parametre-api'
+import { kesimApi, type Kesim } from '../../lib/kesim-api'
 import { useAuth } from '@/context/AuthContext'
 import { dovizApi, getMerkezKurTipi, kurDegeri, type DovizKuruSatir, type KurTipi } from '../../lib/doviz-api'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
@@ -225,17 +227,12 @@ export default function UretimHareketGirisi() {
     if (duzenlenenId === null && islem.birimFiyat != null) setBirimFiyat(islem.birimFiyat)
   }
 
-  // Gidiş/Geliş eşleşmesi: sipariş+model+renk(+beden) + fason firma doluysa firma bazında
-  const ayniKalem = (h: UretimHareket, beden?: string) =>
+  const ayniKalem = (h: { siparisNo: string; modelKod: string; renkAd: string; beden: string }, beden: string) =>
     h.siparisNo === seciliSiparis &&
     h.modelKod === seciliModel &&
-    h.renkAd === seciliRenk &&
-    (beden === undefined || h.beden === beden) &&
-    (!cariKod || (h.cariKod ?? '') === cariKod)
-  const gidenMiktar = (beden?: string) =>
-    hareketler.filter((h) => ayniKalem(h, beden) && (h.yon ?? 'gidis') === 'gidis').reduce((s, h) => s + h.miktar, 0)
-  const gelenMiktar = (beden?: string) =>
-    hareketler.filter((h) => ayniKalem(h, beden) && h.yon === 'gelis').reduce((s, h) => s + h.miktar, 0)
+    h.renkAd === (seciliRenk || '-') &&
+    h.beden === beden
+  const ayniIslemKodu = (a: string, b: string) => normalizeTr(a).trim() === normalizeTr(b).trim()
   // Aynı anahtarlı satır var mı? (sipariş+model+renk+beden+işlem+yön+cari+kalite)
   const mukerrerVarMi = (beden: string, disaridaId: number | null) =>
     hareketler.some((h) =>
@@ -323,14 +320,6 @@ export default function UretimHareketGirisi() {
         message.warning(`${g.beden} bedeni zaten girilmiş`)
         return
       }
-      if (yon === 'gelis') {
-        const eski = hareketler.find((h) => h.id === duzenlenenId)
-        const kalan = gidenMiktar(g.beden) - gelenMiktar(g.beden) + (eski && eski.yon === 'gelis' && ayniKalem(eski, g.beden) ? eski.miktar : 0)
-        if (g.adet > kalan) {
-          message.warning(`${g.beden} bedeninde dışarıda bu kadar yok — kalan: ${kalan} adet`)
-          return
-        }
-      }
     } else {
       if (topluGirisler.length === 0) {
         message.warning('Lütfen beden adedi girin')
@@ -344,11 +333,97 @@ export default function UretimHareketGirisi() {
           }
         }
       }
-      if (yon === 'gelis') {
-        for (const k of topluGirisler) {
-          const kalan = gidenMiktar(k.beden) - gelenMiktar(k.beden)
+    }
+
+    const limitAktif = await parametreApi
+      .get('siparis', 'uretimHareketLimitKontrol')
+      .then((p) => p?.deger === 'true')
+      .catch(() => false)
+
+    if (limitAktif) {
+      let kesimCache: Kesim[] | null = null
+      const kesimMiktari = async (beden: string) => {
+        try {
+          if (!kesimCache) kesimCache = await kesimApi.list(seciliSiparis)
+          return (kesimCache ?? [])
+            .filter(
+              (k) =>
+                k.siparisNo === seciliSiparis &&
+                k.modelKod === seciliModel &&
+                k.renkAd === (seciliRenk || '-') &&
+                k.beden === beden,
+            )
+            .reduce((s, k) => s + (Number(k.kesilenMiktar) || 0), 0)
+        } catch {
+          return null
+        }
+      }
+      const oncekiAsama = async (beden: string): Promise<{ miktar: number; kaynak: string } | null> => {
+        if (ayniIslemKodu(seciliIslem, 'KESIM')) return null
+        const ops = seciliRota
+          ? [...seciliRota.operasyonlar].sort((a, b) => a.sira - b.sira || a.id - b.id)
+          : []
+        const seciliIndex = ops.findIndex((o) => ayniIslemKodu(o.operasyonKodu, seciliIslem))
+        let oncekiOp: (typeof ops)[number] | null = null
+        if (seciliIndex >= 0) {
+          for (let i = seciliIndex - 1; i >= 0; i--) {
+            if (!ayniIslemKodu(ops[i].operasyonKodu, 'KESIM')) {
+              oncekiOp = ops[i]
+              break
+            }
+          }
+        }
+        if (oncekiOp) {
+          const miktar = hareketler
+            .filter(
+              (h) =>
+                h.id !== duzenlenenId &&
+                ayniKalem(h, beden) &&
+                h.yon === 'gelis' &&
+                ayniIslemKodu(h.islemKod, oncekiOp!.operasyonKodu),
+            )
+            .reduce((s, h) => s + h.miktar, 0)
+          return { miktar, kaynak: oncekiOp.operasyonAdi?.trim() || oncekiOp.operasyonKodu }
+        }
+        const miktar = await kesimMiktari(beden)
+        return miktar == null ? null : { miktar, kaynak: 'kesim' }
+      }
+
+      for (const k of topluGirisler) {
+        if (yon === 'gelis') {
+          const ilgili = hareketler.filter(
+            (h) =>
+              h.id !== duzenlenenId &&
+              ayniKalem(h, k.beden) &&
+              ayniIslemKodu(h.islemKod, seciliIslem),
+          )
+          const giden = ilgili.filter((h) => h.yon === 'gidis').reduce((s, h) => s + h.miktar, 0)
+          const gelen = ilgili.filter((h) => h.yon === 'gelis').reduce((s, h) => s + h.miktar, 0)
+          const kalan = Math.max(0, giden - gelen)
           if (k.adet > kalan) {
-            message.warning(`${k.beden} bedeninde dışarıda bu kadar yok — kalan: ${kalan} adet`)
+            message.warning(
+              `${k.beden} bedeni için ${seciliIslemData?.ad ?? seciliIslem} gelen miktarı giden miktarını aşıyor — kalan: ${kalan} adet`,
+            )
+            return
+          }
+        }
+        if (yon === 'gidis') {
+          const onceki = await oncekiAsama(k.beden)
+          if (!onceki) continue
+          const mevcutGiden = hareketler
+            .filter(
+              (h) =>
+                h.id !== duzenlenenId &&
+                ayniKalem(h, k.beden) &&
+                h.yon === 'gidis' &&
+                ayniIslemKodu(h.islemKod, seciliIslem),
+            )
+            .reduce((s, h) => s + h.miktar, 0)
+          const kalan = Math.max(0, onceki.miktar - mevcutGiden)
+          if (k.adet > kalan) {
+            message.warning(
+              `${k.beden} bedeni için ${seciliIslemData?.ad ?? seciliIslem} giden miktarı ${onceki.kaynak} miktarını aşıyor — kalan: ${kalan} adet`,
+            )
             return
           }
         }
@@ -395,8 +470,8 @@ export default function UretimHareketGirisi() {
       }
       await hareketYukle()
       temizle()
-    } catch {
-      message.error('Hareket kaydedilemedi')
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Hareket kaydedilemedi')
     } finally {
       setKaydediyor(false)
     }
@@ -874,7 +949,7 @@ export default function UretimHareketGirisi() {
       </div>
 
       {/* Hareket Tablosu */}
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <Table<UretimHareket>
           size="small"
           className="[&_.ant-table-cell]:!whitespace-nowrap [&_.ant-table-cell]:!text-[11px] [&_.ant-table-cell]:!overflow-hidden [&_.ant-table-cell]:!text-ellipsis"
@@ -883,7 +958,7 @@ export default function UretimHareketGirisi() {
           rowKey="id"
           loading={hareketYukleniyor}
           pagination={{ pageSize: 20, size: 'small', showSizeChanger: false }}
-          scroll={{ y: 'calc(100vh - 420px)' }}
+          scroll={{ x: 1380 }}
           locale={{ emptyText: 'Henüz hareket girilmedi' }}
           summary={(data) => {
             const toplamAdet = data.reduce((s, r) => s + r.miktar, 0)
@@ -928,7 +1003,7 @@ export default function UretimHareketGirisi() {
 }
 
 function normalizeTr(s: string): string {
-  return s.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+  return s.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').trim()
 }
 
 // Gerçek siparişi (kalem→renk→beden) üretim hareketi ekranının kullandığı yapıya çevirir.

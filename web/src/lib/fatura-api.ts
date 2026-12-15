@@ -39,6 +39,8 @@ export interface FaturaKalem {
   faturaId?: number
   /** Doluysa irsaliyeden snapshot: miktar tarafı kilitli, sunucu kaynaktan kopyalar. */
   irsaliyeKalemId?: number | null
+  /** Hizmet satırının bağlandığı üretim hareketi (yalnızca tip=Hizmet). */
+  uretimHareketId?: number | null
   malzemeId: number | null
   tip?: string | null
   takipNo?: string | null

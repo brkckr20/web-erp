@@ -17,6 +17,7 @@ import {
   FileTextOutlined,
   ReloadOutlined,
   SearchOutlined,
+  ToolOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { iadeTalepApi } from '@/lib/iade-talep-api'
@@ -24,8 +25,10 @@ import { barkodApi } from '@/lib/barkod-api'
 import { malzemeYonetimFisleriApi, type MalzemeYonetimFisi, type MalzemeYonetimFisiKalem } from '@/lib/malzeme-yonetim-fisleri-api'
 import { depoApi } from '@/lib/depo-api'
 import { siparisApi, type Siparis } from '@/lib/siparis-api'
-import { kesimApi, type Kesim, type KesimForm } from '@/lib/kesim-api'
+import { kesimApi, type Kesim, type KesimForm, type KesimIslemSatir } from '@/lib/kesim-api'
 import { kumasTalepApi, type KumasTalep } from '@/lib/kumas-talep-api'
+import { rotaApi, type Rota } from '@/lib/rota-api'
+import { malzemeApi } from '@/lib/malzeme-api'
 import { useAuth } from '@/context/AuthContext'
 import { useKirli } from '@/lib/kirli'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
@@ -59,6 +62,15 @@ export interface KesimKartiRecord {
   cariHesapId?: number | null
   cariKod?: string | null
   cariAd?: string | null
+  gonderimIslemleri?: { islemKod: string; islemAd: string }[]
+}
+
+const KALITE_SECENEKLERI = ['Sağlam', '2. Kalite', 'Defolu', 'Diğer'] as const
+
+function rotaOperasyonSecenekleri(rota: Rota | null) {
+  return [...(rota?.operasyonlar ?? [])]
+    .filter((o) => (o.operasyonKodu ?? '').trim().toLocaleUpperCase('tr-TR') !== 'KESIM')
+    .sort((a, b) => a.sira - b.sira)
 }
 
 interface KumasGrupBilgi {
@@ -147,6 +159,17 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
   const [modalFisId, setModalFisId] = useState<number | null>(null)
   const [modalFis, setModalFis] = useState<MalzemeYonetimFisi | null>(null)
   const [modalYukleniyor, setModalYukleniyor] = useState(false)
+  const [seciliKesimIdler, setSeciliKesimIdler] = useState<number[]>([])
+  const [islemModalAcik, setIslemModalAcik] = useState(false)
+  const [islemModalYukleniyor, setIslemModalYukleniyor] = useState(false)
+  const [islemRotalari, setIslemRotalari] = useState<Rota[]>([])
+  const [islemModelRotaMap, setIslemModelRotaMap] = useState<Record<string, string>>({})
+  const [islemSecimleri, setIslemSecimleri] = useState<Record<string, string>>({})
+  const [islemKaliteler, setIslemKaliteler] = useState<Record<number, Record<string, number | null>>>({})
+  const [islemCariKod, setIslemCariKod] = useState('')
+  const [islemTarih, setIslemTarih] = useState(dayjs())
+  const [islemAciklama, setIslemAciklama] = useState('')
+  const [islemKaydediyor, setIslemKaydediyor] = useState(false)
   // Gerçek sipariş verisi (kalem→renk→beden) — mock yerine backend'den
   const [siparisler, setSiparisler] = useState<SiparisBilgi[]>([])
   const [siparisYukleniyor, setSiparisYukleniyor] = useState(false)
@@ -656,10 +679,144 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
     [kesimKartlari, gridTarih],
   )
 
+  const seciliKesimKayitlari = useMemo(
+    () => gridSatirlari.filter((k) => seciliKesimIdler.includes(k.id)),
+    [gridSatirlari, seciliKesimIdler],
+  )
+
+  const islemGruplari = useMemo(() => {
+    const gruplar = new Map<string, { anahtar: string; rotaKod: string; rota: Rota | null; kayitlar: KesimKartiRecord[] }>()
+    for (const k of seciliKesimKayitlari) {
+      const rotaKod = (islemModelRotaMap[k.modelKod] ?? '').trim()
+      const anahtar = rotaKod ? `rota:${rotaKod}` : `yok:${k.modelKod}`
+      const mevcut = gruplar.get(anahtar) ?? {
+        anahtar,
+        rotaKod,
+        rota: islemRotalari.find((r) => r.kod === rotaKod) ?? null,
+        kayitlar: [],
+      }
+      mevcut.kayitlar.push(k)
+      gruplar.set(anahtar, mevcut)
+    }
+    return [...gruplar.values()]
+  }, [seciliKesimKayitlari, islemModelRotaMap, islemRotalari])
+
+  const islemKaliteToplami = (kesimId: number): number => {
+    const degerler = islemKaliteler[kesimId] ?? {}
+    return KALITE_SECENEKLERI.reduce((s, q) => s + (Number(degerler[q]) || 0), 0)
+  }
+
+  const islemKaliteDegistir = (kesimId: number, kalite: string, deger: number | null) => {
+    setIslemKaliteler((prev) => ({
+      ...prev,
+      [kesimId]: { ...(prev[kesimId] ?? {}), [kalite]: deger },
+    }))
+  }
+
+  const islemlerAc = async () => {
+    if (seciliKesimKayitlari.length === 0) {
+      message.warning('Önce kesim satırı seçin')
+      return
+    }
+    setIslemModalAcik(true)
+    setIslemModalYukleniyor(true)
+    setIslemSecimleri({})
+    setIslemKaliteler({})
+    setIslemAciklama('')
+    setIslemTarih(dayjs())
+    const cariKodlar = [...new Set(seciliKesimKayitlari.map((k) => k.cariKod ?? '').filter(Boolean))]
+    setIslemCariKod(cariKodlar.length === 1 ? cariKodlar[0] : '')
+    const modelKodlari = [...new Set(seciliKesimKayitlari.map((k) => k.modelKod))]
+    try {
+      const [rotalarRes, malzemelerRes] = await Promise.all([
+        rotaApi.list().catch(() => [] as Rota[]),
+        Promise.all(modelKodlari.map((kod) => malzemeApi.getByKod(kod).catch(() => null))),
+      ])
+      const rotalar = rotalarRes ?? []
+      const rotaMap: Record<string, string> = {}
+      modelKodlari.forEach((kod, i) => {
+        rotaMap[kod] = malzemelerRes[i]?.operasyonKodu?.trim() ?? ''
+      })
+      const varsayilan: Record<string, string> = {}
+      for (const kod of modelKodlari) {
+        const rotaKod = rotaMap[kod] ?? ''
+        if (!rotaKod) continue
+        const rota = rotalar.find((r) => r.kod === rotaKod) ?? null
+        const ilkOp = rotaOperasyonSecenekleri(rota)[0]
+        if (ilkOp) varsayilan[`rota:${rotaKod}`] = ilkOp.operasyonKodu
+      }
+      setIslemRotalari(rotalar)
+      setIslemModelRotaMap(rotaMap)
+      setIslemSecimleri(varsayilan)
+      const kaliteler: Record<number, Record<string, number | null>> = {}
+      for (const k of seciliKesimKayitlari) {
+        kaliteler[k.id] = Object.fromEntries(KALITE_SECENEKLERI.map((q) => [q, null]))
+      }
+      setIslemKaliteler(kaliteler)
+    } finally {
+      setIslemModalYukleniyor(false)
+    }
+  }
+
+  const islemleriKaydet = async () => {
+    if (!islemCariKod) {
+      message.warning('Cari hesap seçin')
+      return
+    }
+    for (const k of seciliKesimKayitlari) {
+      const toplam = islemKaliteToplami(k.id)
+      if (toplam > k.kesilenMiktar) {
+        message.warning(`${k.modelKod} / ${k.renkAd} / ${k.beden}: toplam ${toplam}, kesilen ${k.kesilenMiktar} adedi aşıyor`)
+        return
+      }
+    }
+    const satirlar: KesimIslemSatir[] = []
+    for (const g of islemGruplari) {
+      const ops = rotaOperasyonSecenekleri(g.rota)
+      for (const k of g.kayitlar) {
+        const degerler = islemKaliteler[k.id] ?? {}
+        const kaliteler = KALITE_SECENEKLERI
+          .map((q) => ({ kalite: q, miktar: Math.trunc(Number(degerler[q]) || 0) }))
+          .filter((x) => x.miktar > 0)
+        if (kaliteler.length === 0) continue
+        const opKod = islemSecimleri[g.anahtar] ?? ''
+        if (!g.rota || !opKod || !ops.some((o) => o.operasyonKodu === opKod)) {
+          message.warning(`${k.modelKod} için rota/operasyon seçin`)
+          return
+        }
+        satirlar.push({ kesimId: k.id, operasyonKod: opKod, kaliteler })
+      }
+    }
+    if (satirlar.length === 0) {
+      message.warning('En az bir kalite adedi girin')
+      return
+    }
+    setIslemKaydediyor(true)
+    try {
+      const res = await kesimApi.islemleriGonder({
+        cariKod: islemCariKod,
+        tarih: islemTarih.format('YYYY-MM-DD'),
+        aciklama: islemAciklama.trim() || null,
+        kayitYapan: kullanici ? `${kullanici.kod} - ${kullanici.ad}` : null,
+        olusturanKullanici: kullanici?.id ?? null,
+        satirlar,
+      })
+      message.success(`${res.olusturulan} işlem hareketi oluşturuldu`)
+      setIslemModalAcik(false)
+      setSeciliKesimIdler([])
+      await kesimYukle()
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'İşlemler oluşturulamadı')
+    } finally {
+      setIslemKaydediyor(false)
+    }
+  }
+
   // Yenile: seçili tarihi grid'e uygula + listeyi sunucudan tazele
   const gridYenile = useCallback(() => {
     setGridTarih(gridTarihSecim.format('YYYY-MM-DD'))
     setKolonFiltreleri({})
+    setSeciliKesimIdler([])
     kesimYukle()
   }, [gridTarihSecim, kesimYukle])
 
@@ -748,6 +905,11 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
           <Tag color={v === 'KESILDI' ? 'blue' : 'green'} className="!text-[9px] !m-0">
             {v === 'KESILDI' ? 'Kesildi' : 'Dikime Gönderildi'}
           </Tag>
+          {(r.gonderimIslemleri ?? []).map((g) => (
+            <Tag key={g.islemKod} color="purple" className="!text-[9px] !m-0">
+              {g.islemAd} Gönderildi
+            </Tag>
+          ))}
           {r.iadeTalep && <Tag color="orange" className="!text-[9px] !m-0">İade Talep</Tag>}
         </div>
       ),
@@ -1120,6 +1282,15 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
         <Button size="small" icon={<ReloadOutlined />} onClick={gridYenile} className="!text-[11px]">
           Yenile
         </Button>
+        <Button
+          size="small"
+          icon={<ToolOutlined />}
+          onClick={islemlerAc}
+          disabled={seciliKesimKayitlari.length === 0}
+          className="!text-[11px]"
+        >
+          İşlemler{seciliKesimKayitlari.length > 0 ? ` (${seciliKesimKayitlari.length})` : ''}
+        </Button>
         <span className="text-[10px] text-gray-400">{gridSatirlari.length} kayıt</span>
         <div className="ml-auto flex items-center gap-3 text-[10px] whitespace-nowrap">
           <span className="text-gray-400">Toplam Verilen: <span className="font-semibold text-gray-700">{ozet.toplamMT.toFixed(1)} MT</span></span>
@@ -1135,6 +1306,11 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
           dataSource={gridSatirlari}
           rowKey="id"
           loading={kesimYukleniyor}
+          rowSelection={{
+            type: 'checkbox',
+            selectedRowKeys: seciliKesimIdler,
+            onChange: (keys) => setSeciliKesimIdler(keys.map((k) => Number(k)).filter((n) => Number.isFinite(n))),
+          }}
           pagination={{ pageSize: 15, size: 'small', showSizeChanger: false }}
           scroll={{ y: 'calc(100vh - 420px)' }}
           onChange={(_p, filters) => setKolonFiltreleri((filters ?? {}) as Record<string, (Key | boolean)[] | null>)}
@@ -1322,6 +1498,138 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
           />
         </div>
       </Modal>
+
+      <Modal
+        title="İşlemlere Gönder"
+        open={islemModalAcik}
+        onCancel={() => setIslemModalAcik(false)}
+        footer={null}
+        width={1200}
+      >
+        {islemModalYukleniyor ? (
+          <div className="py-8 text-center text-[12px] text-gray-400">Rotalar yükleniyor...</div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <div>
+                <div className="text-[9px] text-gray-400 mb-0.5 uppercase">Tarih</div>
+                <DatePicker
+                  className="!w-full"
+                  size="small"
+                  format="DD.MM.YYYY"
+                  value={islemTarih}
+                  onChange={(v) => v && setIslemTarih(v)}
+                  allowClear={false}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <div className="text-[9px] text-gray-400 mb-0.5 uppercase">Cari Hesap</div>
+                <SearchableCariSelect
+                  value={islemCariKod}
+                  placeholder="Cari hesap seçin"
+                  className="!w-full"
+                  onChange={(kod) => setIslemCariKod(kod || '')}
+                />
+              </div>
+              <div>
+                <div className="text-[9px] text-gray-400 mb-0.5 uppercase">Açıklama</div>
+                <Input
+                  size="small"
+                  placeholder="Opsiyonel"
+                  value={islemAciklama}
+                  onChange={(e) => setIslemAciklama(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {islemGruplari.length === 0 && (
+              <div className="py-4 text-center text-[11px] text-gray-400">Seçili kesim kaydı yok</div>
+            )}
+
+            {islemGruplari.map((g) => {
+              const ops = rotaOperasyonSecenekleri(g.rota)
+              return (
+                <div key={g.anahtar} className="border border-gray-200 rounded p-2">
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <div className="text-[11px] font-semibold text-gray-700">
+                      {g.rota ? `${g.rota.kod} - ${g.rota.ad}` : `${g.kayitlar[0]?.modelKod} (rota tanımlı değil)`}
+                    </div>
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <span className="text-[9px] uppercase text-gray-400">Operasyon</span>
+                      <Select
+                        size="small"
+                        className="!w-56"
+                        placeholder="Operasyon seçin"
+                        value={islemSecimleri[g.anahtar] || undefined}
+                        onChange={(v) => setIslemSecimleri((prev) => ({ ...prev, [g.anahtar]: v }))}
+                        disabled={!g.rota || ops.length === 0}
+                        options={ops.map((o) => ({
+                          label: `${o.operasyonKodu}${o.operasyonAdi ? ` - ${o.operasyonAdi}` : ''}`,
+                          value: o.operasyonKodu,
+                        }))}
+                      />
+                    </div>
+                  </div>
+                  <Table<KesimKartiRecord>
+                    size="small"
+                    dataSource={g.kayitlar}
+                    rowKey="id"
+                    pagination={false}
+                    columns={[
+                      { title: 'Sipariş', dataIndex: 'siparisNo', width: 110 },
+                      { title: 'Model', dataIndex: 'modelKod', width: 80 },
+                      { title: 'Renk', dataIndex: 'renkAd', width: 80 },
+                      { title: 'Beden', dataIndex: 'beden', width: 55 },
+                      { title: 'Kesilen', dataIndex: 'kesilenMiktar', width: 65, align: 'right' },
+                      ...KALITE_SECENEKLERI.map((q) => ({
+                        title: q,
+                        key: q,
+                        width: 85,
+                        render: (_: unknown, r: KesimKartiRecord) => (
+                          <InputNumber
+                            size="small"
+                            className="!w-full"
+                            min={0}
+                            precision={0}
+                            value={islemKaliteler[r.id]?.[q] ?? null}
+                            onChange={(v) => islemKaliteDegistir(r.id, q, v)}
+                          />
+                        ),
+                      })),
+                      {
+                        title: 'Toplam',
+                        key: 'toplam',
+                        width: 65,
+                        align: 'right',
+                        render: (_: unknown, r: KesimKartiRecord) => islemKaliteToplami(r.id),
+                      },
+                      {
+                        title: 'Kalan',
+                        key: 'kalan',
+                        width: 65,
+                        align: 'right',
+                        render: (_: unknown, r: KesimKartiRecord) => {
+                          const kalan = r.kesilenMiktar - islemKaliteToplami(r.id)
+                          return <span className={kalan < 0 ? 'text-red-500 font-semibold' : ''}>{kalan}</span>
+                        },
+                      },
+                    ]}
+                  />
+                </div>
+              )
+            })}
+
+            <div className="flex justify-end gap-2">
+              <Button size="small" onClick={() => setIslemModalAcik(false)}>
+                Vazgeç
+              </Button>
+              <Button size="small" type="primary" onClick={islemleriKaydet} loading={islemKaydediyor}>
+                İşlemlere Gönder
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
@@ -1357,6 +1665,7 @@ function kesimToRecord(k: Kesim): KesimKartiRecord {
     cariHesapId: k.cariHesapId ?? null,
     cariKod: k.cariKod ?? null,
     cariAd: k.cariAd ?? null,
+    gonderimIslemleri: k.gonderimIslemleri ?? [],
   }
 }
 

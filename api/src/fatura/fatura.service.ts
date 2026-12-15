@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { stokTipiTamamlandi } from '../irsaliye/irsaliye.service'
 import { CreateFaturaDto } from './dto/create-fatura.dto'
 import { UpdateFaturaDto } from './dto/create-fatura.dto'
+import { hizmetBelgeBaglantisiniYaz } from '../uretim-hareket/hizmet-baglanti'
 
 function padNo(n: number): string {
   return n.toString().padStart(8, '0')
@@ -23,6 +24,7 @@ const KALEM_INCLUDE = {
   varyant1Renk: true,
   varyant2Renk: true,
   boyahaneRenk: true,
+  uretimHareketBelgeleri: true,
 } as const
 
 const FATURA_INCLUDE = {
@@ -117,7 +119,7 @@ export class FaturaService {
   // FaturaKalem'de olmayan irsaliye-özel alanlar (sipariş bağı, kaynak izi,
   // fire, kumaş bilgileri) ayıklanır; sipariş izi irsaliyeKalemId üzerinden JOIN'lenir.
   private snapshotKalem(kaynak: any, fiyatOverride?: any) {
-    const { id: _id, irsaliyeId: _irsaliyeId, irsaliye: _irsaliye, malzeme: _malzeme, varyant1Renk: _v1, varyant2Renk: _v2, boyahaneRenk: _br, faturaKalemleri: _fk, createdAt: _c, updatedAt: _u, fire: _fire, siparisKalemId: _sk, kaynakKalemId: _kk, kaynakIrsaliyeKalemId: _kik, istenenGram: _ig, istenenEn: _ie, kaliteYapilmayacak: _ky, ebat: _eb, topSayisi: _ts, sanalAgirlik: _sa, sanalMetre: _sm, sanalAdet: _sad, sanalTopSayisi: _sts, kkBarkodVar: _kkb, ...miktar } = kaynak
+    const { id: _id, irsaliyeId: _irsaliyeId, irsaliye: _irsaliye, malzeme: _malzeme, varyant1Renk: _v1, varyant2Renk: _v2, boyahaneRenk: _br, faturaKalemleri: _fk, createdAt: _c, updatedAt: _u, fire: _fire, siparisKalemId: _sk, kaynakKalemId: _kk, kaynakIrsaliyeKalemId: _kik, istenenGram: _ig, istenenEn: _ie, kaliteYapilmayacak: _ky, ebat: _eb, topSayisi: _ts, sanalAgirlik: _sa, sanalMetre: _sm, sanalAdet: _sad, sanalTopSayisi: _sts, kkBarkodVar: _kkb, uretimHareketBelgeleri: _uhb, uretimHareketId: _uh, ...miktar } = kaynak
     return {
       ...miktar,
       irsaliyeKalemId: kaynak.id,
@@ -148,6 +150,10 @@ export class FaturaService {
 
     return this.prisma.$transaction(async (tx) => {
       const fatura = await tx.fatura.create({ data })
+      const faturaCari = fatura.cariHesapId
+        ? await tx.cariHesap.findUnique({ where: { id: fatura.cariHesapId }, select: { kod: true } })
+        : null
+      const cariKod = faturaCari?.kod ?? null
 
       // 1) Fatura kartından çoklu irsaliye bağlama: kalemler snapshot alınır.
       if (irsaliyeIds.length > 0) {
@@ -176,6 +182,11 @@ export class FaturaService {
         delete kalemData.id
         delete kalemData.fatura
         delete kalemData.malzeme
+        delete kalemData.uretimHareketId
+        delete kalemData.uretimHareketBelgeleri
+        if (k.irsaliyeKalemId && (k as any).uretimHareketId != null) {
+          throw new BadRequestException('İrsaliye bağlantılı fatura kaleminde üretim hareketi bağlantısı kullanılamaz')
+        }
         if (k.irsaliyeKalemId) {
           const kaynak = await tx.irsaliyeKalem.findUnique({ where: { id: k.irsaliyeKalemId } })
           if (!kaynak) throw new BadRequestException(`İrsaliye kalemi bulunamadı: ${k.irsaliyeKalemId}`)
@@ -192,7 +203,15 @@ export class FaturaService {
         } else {
           kalemData.uuid = kalemData.uuid ?? randomUUID()
         }
-        await tx.faturaKalem.create({ data: { ...kalemData, faturaId: fatura.id } as any })
+        const olusan = await tx.faturaKalem.create({ data: { ...kalemData, faturaId: fatura.id } as any })
+        if ((k as any).uretimHareketId != null) {
+          await hizmetBelgeBaglantisiniYaz(tx, {
+            kalem: k,
+            faturaKalemId: olusan.id,
+            yon: 'gelis',
+            cariKod,
+          })
+        }
       }
 
       // 3) Direkt fatura (irsaliye bağlantısı yok): aynı tip + alt tipte otomatik irsaliye oluşur.
@@ -201,7 +220,7 @@ export class FaturaService {
       const baglantiVar = irsaliyeIds.length > 0 || kalemler.some((k) => k.irsaliyeKalemId)
       if (!baglantiVar && kalemler.length > 0) {
         const otoKalemler = kalemler.map((k: any) => {
-          const { id: _id, irsaliyeKalemId: _ik, faturaId: _f, uuid: _u, malzeme: _m, ...rest } = k
+          const { id: _id, irsaliyeKalemId: _ik, faturaId: _f, uuid: _u, malzeme: _m, uretimHareketId: _uh, uretimHareketBelgeleri: _uhb, ...rest } = k
           return { ...rest, uuid: randomUUID() }
         })
         await tx.irsaliye.create({
@@ -259,20 +278,32 @@ export class FaturaService {
 
     return this.prisma.$transaction(async (tx) => {
       await tx.fatura.update({ where: { id }, data })
+      const guncelFaturaCari = await tx.fatura.findUnique({
+        where: { id },
+        select: { cariHesap: { select: { kod: true } } },
+      })
+      const cariKod = guncelFaturaCari?.cariHesap?.kod ?? null
       if (Array.isArray(kalemler)) {
         const mevcut = await tx.faturaKalem.findMany({
           where: { faturaId: id },
-          select: { id: true, irsaliyeKalemId: true },
+          select: {
+            id: true,
+            irsaliyeKalemId: true,
+            uretimHareketBelgeleri: { select: { id: true, uretimHareketId: true, miktar: true } },
+          },
         })
         const mevcutById = new Map(mevcut.map((m) => [m.id, m]))
         const gelenIds = new Set<number>()
 
         for (const k of kalemler) {
           const kalemId = typeof k.id === 'number' ? k.id : null
+          let eskiBelgeler: { id: number; uretimHareketId: number; miktar: number }[] = []
           if (kalemId) {
-            if (!mevcutById.has(kalemId)) {
+            const eskiKalem = mevcutById.get(kalemId)
+            if (!eskiKalem) {
               throw new BadRequestException(`Fatura kalemi bulunamadı: ${kalemId}`)
             }
+            eskiBelgeler = eskiKalem.uretimHareketBelgeleri
             gelenIds.add(kalemId)
           }
 
@@ -281,6 +312,12 @@ export class FaturaService {
           delete kalemData.fatura
           delete kalemData.malzeme
           delete kalemData.faturaId
+          delete kalemData.uretimHareketId
+          delete kalemData.uretimHareketBelgeleri
+
+          if (k.irsaliyeKalemId && (k as any).uretimHareketId != null) {
+            throw new BadRequestException('İrsaliye bağlantılı fatura kaleminde üretim hareketi bağlantısı kullanılamaz')
+          }
 
           if (k.irsaliyeKalemId) {
             const kaynak = await tx.irsaliyeKalem.findUnique({ where: { id: k.irsaliyeKalemId } })
@@ -303,11 +340,28 @@ export class FaturaService {
             kalemData.uuid = kalemData.uuid ?? randomUUID()
           }
 
+          let hedefFaturaKalemId: number
           if (kalemId) {
             await tx.faturaKalem.update({ where: { id: kalemId }, data: kalemData as any })
+            hedefFaturaKalemId = kalemId
           } else {
             const olusan = await tx.faturaKalem.create({ data: { ...kalemData, faturaId: id } as any })
             gelenIds.add(olusan.id)
+            hedefFaturaKalemId = olusan.id
+          }
+
+          if (k.irsaliyeKalemId) {
+            if (eskiBelgeler.length > 0) {
+              await tx.uretimHareketBelge.deleteMany({ where: { faturaKalemId: hedefFaturaKalemId } })
+            }
+          } else if ((k as any).uretimHareketId !== undefined || eskiBelgeler.length > 0) {
+            await hizmetBelgeBaglantisiniYaz(tx, {
+              kalem: k,
+              mevcutBelgeler: eskiBelgeler,
+              faturaKalemId: hedefFaturaKalemId,
+              yon: 'gelis',
+              cariKod,
+            })
           }
         }
 
@@ -316,7 +370,9 @@ export class FaturaService {
           const silinecekIrsaliyeKalemIds = silinecekler
             .map((m) => m.irsaliyeKalemId)
             .filter((x): x is number => x != null)
-          await tx.faturaKalem.deleteMany({ where: { id: { in: silinecekler.map((m) => m.id) } } })
+          const silinecekFaturaKalemIds = silinecekler.map((m) => m.id)
+          await tx.uretimHareketBelge.deleteMany({ where: { faturaKalemId: { in: silinecekFaturaKalemIds } } })
+          await tx.faturaKalem.deleteMany({ where: { id: { in: silinecekFaturaKalemIds } } })
           if (silinecekIrsaliyeKalemIds.length > 0) {
             const etkilenenKalemler = await tx.irsaliyeKalem.findMany({
               where: { id: { in: silinecekIrsaliyeKalemIds } },
@@ -360,11 +416,16 @@ export class FaturaService {
         })
         bagliIrsaliyeIds = [...new Set(kalemler.map((k) => k.irsaliyeId))]
       }
+      const faturaKalemIds = (await tx.faturaKalem.findMany({ where: { faturaId: id }, select: { id: true } })).map((k) => k.id)
+      if (faturaKalemIds.length > 0) {
+        await tx.uretimHareketBelge.deleteMany({ where: { faturaKalemId: { in: faturaKalemIds } } })
+      }
       await tx.faturaKalem.deleteMany({ where: { faturaId: id } })
       // Sadece otomatik oluşan irsaliyeler silinir (faturaId işaretli).
       const oto = await tx.irsaliye.findMany({ where: { faturaId: id }, select: { id: true } })
       const otoIds = oto.map((o) => o.id)
       if (otoIds.length > 0) {
+        await tx.uretimHareketBelge.deleteMany({ where: { irsaliyeKalem: { irsaliyeId: { in: otoIds } } } })
         await tx.irsaliyeKalem.deleteMany({ where: { irsaliyeId: { in: otoIds } } })
         await tx.irsaliye.deleteMany({ where: { id: { in: otoIds } } })
       }
