@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common'
 import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
@@ -823,8 +823,12 @@ export class IrsaliyeService {
     return [...map.values()]
   }
 
-  async remove(id: number) {
+  // Onaylı 201'ler yalnız "Onaylı Sil" izni olan rollerce silinebilir (ekran.satinalma.satinalma-siparis.onayliSil).
+  async remove(id: number, onayliSilIzni = false) {
     const fis = await this.findOne(id)
+    if (fis.irsaliyeTipi === '201' && fis.onaylandi && !onayliSilIzni) {
+      throw new ForbiddenException('Onaylı satın alma siparişini yalnızca "Onaylı Sil" yetkisi olan roller silebilir.')
+    }
     return this.prisma.$transaction(async (tx) => {
       // Bu fişten türetilmiş irsaliyeler varsa silme engellenir (kaynak_kalem_id boşa düşmesin).
       const turetilmis = await turetilmisKalemler(tx, fis.kalemler.map((k) => k.id))

@@ -33,22 +33,8 @@ import { fasonTipiApi, parseKategoriler, type FasonTipi } from '@/lib/fason-tipi
 import { isEmriApi } from '@/lib/is-emri-api'
 import type { IrsaliyeBaslangicKalem } from '@/components/pages/IrsaliyeKarti'
 import type { StokFisiBaslangicKalem } from '@/data/modules'
+import { irsaliyeFisTipiEtiketi } from '@/data/irsaliye-fis-tipleri'
 import { baslangicKalemleriBirlestir, baslangicKalemleriKumule } from '@/components/pages/IrsaliyeKarti'
-
-const fisTipiAdlari: Record<string, string> = {
-  '1': 'Mal Alım İrsaliyesi',
-  '5': 'Konsinye Giriş İrsaliyesi',
-  '6': 'Fasona Giriş İrsaliyesi',
-  '9': 'Müstahsil İrsaliyesi',
-  '10': 'Üretim Fişi',
-  '11': 'Fasondan Giriş İrsaliyesi',
-  '22': 'Alınan Hizmet İrsaliyesi',
-  '122': 'Mal Alım İade İrsaliyesi',
-  '133': 'Fasona Giriş İade İrsaliyesi',
-  '134': 'Fason Çıkış İrsaliyesi',
-  '201': 'Satın Alma Siparişi',
-  '202': 'Fason Talimat Fişi',
-}
 
 const f3 = (v: number) =>
   Number(v || 0).toLocaleString('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -164,7 +150,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       dataIndex: 'fisTipi',
       width: 220,
       ellipsis: true,
-      render: (v: string) => (fisTipiAdlari[v] ? `${v} - ${fisTipiAdlari[v]}` : v),
+      render: (v: string) => irsaliyeFisTipiEtiketi(v),
     },
     {
       title: 'Tarih',
@@ -423,7 +409,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       render: (_: unknown, r) => `${r.malzemeKod} - ${r.malzemeAd}`,
     },
     { title: 'Fiş No', dataIndex: 'fisNo', width: 110 },
-    { title: 'Fiş Tipi', dataIndex: 'fisTipi', width: 180, ellipsis: true, render: (v: string) => (fisTipiAdlari[v] ? `${v} - ${fisTipiAdlari[v]}` : v) },
+    { title: 'Fiş Tipi', dataIndex: 'fisTipi', width: 180, ellipsis: true, render: (v: string) => irsaliyeFisTipiEtiketi(v) },
     {
       title: 'Tarih',
       dataIndex: 'fisTarihi',

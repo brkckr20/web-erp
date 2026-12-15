@@ -2,6 +2,7 @@
 
 import { Fragment, useState, useEffect, useCallback, useMemo } from 'react'
 import { Input, Switch, App, Spin, Checkbox } from 'antd'
+import { SearchOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import { modules } from '@/data/modules'
 import { rolApi, type Izin } from '@/lib/rol-api'
@@ -46,6 +47,7 @@ export default function RolKarti({ id, isNew, onKirliChange }: RolKartiProps) {
   const [acikGruplar, setAcikGruplar] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [ara, setAra] = useState('')
   const { kirli, temizle } = useKirli([form])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
 
@@ -79,18 +81,38 @@ export default function RolKarti({ id, isNew, onKirliChange }: RolKartiProps) {
     [tumIzinler],
   )
 
-  const izinIdleri = useCallback(
-    (modul: string, ekranlar: { key: string }[]): number[] => {
-      const idler: number[] = []
-      for (const ekran of ekranlar) {
-        for (const islem of ISLEMLER) {
-          const izin = izinByKod.get(ekranIzinKodu(modul, ekran.key, islem))
-          if (izin) idler.push(izin.id)
-        }
-      }
-      return idler
+  // Ekranın tüm izin id'leri DB kodlarından taranır — standart 4 işlem + ek işlemler (onayla, onayliSil...).
+  const ekranIzinIdleri = useCallback(
+    (modul: string, ekranKey: string): number[] => {
+      const onek = `ekran.${modul}.${ekranKey}.`
+      return tumIzinler.filter((izin) => izin.kod.startsWith(onek)).map((izin) => izin.id)
     },
-    [izinByKod],
+    [tumIzinler],
+  )
+
+  const izinIdleri = useCallback(
+    (modul: string, ekranlar: { key: string }[]): number[] =>
+      ekranlar.flatMap((ekran) => ekranIzinIdleri(modul, ekran.key)),
+    [ekranIzinIdleri],
+  )
+
+  // Standart dışı ekran işlemleri (ör. Onayla, Onaylı Sil) — ağaç 4 kolonlu olduğu için ayrı bölümde gösterilir.
+  const ekIzinSatirlari = useMemo(() => {
+    const standart = new Set<string>(ISLEMLER)
+    return tumIzinler.filter((izin) => {
+      if (!izin.kod.startsWith('ekran.')) return false
+      const islem = izin.kod.slice(izin.kod.lastIndexOf('.') + 1)
+      return !standart.has(islem)
+    })
+  }, [tumIzinler])
+
+  // Arama: Türkçe küçük harfleştirme ile etiket/kod eşleşmesi.
+  const q = ara.trim().toLocaleLowerCase('tr')
+  const eslesir = (metin: string) => !q || metin.toLocaleLowerCase('tr').includes(q)
+  const ekIzinAramis = useMemo(
+    () => (q ? ekIzinSatirlari.filter((izin) => eslesir(izin.ad) || eslesir(izin.kod)) : ekIzinSatirlari),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ekIzinSatirlari, q],
   )
 
   const secimDurumu = useCallback(
@@ -286,11 +308,20 @@ export default function RolKarti({ id, isNew, onKirliChange }: RolKartiProps) {
 
           <div className="!overflow-y-auto !overflow-x-hidden !flex-1 !min-h-0 !p-3">
             <div className="!border !border-gray-200 !rounded-sm !p-3 !max-w-[860px]">
-              <div className="!flex !items-baseline !gap-3 !mb-2">
+              <div className="!flex !items-center !gap-3 !mb-2">
                 <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide">İzinler</div>
-                <div className="!text-[10px] !text-[#9ca3af]">
+                <div className="!text-[10px] !text-[#9ca3af] !flex-1">
                   Menü ve grup kutuları toplu seçim içindir; yetki ekran satırlarından yazılır.
                 </div>
+                <Input
+                  size="small"
+                  allowClear
+                  prefix={<SearchOutlined className="!text-gray-400" />}
+                  placeholder="Ekran ara..."
+                  value={ara}
+                  onChange={(e) => setAra(e.target.value)}
+                  className="!w-56 !text-[11px]"
+                />
               </div>
               <div
                 className="!grid !items-center"
@@ -304,9 +335,17 @@ export default function RolKarti({ id, isNew, onKirliChange }: RolKartiProps) {
                 ))}
 
                 {modules.map((mod) => {
+                  const modEsler = eslesir(mod.label)
+                  const gecenKategoriler = mod.categories
+                    .map((cat) => ({
+                      cat,
+                      elemanlar: cat.items.filter((it) => modEsler || eslesir(cat.title) || eslesir(it.label)),
+                    }))
+                    .filter((k) => k.elemanlar.length > 0)
+                  if (q && gecenKategoriler.length === 0) return null
                   const modulIdler = izinIdleri(mod.key, mod.categories.flatMap((c) => c.items))
                   const modulDurum = secimDurumu(modulIdler)
-                  const modulAcik = !!acikModuller[mod.key]
+                  const modulAcik = !!acikModuller[mod.key] || !!q
                   return (
                     <Fragment key={mod.key}>
                       <div className="!flex !items-center !gap-1.5 !py-1 !border-t !border-gray-100">
@@ -332,11 +371,11 @@ export default function RolKarti({ id, isNew, onKirliChange }: RolKartiProps) {
                       ))}
 
                       {modulAcik &&
-                        mod.categories.map((cat) => {
+                        gecenKategoriler.map(({ cat, elemanlar }) => {
                           const grupKey = `${mod.key}.${cat.title}`
                           const grupIdler = izinIdleri(mod.key, cat.items)
                           const grupDurum = secimDurumu(grupIdler)
-                          const grupAcik = !!acikGruplar[grupKey]
+                          const grupAcik = !!acikGruplar[grupKey] || !!q
                           return (
                             <Fragment key={grupKey}>
                               <div
@@ -364,7 +403,7 @@ export default function RolKarti({ id, isNew, onKirliChange }: RolKartiProps) {
                               ))}
 
                               {grupAcik &&
-                                cat.items.map((item) => (
+                                elemanlar.map((item) => (
                                   <Fragment key={item.key}>
                                     <div
                                       className="!flex !items-center !py-0.5"
@@ -398,6 +437,29 @@ export default function RolKarti({ id, isNew, onKirliChange }: RolKartiProps) {
                   )
                 })}
               </div>
+              {ekIzinAramis.length > 0 && (
+                <div className="!mt-3 !border-t !border-gray-100 !pt-2">
+                  <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1.5">
+                    Ek İşlem Yetkileri
+                    <span className="!text-[#9ca3af] !font-normal !normal-case">
+                      {' '}— onay / onaylı silme gibi ekran özelindeki işlemler
+                    </span>
+                  </div>
+                  <div className="!flex !flex-col !gap-1">
+                    {ekIzinAramis.map((izin) => (
+                      <Checkbox
+                        key={izin.id}
+                        checked={form.izinIdler.includes(izin.id)}
+                        onChange={(e) => izinleriDegistir([izin.id], e.target.checked)}
+                        className="!text-[11px]"
+                      >
+                        {izin.ad}
+                        <span className="!text-[10px] !text-[#d1d5db] !ml-1.5">{izin.kod}</span>
+                      </Checkbox>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="!mt-3 !text-[10px] !text-[#9ca3af]">
                 Seçilen ekran izni: {seciliEkranIzni} / {ekranIzinIdSet.size}
                 {ekranIzinIdSet.size === 0 && (

@@ -24,6 +24,9 @@ export const ekranIzinKodu = (modul: string, ekran: string, islem: string) =>
 /** 201-Satın Alma Siparişi onay izni (kaydet izninden ayrıdır). */
 export const SATINALMA_SIPARIS_ONAY_IZNI = ekranIzinKodu('satinalma', 'satinalma-siparis', 'onayla')
 
+/** Onaylanmış 201'i silme izni (sil izninden ayrıdır; yalnız yetkili roller). */
+export const SATINALMA_SIPARIS_ONAYLI_SIL_IZNI = ekranIzinKodu('satinalma', 'satinalma-siparis', 'onayliSil')
+
 export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
   {
     modul: 'stok',
@@ -93,7 +96,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
     ad: 'Satın Alma',
     ekranlar: [
       { key: 'hizmet-kartlari', ad: 'Alınan Hizmet Kartları' },
-      { key: 'satinalma-siparis', ad: 'Satın Alma Siparişi', ekIslemler: [{ key: 'onayla', ad: 'Onayla' }] },
+      { key: 'satinalma-siparis', ad: 'Satın Alma Siparişi', ekIslemler: [{ key: 'onayla', ad: 'Onayla' }, { key: 'onayliSil', ad: 'Onaylı Sil' }] },
       { key: 'satinalma-fiyat-teklifleri', ad: 'Satın Alma Fiyat Teklifleri' },
       { key: 'satinalma-kumas-irsaliyeleri', ad: 'Kumaş İrsaliyeleri' },
       { key: 'satinalma-iplik-irsaliyeleri', ad: 'İplik İrsaliyeleri' },

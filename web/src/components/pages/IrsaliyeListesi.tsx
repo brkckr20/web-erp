@@ -160,6 +160,8 @@ export default function IrsaliyeListesi({ mod = 'satis', kategori, onNew, onSele
   const { kullanici } = useAuth()
   // Onay, kaydet izninden ayrı ekran iznine bağlıdır.
   const onayIzinli = ekranYetkisi(kullanici?.izinler, 'satinalma', 'satinalma-siparis', 'onayla')
+  // Onaylı 201 yalnız "Onaylı Sil" izni olan rollerce silinebilir (sunucu da zorlar).
+  const onayliSilIzni = ekranYetkisi(kullanici?.izinler, 'satinalma', 'satinalma-siparis', 'onayliSil')
   const gorselTipler = mod === 'satinalma' ? satinalmaTipleri : mod === 'satinalma-siparis' ? satinalmaSiparisTipleri : mod === 'fason-hareket' ? fasonHareketTipleri : satisTipleri
   const irsaliyeTipiOptions = gorselTipler.map((value) => ({ value, label: irsaliyeTipiMap[value] }))
   const kategoriAd = kategori === 'kumas' ? 'Kumaş' : kategori === 'iplik' ? 'İplik' : kategori === 'aksesuar' ? 'Aksesuar' : ''
@@ -181,6 +183,7 @@ export default function IrsaliyeListesi({ mod = 'satis', kategori, onNew, onSele
   })
   const { modal, message } = App.useApp()
   const seciliRow = data.find((d) => d.key === selectedRow) ?? null
+  const silKilitli = !!seciliRow && seciliRow.irsaliyeTipi === '201' && seciliRow.onaylandi && !onayliSilIzni
 
   const handleNew = () => onNew?.(yeniIrsaliyeTipi, fasonFisTipleri[mod].includes(yeniIrsaliyeTipi) ? yeniFasonTipiId : null)
 
@@ -516,7 +519,7 @@ export default function IrsaliyeListesi({ mod = 'satis', kategori, onNew, onSele
       onClick: handleKaynakSiparisTamamla,
     }] as NonNullable<MenuProps['items']> : []),
     { type: 'divider' as const },
-    { key: 'sil', label: 'Sil', danger: true, disabled: !selectedRow, onClick: handleSil },
+    { key: 'sil', label: 'Sil', danger: true, disabled: !selectedRow || silKilitli, onClick: handleSil },
   ]
 
   const columns = useMemo<ColDef<IrsaliyeRow>[]>(() => [
@@ -641,7 +644,8 @@ export default function IrsaliyeListesi({ mod = 'satis', kategori, onNew, onSele
             <Button
               size="small"
               danger
-              disabled={!selectedRow}
+              disabled={!selectedRow || silKilitli}
+              title={silKilitli ? 'Onaylı siparişi yalnızca "Onaylı Sil" yetkisi olan roller silebilir' : undefined}
               icon={<DeleteOutlined />}
               onClick={handleSil}
               className="!text-[12px] !h-7"

@@ -17,7 +17,7 @@ import { UpdateIrsaliyeDto } from './dto/create-irsaliye.dto'
 import { CreateIrsaliyeKalemDto } from './dto/create-irsaliye.dto'
 import { UpdateIrsaliyeKalemDto } from './dto/create-irsaliye.dto'
 import { Izin } from '../auth/izin.decorator'
-import { SATINALMA_SIPARIS_ONAY_IZNI } from '../rol/ekran-tanimi'
+import { SATINALMA_SIPARIS_ONAY_IZNI, SATINALMA_SIPARIS_ONAYLI_SIL_IZNI } from '../rol/ekran-tanimi'
 
 @Controller('irsaliye')
 @Izin('satis.goruntule', 'satinalma.goruntule', 'stok.goruntule')
@@ -85,10 +85,13 @@ export class IrsaliyeController {
     return this.service.kaynakSiparisler(id)
   }
 
+  // Onaylı 201 silme ayrı izne bağlıdır (ekran.satinalma.satinalma-siparis.onayliSil);
+  // onaysız fişler eskisi gibi sil izniyle silinir.
   @Delete(':id')
   @Izin('satis.sil', 'satinalma.sil', 'stok.sil')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.service.remove(id)
+  remove(@Request() req: any, @Param('id', ParseIntPipe) id: number) {
+    const izinler: string[] = Array.isArray(req.user?.izinler) ? req.user.izinler : []
+    return this.service.remove(id, izinler.includes(SATINALMA_SIPARIS_ONAYLI_SIL_IZNI))
   }
 
   @Post(':id/e-irsaliye/olustur')

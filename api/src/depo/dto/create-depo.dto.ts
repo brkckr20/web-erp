@@ -14,6 +14,7 @@ export class CreateDepoDto {
   antrepoDepo?: boolean
   showRoomDeposu?: boolean
   kartelaDeposu?: boolean
+  kesimKaynakDeposu?: boolean
   adres1?: string
   adres2?: string
   postaKodu?: string

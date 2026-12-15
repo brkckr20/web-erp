@@ -60,7 +60,7 @@ export interface MalzemeYonetimFisiKalem {
   varyant1RenkId: number | null
   varyant2RenkId: number | null
   boyahaneRenkId?: number | null
-  malzeme?: { id: number; kod: string; ad: string } | null
+  malzeme?: { id: number; kod: string; ad: string; tip?: number | null } | null
   varyant1Renk?: { id: number; kod: string; ad: string } | null
   varyant2Renk?: { id: number; kod: string; ad: string } | null
   boyahaneRenk?: { id: number; kod: string; ad: string } | null

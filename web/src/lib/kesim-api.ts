@@ -28,6 +28,9 @@ export interface Kesim {
   kaynakFisNo: string | null
   kaynakKalemId: number | null
   manuelFire: boolean
+  cariHesapId: number | null
+  cariKod?: string | null
+  cariAd?: string | null
   createdAt: string
   updatedAt: string
 }

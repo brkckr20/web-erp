@@ -10,6 +10,9 @@ import { islemApi } from '../../lib/islem-api'
 import { rotaApi, type Rota } from '../../lib/rota-api'
 import { siparisApi, type Siparis } from '../../lib/siparis-api'
 import { uretimHareketApi, type UretimHareket as ApiUretimHareket } from '../../lib/uretim-hareket-api'
+import { barkodApi } from '../../lib/barkod-api'
+import { malzemeApi } from '../../lib/malzeme-api'
+import { malzemeEkApi } from '../../lib/malzeme-ek-api'
 import { useAuth } from '@/context/AuthContext'
 import { dovizApi, getMerkezKurTipi, kurDegeri, type DovizKuruSatir, type KurTipi } from '../../lib/doviz-api'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
@@ -40,9 +43,11 @@ export interface UretimHareket {
 }
 
 interface SiparisKalemBilgi {
+  modelId?: number | null
   modelKod: string
   modelAd: string
-  renkler: { renkAd: string; renkLabel: string; bedenler: string[] }[]
+  operasyonKodu?: string | null
+  renkler: { renkAd: string; renkLabel: string; bedenler: { beden: string; siparisAdet: number }[] }[]
 }
 
 interface SiparisBilgi {
@@ -112,6 +117,7 @@ export default function UretimHareketGirisi() {
   const [bedenAdetler, setBedenAdetler] = useState<Record<string, number | null>>({})
   const [dovizCinsi, setDovizCinsi] = useState<string>('TL')
   const [dovizKuru, setDovizKuru] = useState<number | null>(1)
+  const [modelGorselUrl, setModelGorselUrl] = useState<string | null>(null)
   const [kurlar, setKurlar] = useState<DovizKuruSatir[]>([])
   const [kurTipi, setKurTipi] = useState<KurTipi>('satis')
 
@@ -135,7 +141,7 @@ export default function UretimHareketGirisi() {
   useEffect(() => {
     setVeriYukleniyor(true)
     Promise.all([
-      siparisApi.list().then((liste) => (liste ?? []).map(normalizeSiparis)),
+      siparisApi.uretimHareketList().then((liste) => (liste ?? []).map(normalizeSiparis)),
       islemApi.list(1).catch(() => [] as Islem[]),
       rotaApi.list().catch(() => [] as Rota[]),
     ])
@@ -168,6 +174,31 @@ export default function UretimHareketGirisi() {
   const seciliSiparisData = siparisler.find((s) => s.siparisNo === seciliSiparis)
   const seciliModelData = seciliSiparisData?.modeller.find((m) => m.modelKod === seciliModel)
   const seciliRenkData = seciliModelData?.renkler.find((r) => r.renkAd === seciliRenk)
+  const seciliModelId = seciliModelData?.modelId ?? null
+
+  // Seçili modelin görselini (malzeme_ek) yükle
+  useEffect(() => {
+    let iptal = false
+    setModelGorselUrl(null)
+    if (!seciliModel) return
+    const yukle = async () => {
+      try {
+        let malzemeId = seciliModelId
+        if (malzemeId == null) {
+          const mz = await malzemeApi.getByKod(seciliModel)
+          malzemeId = mz?.id ?? null
+        }
+        if (malzemeId == null) return
+        const ekler = await malzemeEkApi.list(malzemeId)
+        const gorsel = (ekler ?? []).find((e) => e.mimetype?.startsWith('image/'))
+        if (!iptal && gorsel) setModelGorselUrl(malzemeEkApi.getDosyaUrl(gorsel.id))
+      } catch {
+        // görsel yoksa placeholder kalır
+      }
+    }
+    yukle()
+    return () => { iptal = true }
+  }, [seciliModel, seciliModelId])
 
   const seciliRota = rotalar.find((r) => r.kod === seciliRotaKod) ?? null
   const islemSecenekleri: IslemSecenegi[] = useMemo(() => {
@@ -219,15 +250,47 @@ export default function UretimHareketGirisi() {
       h.kalite === kalite
     )
 
-  const barkodTara = useCallback(() => {
-    if (!barkodInput.trim()) return
-    const parsed = parseBarkod(siparisler, barkodInput.trim())
+  const barkodTara = useCallback(async () => {
+    const kod = barkodInput.trim()
+    if (!kod) return
+    let parsed = parseBarkod(siparisler, kod)
+    // Tireli format tutmadıysa: sipariş renk satırı 9 haneli barkodunu (barkod_eslesme) dene
+    if (!parsed) {
+      try {
+        const eslesme = await barkodApi.tar(kod)
+        const siparisNo = eslesme.siparisNo?.trim() ?? ''
+        const modelKod = eslesme.modelKod?.trim() ?? ''
+        const renkAd = (eslesme.renkKod || eslesme.kumasRenkKod || '').trim()
+        if (siparisNo && modelKod && renkAd) {
+          parsed = eslestirBarkod(siparisler, siparisNo, modelKod, renkAd)
+            ?? { siparisNo, modelKod, renkAd }
+        }
+      } catch {
+        // barkod_eslesme'de de yok
+      }
+    }
     if (parsed) {
       setSeciliSiparis(parsed.siparisNo)
       setSeciliModel(parsed.modelKod)
       setSeciliRenk(parsed.renkAd)
       setSeciliBeden('')
       setBedenAdetler({})
+      // Modelin tanımlı rotasını otomatik getir (manuel değiştirilebilir)
+      const model = siparisler
+        .find((s) => s.siparisNo === parsed.siparisNo)
+        ?.modeller.find((m) => m.modelKod === parsed.modelKod)
+      let rotaKodu = model?.operasyonKodu ?? ''
+      if (!rotaKodu && parsed.modelKod) {
+        try {
+          const mz = await malzemeApi.getByKod(parsed.modelKod)
+          rotaKodu = (mz as { operasyonKodu?: string | null } | null)?.operasyonKodu ?? ''
+        } catch {
+          // model bulunamadıysa rota boş kalır
+        }
+      }
+      setSeciliRotaKod(rotaKodu)
+      setSeciliIslem('')
+      setBirimFiyat(null)
       message.success(`Barkod okundu: ${parsed.siparisNo} / ${parsed.modelKod} — beden adetlerini girin`)
     } else {
       message.error('Geçersiz barkod formatı')
@@ -247,7 +310,7 @@ export default function UretimHareketGirisi() {
     }
 
     const topluGirisler = (seciliRenkData?.bedenler ?? [])
-      .map((beden) => ({ beden, adet: bedenAdetler[beden] ?? 0 }))
+      .map((b) => ({ beden: b.beden, adet: bedenAdetler[b.beden] ?? 0 }))
       .filter((x) => x.adet > 0)
 
     if (duzenlenenId !== null) {
@@ -395,7 +458,18 @@ export default function UretimHareketGirisi() {
       const tutar = r.miktar * r.birimFiyat * (r.dovizKuru ?? 1)
       return `${tutar.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺`
     }},
-    { title: 'Cari', dataIndex: 'cariAd', width: 120, render: (v: string | null) => v ?? '-' },
+    {
+      title: 'Cari',
+      dataIndex: 'cariAd',
+      width: 140,
+      ellipsis: true,
+      render: (v: string | null) => {
+        const cari = (v ?? '').trim()
+        if (!cari) return '-'
+        const kisa = cari.length > 15 ? `${cari.slice(0, 15)}...` : cari
+        return <span title={cari}>{kisa}</span>
+      },
+    },
     { title: 'Açıklama', dataIndex: 'aciklama', ellipsis: true },
     {
       title: '',
@@ -434,8 +508,25 @@ export default function UretimHareketGirisi() {
 
   return (
     <div className="!p-3 flex flex-col gap-2 h-full">
-      {/* Yön Seçimi */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Üst Bar: Barkod + Yön (3 alan) */}
+      <div className="grid grid-cols-3 gap-2 items-center">
+        <div className="flex gap-2 items-center">
+          <ScanOutlined className="text-[16px] text-blue-500 shrink-0" />
+          <Input
+            ref={barkodRef as never}
+            placeholder="Barkod okutun veya yazın..."
+            value={barkodInput}
+            onChange={(e) => setBarkodInput(e.target.value)}
+            onPressEnter={barkodTara}
+            className="!text-[13px] !h-[42px] !flex-1"
+            prefix={<SearchOutlined className="text-gray-400" />}
+            suffix={
+              <Button type="link" size="small" onClick={barkodTara} className="!px-0">
+                Tara
+              </Button>
+            }
+          />
+        </div>
         <Button
           size="large"
           type={yon === 'gidis' ? 'primary' : 'default'}
@@ -458,25 +549,6 @@ export default function UretimHareketGirisi() {
         >
           Gelen
         </Button>
-      </div>
-
-      {/* Barkod Alanı */}
-      <div className="flex gap-2 items-center">
-        <ScanOutlined className="text-[16px] text-blue-500" />
-        <Input
-          ref={barkodRef as never}
-          placeholder="Barkod okutun veya yazın..."
-          value={barkodInput}
-          onChange={(e) => setBarkodInput(e.target.value)}
-          onPressEnter={barkodTara}
-          className="!text-[13px] !flex-1"
-          prefix={<SearchOutlined className="text-gray-400" />}
-          suffix={
-            <Button type="link" size="small" onClick={barkodTara} className="!px-0">
-              Tara
-            </Button>
-          }
-        />
       </div>
 
       {/* 3 Kolonlu Yapı */}
@@ -536,6 +608,23 @@ export default function UretimHareketGirisi() {
                     setSeciliRenk('')
                     setSeciliBeden('')
                     setBedenAdetler({})
+                    setSeciliIslem('')
+                    setBirimFiyat(null)
+                    // Seçilen modelin tanımlı rotasını otomatik getir (manuel değiştirilebilir)
+                    const model = seciliSiparisData?.modeller.find((m) => m.modelKod === v)
+                    const localRota = model?.operasyonKodu ?? ''
+                    if (localRota) {
+                      setSeciliRotaKod(localRota)
+                    } else if (v) {
+                      // Sipariş payload'ında yoksa model kartından oku
+                      malzemeApi.getByKod(v).then((mz) => {
+                        const kod = (mz as { operasyonKodu?: string | null } | null)?.operasyonKodu ?? ''
+                        if (kod) setSeciliRotaKod(kod)
+                        else setSeciliRotaKod('')
+                      }).catch(() => setSeciliRotaKod(''))
+                    } else {
+                      setSeciliRotaKod('')
+                    }
                   }}
                   disabled={!seciliSiparis}
                   options={seciliSiparisData?.modeller.map((m) => ({ label: `${m.modelKod} - ${m.modelAd}`, value: m.modelKod })) ?? []}
@@ -603,11 +692,15 @@ export default function UretimHareketGirisi() {
             {/* Ürün Görseli */}
             <div className="flex-1 flex flex-col items-center justify-center border border-dashed border-gray-200 rounded bg-gray-50 overflow-hidden self-stretch">
               {seciliModel ? (
-                <img
-                  src="https://picsum.photos/150/150"
-                  alt={seciliModel}
-                  className="w-[150px] h-[150px] object-cover rounded"
-                />
+                modelGorselUrl ? (
+                  <img
+                    src={modelGorselUrl}
+                    alt={seciliModel}
+                    className="w-[150px] h-[150px] object-contain rounded bg-white"
+                  />
+                ) : (
+                  <div className="text-[8px] text-gray-400 text-center px-1">{seciliModel}</div>
+                )
               ) : (
                 <div className="text-[8px] text-gray-400 text-center px-1">Görsel</div>
               )}
@@ -663,17 +756,20 @@ export default function UretimHareketGirisi() {
               <div>
                 <div className="text-[9px] text-gray-400 mb-1 uppercase">Beden Adetleri</div>
                 <div className="grid grid-cols-4 gap-1.5">
-                  {seciliRenkData.bedenler.map((beden) => (
-                    <div key={beden} className="flex flex-col items-center border border-gray-200 rounded px-1 py-1 bg-white">
-                      <span className="text-[10px] font-bold text-gray-700">{beden}</span>
+                  {seciliRenkData.bedenler.map((b) => (
+                    <div key={b.beden} className="flex flex-col items-center border border-gray-200 rounded px-1 py-1 bg-white">
+                      <span className="flex items-baseline gap-1">
+                        <span className="text-[10px] font-bold text-gray-700">{b.beden}</span>
+                        <span className="text-[9px] text-gray-400" title="Sipariş adedi">Sip: {b.siparisAdet}</span>
+                      </span>
                       <InputNumber
                         size="small"
                         min={0}
                         precision={0}
                         decimalSeparator=","
                         placeholder="0"
-                        value={bedenAdetler[beden] ?? null}
-                        onChange={(v) => setBedenAdetler((p) => ({ ...p, [beden]: v }))}
+                        value={bedenAdetler[b.beden] ?? null}
+                        onChange={(v) => setBedenAdetler((p) => ({ ...p, [b.beden]: v }))}
                         className="!w-full"
                       />
                     </div>
@@ -768,7 +864,7 @@ export default function UretimHareketGirisi() {
                 {duzenlenenId !== null
                   ? 'Güncelle'
                   : (() => {
-                      const n = (seciliRenkData?.bedenler ?? []).filter((b) => (bedenAdetler[b] ?? 0) > 0).length
+                      const n = (seciliRenkData?.bedenler ?? []).filter((b) => (bedenAdetler[b.beden] ?? 0) > 0).length
                       return n > 0 ? `Kaydet (${n} beden)` : 'Kaydet'
                     })()}
               </Button>
@@ -781,6 +877,7 @@ export default function UretimHareketGirisi() {
       <div className="flex-1 overflow-hidden">
         <Table<UretimHareket>
           size="small"
+          className="[&_.ant-table-cell]:!whitespace-nowrap [&_.ant-table-cell]:!text-[11px] [&_.ant-table-cell]:!overflow-hidden [&_.ant-table-cell]:!text-ellipsis"
           columns={columns}
           dataSource={hareketler}
           rowKey="id"
@@ -844,8 +941,11 @@ function normalizeSiparis(s: Siparis): SiparisBilgi {
         const renkKod = ilkGrup?.renk?.kod ?? ilkGrup?.kumasGrup?.kod ?? ''
         const renkAdi = ilkGrup?.renk?.ad ?? ''
         const bedenler = (r.bedenler ?? [])
-          .map((b) => b.beden?.kod ?? (b.bedenId != null ? String(b.bedenId) : ''))
-          .filter((x, i, arr) => x.length > 0 && arr.indexOf(x) === i)
+          .map((b) => ({
+            beden: b.beden?.kod ?? (b.bedenId != null ? String(b.bedenId) : ''),
+            siparisAdet: Number(b.miktar ?? 0) || 0,
+          }))
+          .filter((x, i, arr) => x.beden.length > 0 && arr.findIndex((y) => y.beden === x.beden) === i)
         return {
           renkAd: renkKod,
           renkLabel: renkKod ? `${renkKod} - ${renkAdi}`.replace(/ - $/, '') : renkAdi,
@@ -853,8 +953,10 @@ function normalizeSiparis(s: Siparis): SiparisBilgi {
         }
       })
       return {
+        modelId: k.malzeme?.id ?? null,
         modelKod: k.malzeme?.kod ?? '',
         modelAd: k.malzeme?.ad ?? '',
+        operasyonKodu: (k.malzeme as { operasyonKodu?: string | null } | null | undefined)?.operasyonKodu ?? null,
         renkler,
       }
     })

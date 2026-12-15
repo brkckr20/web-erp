@@ -63,8 +63,13 @@ export default function LoginPage() {
     <div className="!min-h-screen !flex !items-center !justify-center !bg-[#f0f0f0]">
       <div className="!w-full !max-w-[380px] !bg-white !rounded-sm !shadow-sm !p-6">
         <div className="!text-center !mb-6">
-          <div className="!text-[22px] !font-bold !text-[#333] !tracking-tight">NAKOSAN</div>
-          <div className="!text-[10px] !text-[#9ca3af] !uppercase !tracking-widest !mt-0.5">ERP Sistemi</div>
+          <img
+            src="/uploads/logos/logo.png"
+            alt="NAKOSAN"
+            className="!mx-auto !block !h-[100px] !w-auto !object-contain"
+            onError={(e) => { e.currentTarget.style.display = 'none' }}
+          />
+          <div className="!text-[10px] !text-[#9ca3af] !uppercase !tracking-widest !mt-2">ERP Sistemi</div>
         </div>
 
         {kullaniciHata && (

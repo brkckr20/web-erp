@@ -45,6 +45,12 @@ export class SiparisController {
     return this.service.findByMalzeme(malzemeId);
   }
 
+  // Statik yol: ':id' (ParseIntPipe) öncesinde tanımlı olmalı.
+  @Get('uretim-hareket')
+  findAllUretimHareket() {
+    return this.service.findAllUretimHareket();
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id);

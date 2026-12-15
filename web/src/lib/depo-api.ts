@@ -17,6 +17,7 @@ export interface Depo {
   antrepoDepo: boolean
   showRoomDeposu: boolean
   kartelaDeposu: boolean
+  kesimKaynakDeposu: boolean
   adres1: string | null
   adres2: string | null
   postaKodu: string | null

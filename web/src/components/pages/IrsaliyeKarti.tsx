@@ -548,6 +548,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   const kayitYapan = kullanici ? `${kullanici.kod} - ${kullanici.ad}` : null
   // Onay izni kaydetten ayrıdır: ekran.satinalma.satinalma-siparis.onayla
   const onayIzinli = ekranYetkisi(kullanici?.izinler, 'satinalma', 'satinalma-siparis', 'onayla')
+  // Onaylı 201 silme ayrı izne bağlıdır: ekran.satinalma.satinalma-siparis.onayliSil
+  const onayliSilIzni = ekranYetkisi(kullanici?.izinler, 'satinalma', 'satinalma-siparis', 'onayliSil')
   const irsaliyeTipiLabel = irsaliyeTipiMap[irsaliyeTipi] || irsaliyeTipi
   const [localId, setLocalId] = useState<number | undefined>(propId)
   const id = localId
@@ -3069,7 +3071,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               onReport: () => setRaporModalAcik(true),
             }, {
               save: { accent: kirli },
-              delete: { onClick: handleSil, label: 'Sil', disabled: !id, danger: true },
+              delete: { onClick: handleSil, label: 'Sil', disabled: !id || (irsaliyeTipi === '201' && onaylandi && !onayliSilIzni), danger: true },
               report: { disabled: !id },
             })}
           />

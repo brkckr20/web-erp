@@ -21,18 +21,7 @@ import { fasonTipiApi, parseKategoriler, type FasonTipi } from '@/lib/fason-tipi
 import type { IrsaliyeBaslangicKalem } from '@/components/pages/IrsaliyeKarti'
 import { baslangicKalemleriBirlestir } from '@/components/pages/IrsaliyeKarti'
 import type { StokFisiBaslangicKalem } from '@/data/modules'
-
-const fisTipiAdlari: Record<string, string> = {
-  '1': 'Mal Alım İrsaliyesi',
-  '5': 'Konsinye Giriş İrsaliyesi',
-  '6': 'Fasona Giriş İrsaliyesi',
-  '9': 'Müstahsil İrsaliyesi',
-  '11': 'Fasondan Giriş İrsaliyesi',
-  '22': 'Alınan Hizmet İrsaliyesi',
-  '122': 'Mal Alım İade İrsaliyesi',
-  '133': 'Fasona Giriş İade İrsaliyesi',
-  '201': 'Satın Alma Siparişi',
-}
+import { irsaliyeFisTipiEtiketi } from '@/data/irsaliye-fis-tipleri'
 
 export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, onFasonTalimat, onMalAlimIrsaliye, onUretimeCikis }: { onYeniSatinalmaSiparis?: (kalemler: IrsaliyeBaslangicKalem[]) => void; onIrsaliyeAc?: (info: { id: number; irsaliyeTipi: string; irsaliyeNo: string }) => void; onFasonTalimat?: (fasonTipiId: number, kalemler: IrsaliyeBaslangicKalem[]) => void; onMalAlimIrsaliye?: (kalemler: IrsaliyeBaslangicKalem[]) => void; onUretimeCikis?: (kalemler: StokFisiBaslangicKalem[]) => void }) {
   const [satirlar, setSatirlar] = useState<KumasPlanlamaSatir[]>([])
@@ -59,6 +48,12 @@ export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, on
       .finally(() => setHareketLoading(false))
   }, [message])
 
+  const detayaGit = useCallback((r: KumasHareketSatiri) => {
+    setHareketSatir(null)
+    setHareketContextMenu(null)
+    onIrsaliyeAc?.({ id: r.irsaliyeId, irsaliyeTipi: r.fisTipi, irsaliyeNo: r.fisNo })
+  }, [onIrsaliyeAc])
+
   const hareketColumns = useMemo<ColumnsType<KumasHareketSatiri>>(() => [
     {
       title: 'Fiş No',
@@ -68,8 +63,9 @@ export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, on
     {
       title: 'Fiş Tipi',
       dataIndex: 'fisTipi',
-      width: 150,
-      render: (v: string) => fisTipiAdlari[v] ?? v,
+      width: 180,
+      ellipsis: true,
+      render: (v: string) => irsaliyeFisTipiEtiketi(v),
     },
     {
       title: 'Tarih',
@@ -103,7 +99,18 @@ export default function IplikPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc, on
       dataIndex: 'aciklama',
       ellipsis: true,
     },
-  ], [])
+    {
+      title: '',
+      key: 'detay',
+      width: 110,
+      fixed: 'right' as const,
+      render: (_: unknown, r: KumasHareketSatiri) => (
+        <Button size="small" icon={<ExportOutlined />} onClick={() => detayaGit(r)}>
+          Detaya Git
+        </Button>
+      ),
+    },
+  ], [detayaGit])
 
   const load = useCallback(() => {
     return tedarikApi

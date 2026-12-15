@@ -16,6 +16,7 @@ interface DepoRow {
   ad: string
   sehir: string | null
   durum: boolean
+  kesimKaynakDeposu: boolean
 }
 
 interface DepoListesiProps {
@@ -41,6 +42,7 @@ export default function DepoListesi({ onSelect, onNew }: DepoListesiProps) {
           ad: d.ad,
           sehir: d.sehir,
           durum: d.durum,
+          kesimKaynakDeposu: d.kesimKaynakDeposu,
         })),
       )
     } catch {
@@ -71,6 +73,13 @@ export default function DepoListesi({ onSelect, onNew }: DepoListesiProps) {
       },
       { headerName: 'Adı', field: 'ad', flex: 1, minWidth: 160 },
       { headerName: 'Şehir', field: 'sehir', width: 130, valueFormatter: (p) => p.value ?? '-' },
+      {
+        headerName: 'Kesim Kaynağı',
+        field: 'kesimKaynakDeposu',
+        width: 110,
+        valueFormatter: (p) => (p.value ? 'Evet' : '-'),
+        cellStyle: (p) => (p.value ? { color: '#16a34a' } : { color: '#9ca3af' }),
+      },
       {
         headerName: 'Durum',
         field: 'durum',

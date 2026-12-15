@@ -141,6 +141,38 @@ export class SiparisService {
     });
   }
 
+  /** Üretim Hareket Fişleri ekranı için siparişlerin kalem→model→renk→beden özeti. */
+  findAllUretimHareket() {
+    return this.prisma.siparis.findMany({
+      orderBy: { siparisNo: 'desc' },
+      select: {
+        siparisNo: true,
+        kalemler: {
+          select: {
+            malzeme: { select: { id: true, kod: true, ad: true, operasyonKodu: true } },
+            renkler: {
+              select: {
+                kumasGruplari: {
+                  select: {
+                    kumasGrup: { select: { kod: true } },
+                    renk: { select: { kod: true, ad: true } },
+                  },
+                },
+                bedenler: {
+                  select: {
+                    bedenId: true,
+                    miktar: true,
+                    beden: { select: { kod: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
   async findOne(id: number) {
     const siparis = await this.prisma.siparis.findUnique({
       where: { id },

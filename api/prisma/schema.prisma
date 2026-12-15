@@ -109,6 +109,7 @@ model Depo {
   antrepoDepo        Boolean @default(false) @map("antrepo_depo")
   showRoomDeposu     Boolean @default(false) @map("show_room_deposu")
   kartelaDeposu      Boolean @default(false) @map("kartela_deposu")
+  kesimKaynakDeposu Boolean @default(false) @map("kesim_kaynak_deposu")
 
   adres1             String? @map("adres_1") @db.VarChar(500)
   adres2             String? @map("adres_2") @db.VarChar(500)
@@ -1321,6 +1322,7 @@ model Kesim {
   kaynakFisNo        String?  @map("kaynak_fis_no") @db.VarChar(50)
   kaynakKalemId      Int?     @map("kaynak_kalem_id")
   manuelFire         Boolean  @default(false) @map("manuel_fire")
+  cariHesapId        Int?     @map("cari_hesap_id")
   olusturanKullanici Int?     @map("olusturan_kullanici")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")

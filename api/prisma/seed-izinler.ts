@@ -4,6 +4,7 @@ import {
   EKRAN_ISLEMLERI,
   EKRAN_TANIMLARI,
   SATINALMA_SIPARIS_ONAY_IZNI,
+  SATINALMA_SIPARIS_ONAYLI_SIL_IZNI,
   ekranIzinKodu,
 } from '../src/rol/ekran-tanimi'
 
@@ -95,22 +96,23 @@ async function rolGecisiniUygula(): Promise<{ rol: string; eklenen: number }[]> 
   return sonuc
 }
 
-// Onay izni hiçbir role atanmamışsa, aynı ekranın kaydet izni olan rollere verilir
-// (Yönetici, Satınalma). Rol Yönetimi'nden kaldırılan yetki geri gelmez; yalnızca
-// izin tüm rollerden düşmüşse yeniden dağıtılır.
-async function onayIzniniDevral(): Promise<number> {
-  const onay = await prisma.izin.findUnique({ where: { kod: SATINALMA_SIPARIS_ONAY_IZNI } })
-  if (!onay) return 0
-  const atanmis = await prisma.rolIzin.count({ where: { izinId: onay.id } })
+// Bir ek izin (ör. onayla / onayliSil) hiçbir role atanmamışsa, aynı ekranın kaynak
+// işlem izni olan rollere verilir (ör. onayla/onayliSil → kaydet izni olan roller:
+// Yönetici, Satınalma). Rol Yönetimi'nden kaldırılan yetki geri gelmez; yalnızca izin
+// tüm rollerden düşmüşse yeniden dağıtılır.
+async function ekIzinDevral(hedefIzinKod: string, kaynakIslem: string): Promise<number> {
+  const hedef = await prisma.izin.findUnique({ where: { kod: hedefIzinKod } })
+  if (!hedef) return 0
+  const atanmis = await prisma.rolIzin.count({ where: { izinId: hedef.id } })
   if (atanmis > 0) return 0
-  const kaydet = await prisma.izin.findUnique({
-    where: { kod: ekranIzinKodu('satinalma', 'satinalma-siparis', 'kaydet') },
+  const kaynak = await prisma.izin.findUnique({
+    where: { kod: ekranIzinKodu('satinalma', 'satinalma-siparis', kaynakIslem) },
   })
-  if (!kaydet) return 0
-  const roller = await prisma.rolIzin.findMany({ where: { izinId: kaydet.id }, select: { rolId: true } })
+  if (!kaynak) return 0
+  const roller = await prisma.rolIzin.findMany({ where: { izinId: kaynak.id }, select: { rolId: true } })
   if (roller.length === 0) return 0
   await prisma.rolIzin.createMany({
-    data: roller.map((r) => ({ rolId: r.rolId, izinId: onay.id })),
+    data: roller.map((r) => ({ rolId: r.rolId, izinId: hedef.id })),
   })
   return roller.length
 }
@@ -141,8 +143,11 @@ async function main() {
   const temizlenen = await eskiEkranIzinleriniTemizle()
   const yazilan = await ekranIzinleriniYaz()
   if (temizlenen > 0) console.log(`Kaldırılan ekran izinleri temizlendi: ${temizlenen}`)
-  const onayRolSayisi = await onayIzniniDevral()
+  const onayRolSayisi = await ekIzinDevral(SATINALMA_SIPARIS_ONAY_IZNI, 'kaydet')
   if (onayRolSayisi > 0) console.log(`Onay izni ${onayRolSayisi} role verildi`)
+  // Onaylı 201 silme izni: onaylayabilen rollere verilir (onaylısını da onaylayan siler).
+  const onayliSilRolSayisi = await ekIzinDevral(SATINALMA_SIPARIS_ONAYLI_SIL_IZNI, 'onayla')
+  if (onayliSilRolSayisi > 0) console.log(`Onaylı silme izni ${onayliSilRolSayisi} role verildi`)
   const rolSonuc = await rolGecisiniUygula()
   const toplam = await prisma.izin.count()
   console.log(`Ekran izinleri yazıldı: ${yazilan} | tablodaki toplam izin: ${toplam}`)

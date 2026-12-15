@@ -23,6 +23,7 @@ export class CreateKesimDto {
   kaynakFisNo?: string | null
   kaynakKalemId?: number | null
   manuelFire?: boolean
+  cariHesapId?: number | null
   olusturanKullanici?: number | null
 }
 

@@ -125,6 +125,7 @@ export const siparisApi = {
   nextNo: (numaratorId: number) =>
     api.get<{ siparisNo: string }>(`/siparis/next-no?numaratorId=${numaratorId}`),
   list: () => api.get<Siparis[]>('/siparis'),
+  uretimHareketList: () => api.get<Siparis[]>('/siparis/uretim-hareket'),
   listByModel: (malzemeId: number) => api.get<SiparisModelOzet[]>(`/siparis/model/${malzemeId}`),
   listByMalzeme: (malzemeId: number) => api.get<SiparisModelOzet[]>(`/siparis/malzeme/${malzemeId}`),
   get: (id: number) => api.get<Siparis>(`/siparis/${id}`),

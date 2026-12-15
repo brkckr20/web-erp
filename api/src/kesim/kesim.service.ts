@@ -6,11 +6,28 @@ import { CreateKesimDto, UpdateKesimDto } from './dto/create-kesim.dto'
 export class KesimService {
   constructor(private prisma: PrismaService) {}
 
-  findAll(siparisNo?: string) {
-    return this.prisma.kesim.findMany({
+  async findAll(siparisNo?: string) {
+    const liste = await this.prisma.kesim.findMany({
       where: siparisNo ? { siparisNo } : undefined,
       orderBy: [{ tarih: 'desc' }, { id: 'desc' }],
     })
+    const cariler = await this.cariHarita(liste.map((k) => k.cariHesapId))
+    return liste.map((k) => ({
+      ...k,
+      cariKod: k.cariHesapId != null ? cariler.get(k.cariHesapId)?.kod ?? null : null,
+      cariAd: k.cariHesapId != null ? cariler.get(k.cariHesapId)?.ad ?? null : null,
+    }))
+  }
+
+  // CariHesap'ta FK relasyonu yok (kesim_kaynak_* deseni gibi) — ad/kod toplu çözülür.
+  private async cariHarita(idler: (number | null)[]): Promise<Map<number, { kod: string; ad: string }>> {
+    const ids = [...new Set(idler.filter((x): x is number => x != null))]
+    if (ids.length === 0) return new Map()
+    const cariler = await this.prisma.cariHesap.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, kod: true, ad: true },
+    })
+    return new Map(cariler.map((c) => [c.id, { kod: c.kod, ad: c.ad }]))
   }
 
   async findOne(id: number) {
@@ -68,6 +85,7 @@ export class KesimService {
       kaynakFisNo: dto.kaynakFisNo ?? null,
       kaynakKalemId: dto.kaynakKalemId ?? null,
       manuelFire: !!dto.manuelFire,
+      cariHesapId: dto.cariHesapId ?? null,
       olusturanKullanici: dto.olusturanKullanici ?? null,
     }
   }

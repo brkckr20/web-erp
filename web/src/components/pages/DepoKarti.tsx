@@ -24,6 +24,7 @@ const emptyData: CreateDepo = {
   antrepoDepo: false,
   showRoomDeposu: false,
   kartelaDeposu: false,
+  kesimKaynakDeposu: false,
   adres1: '',
   adres2: '',
   postaKodu: '',
@@ -84,6 +85,7 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
         antrepoDepo: data.antrepoDepo,
         showRoomDeposu: data.showRoomDeposu,
         kartelaDeposu: data.kartelaDeposu,
+        kesimKaynakDeposu: data.kesimKaynakDeposu,
         adres1: data.adres1 ?? '',
         adres2: data.adres2 ?? '',
         postaKodu: data.postaKodu ?? '',
@@ -306,6 +308,7 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
                           <Checkbox checked={form.antrepoDepo} onChange={(e) => set('antrepoDepo', e.target.checked)} className="!text-[11px]">Antrepo Depo</Checkbox>
                           <Checkbox checked={form.showRoomDeposu} onChange={(e) => set('showRoomDeposu', e.target.checked)} className="!text-[11px]">ShowRoom Deposu</Checkbox>
                           <Checkbox checked={form.kartelaDeposu} onChange={(e) => set('kartelaDeposu', e.target.checked)} className="!text-[11px]">Kartela Deposu</Checkbox>
+                          <Checkbox checked={form.kesimKaynakDeposu} onChange={(e) => set('kesimKaynakDeposu', e.target.checked)} className="!text-[11px]">Kesim Kaynak Deposu</Checkbox>
                         </div>
                       </div>
                     </Col>

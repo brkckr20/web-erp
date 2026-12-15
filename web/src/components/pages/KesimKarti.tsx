@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
+import type { Key } from 'react'
 import { Button, Input, InputNumber, Select, DatePicker, Table, App, Tag, Card, Divider, Dropdown, Modal } from 'antd'
 import type { ColumnsType, MenuProps } from 'antd/es/table'
+import type { FilterDropdownProps } from 'antd/es/table/interface'
 import {
   ScissorOutlined,
   SendOutlined,
@@ -13,16 +15,20 @@ import {
   ClearOutlined,
   DeleteOutlined,
   FileTextOutlined,
+  ReloadOutlined,
+  SearchOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { iadeTalepApi } from '@/lib/iade-talep-api'
 import { barkodApi } from '@/lib/barkod-api'
 import { malzemeYonetimFisleriApi, type MalzemeYonetimFisi, type MalzemeYonetimFisiKalem } from '@/lib/malzeme-yonetim-fisleri-api'
+import { depoApi } from '@/lib/depo-api'
 import { siparisApi, type Siparis } from '@/lib/siparis-api'
 import { kesimApi, type Kesim, type KesimForm } from '@/lib/kesim-api'
 import { kumasTalepApi, type KumasTalep } from '@/lib/kumas-talep-api'
 import { useAuth } from '@/context/AuthContext'
 import { useKirli } from '@/lib/kirli'
+import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
 
 export interface KesimKartiRecord {
   id: number
@@ -50,6 +56,9 @@ export interface KesimKartiRecord {
   kaynakFisNo?: string | null
   kaynakKalemId?: number | null
   manuelFire?: boolean
+  cariHesapId?: number | null
+  cariKod?: string | null
+  cariAd?: string | null
 }
 
 interface KumasGrupBilgi {
@@ -119,12 +128,20 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
   const [fireMiktar, setFireMiktar] = useState<number>(0)
   const [fireOtomatik, setFireOtomatik] = useState<boolean>(true)
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null)
+  // Alt grid tarih filtresi: seçilen tarih "Yenile" ile geçerli olur; varsayılan bugün
+  const [gridTarihSecim, setGridTarihSecim] = useState(dayjs())
+  const [gridTarih, setGridTarih] = useState(dayjs().format('YYYY-MM-DD'))
+  // Tablo kolon filtreleri (güdümlü)
+  const [kolonFiltreleri, setKolonFiltreleri] = useState<Record<string, (Key | boolean)[] | null>>({})
   // Faz A: 140-Üretime Çıkış Fişi kaynağı (fiş → kalem → modele paylaştırma)
   const [fisListesi, setFisListesi] = useState<MalzemeYonetimFisi[]>([])
   const [fisYukleniyor, setFisYukleniyor] = useState(false)
   const [seciliFisId, setSeciliFisId] = useState<number | null>(null)
   const [seciliFis, setSeciliFis] = useState<MalzemeYonetimFisi | null>(null)
   const [seciliFisKalemId, setSeciliFisKalemId] = useState<number | null>(null)
+  // Kesimin bağlanacağı cari hesap (opsiyonel) — kod + id + ad birlikte tutulur
+  const [cariKod, setCariKod] = useState<string>('')
+  const [cariId, setCariId] = useState<number | null>(null)
   // Üretime Çıkılanlar modalı
   const [cikisModalAcik, setCikisModalAcik] = useState(false)
   const [modalFisId, setModalFisId] = useState<number | null>(null)
@@ -137,7 +154,7 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
   const [barkodYoluyla, setBarkodYoluyla] = useState(false)
   const { kirli, temizle: temizleKirli } = useKirli([
     tarih, seciliSiparis, seciliModel, seciliRenk, kesilenAdetler, fireMiktar, fireOtomatik,
-    duzenlenenId, seciliFisId, seciliFisKalemId,
+    duzenlenenId, seciliFisId, seciliFisKalemId, cariId,
   ])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
 
@@ -185,11 +202,14 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
     .reduce((s, k) => s + (k.kumasMiktar || 0), 0)
   const kalemdeKalanMT = Math.max(0, seciliKalemMT - kalemeAyrilanMT)
 
-  // 140 fiş listesi (sadece üretime çıkış)
+  // 140 fiş listesi (sadece üretime çıkış) — yalnız "Kesim Kaynak Deposu" işaretli depoların fişleri
   useEffect(() => {
     setFisYukleniyor(true)
-    malzemeYonetimFisleriApi.list()
-      .then((fisler) => setFisListesi((fisler ?? []).filter((f) => f.irsaliyeTipi === '140')))
+    Promise.all([malzemeYonetimFisleriApi.list(), depoApi.list()])
+      .then(([fisler, depolar]) => {
+        const kaynakDepoIdler = new Set((depolar ?? []).filter((d) => d.kesimKaynakDeposu).map((d) => d.id))
+        setFisListesi((fisler ?? []).filter((f) => f.irsaliyeTipi === '140' && f.depoId != null && kaynakDepoIdler.has(f.depoId)))
+      })
       .catch(() => setFisListesi([]))
       .finally(() => setFisYukleniyor(false))
   }, [])
@@ -453,6 +473,8 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
     setFireOtomatik(true)
     setDuzenlenenId(null)
     setBarkodYoluyla(false)
+    setCariKod('')
+    setCariId(null)
     if (!fisKoru) {
       setSeciliFisId(null)
       setSeciliFis(null)
@@ -506,6 +528,7 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
       kalanMT,
       fireOrani,
       tarih: tarihStr,
+      cariHesapId: cariId,
       kaynakFisId: seciliFisId,
       kaynakFisNo: seciliFis?.irsaliyeNo ?? null,
       kaynakKalemId: seciliFisKalemId,
@@ -543,6 +566,9 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
         message.success(`${girisler.length} beden kesildi`)
       }
       await kesimYukle()
+      // Kaydedilen kayıt grid'de görünsün: filtre tarihini kayıt tarihine çek
+      setGridTarih(tarihStr)
+      setGridTarihSecim(dayjs(tarihStr))
       temizle()
     } catch {
       message.error('Kesim kaydedilemedi')
@@ -625,8 +651,20 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
     })
   }
 
+  const gridSatirlari = useMemo(
+    () => kesimKartlari.filter((k) => dayjs(k.tarih).format('YYYY-MM-DD') === gridTarih),
+    [kesimKartlari, gridTarih],
+  )
+
+  // Yenile: seçili tarihi grid'e uygula + listeyi sunucudan tazele
+  const gridYenile = useCallback(() => {
+    setGridTarih(gridTarihSecim.format('YYYY-MM-DD'))
+    setKolonFiltreleri({})
+    kesimYukle()
+  }, [gridTarihSecim, kesimYukle])
+
   const ozet = useMemo(() => {
-    return kesimKartlari.reduce(
+    return gridSatirlari.reduce(
       (acc, k) => ({
         toplamMT: acc.toplamMT + k.kumasMiktar,
         toplamKesilen: acc.toplamKesilen + k.kesilenMiktar,
@@ -636,23 +674,57 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
       }),
       { toplamMT: 0, toplamKesilen: 0, toplamKalan: 0, toplamFire: 0, toplamAdet: 0 },
     )
-  }, [kesimKartlari])
+  }, [gridSatirlari])
+
+  // Kolona metin arama filtresi (güdümlü — kolonFiltreleri durumu Table.onChange'de tutulur).
+  const kolonArama = (anahtar: string, placeholder: string, deger?: (r: KesimKartiRecord) => string) => ({
+    filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }: FilterDropdownProps) => (
+      <div className="!p-2" onKeyDown={(e) => e.stopPropagation()}>
+        <Input
+          autoFocus
+          size="small"
+          placeholder={placeholder}
+          value={(selectedKeys[0] as string) ?? ''}
+          onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
+          onPressEnter={() => confirm()}
+          className="!mb-1.5 !block !w-40"
+        />
+        <div className="flex gap-1">
+          <Button type="primary" size="small" className="!text-[10px]" onClick={() => confirm()}>
+            Filtrele
+          </Button>
+          <Button size="small" className="!text-[10px]" onClick={() => { clearFilters?.(); confirm() }}>
+            Temizle
+          </Button>
+        </div>
+      </div>
+    ),
+    filterIcon: (filtered: boolean) => <SearchOutlined className={filtered ? 'text-blue-500' : 'text-gray-400'} />,
+    onFilter: (value: Key | boolean, r: KesimKartiRecord) => {
+      const metin = deger ? deger(r) : String((r as unknown as Record<string, unknown>)[anahtar] ?? '')
+      return metin.toLocaleLowerCase('tr').includes(String(value).toLocaleLowerCase('tr'))
+    },
+    filteredValue: kolonFiltreleri[anahtar] ?? null,
+  })
 
   const columns: ColumnsType<KesimKartiRecord> = [
     { title: 'Tarih', dataIndex: 'tarih', width: 90, render: (v: string) => new Date(v).toLocaleDateString('tr-TR') },
-    { title: 'Sipariş', dataIndex: 'siparisNo', width: 120 },
-    { title: 'Model', dataIndex: 'modelKod', width: 70 },
-    { title: 'Renk', dataIndex: 'renkAd', width: 70 },
+    { title: 'Sipariş', dataIndex: 'siparisNo', key: 'siparisNo', width: 120, ...kolonArama('siparisNo', 'Sipariş ara') },
+    { title: 'Model', dataIndex: 'modelKod', key: 'modelKod', width: 70, ...kolonArama('modelKod', 'Model ara') },
+    { title: 'Renk', dataIndex: 'renkAd', key: 'renkAd', width: 70, ...kolonArama('renkAd', 'Renk ara') },
+    { title: 'Cari', key: 'cari', dataIndex: 'cariAd', width: 130, ellipsis: true, ...kolonArama('cari', 'Cari ara', (r) => `${r.cariKod ?? ''} ${r.cariAd ?? ''}`), render: (_: unknown, r: KesimKartiRecord) => r.cariHesapId ? `${r.cariKod ?? ''} ${r.cariAd ?? ''}`.trim() : <span className="text-gray-300">—</span> },
     { title: 'Beden', dataIndex: 'beden', width: 50 },
-    { title: 'Verilen MT', dataIndex: 'kumasMiktar', width: 80, align: 'right', render: (v: number) => `${v} MT` },
-    { title: 'Beklenen', dataIndex: 'beklenenAdet', width: 70, align: 'right' },
-    { title: 'Kesilen', dataIndex: 'kesilenMiktar', width: 70, align: 'right' },
-    { title: 'Kalan MT', dataIndex: 'kalanMT', width: 75, align: 'right', render: (v: number) => <span className={v > 0 ? 'text-orange-500 font-medium' : ''}>{v.toFixed(1)}</span> },
-    { title: 'Fire %', dataIndex: 'fireOrani', width: 60, align: 'right', render: (v: number) => <span className={v > 10 ? 'text-red-500 font-medium' : 'text-gray-500'}>%{v.toFixed(1)}</span> },
+    { title: 'Verilen MT', dataIndex: 'kumasMiktar', width: 80, align: 'right', sorter: (a, b) => a.kumasMiktar - b.kumasMiktar, render: (v: number) => `${v} MT` },
+    { title: 'Beklenen', dataIndex: 'beklenenAdet', width: 70, align: 'right', sorter: (a, b) => a.beklenenAdet - b.beklenenAdet },
+    { title: 'Kesilen', dataIndex: 'kesilenMiktar', width: 70, align: 'right', sorter: (a, b) => a.kesilenMiktar - b.kesilenMiktar },
+    { title: 'Kalan MT', dataIndex: 'kalanMT', width: 75, align: 'right', sorter: (a, b) => a.kalanMT - b.kalanMT, render: (v: number) => <span className={v > 0 ? 'text-orange-500 font-medium' : ''}>{v.toFixed(1)}</span> },
+    { title: 'Fire %', dataIndex: 'fireOrani', width: 60, align: 'right', sorter: (a, b) => a.fireOrani - b.fireOrani, render: (v: number) => <span className={v > 10 ? 'text-red-500 font-medium' : 'text-gray-500'}>%{v.toFixed(1)}</span> },
     {
       title: 'Kaynak',
       dataIndex: 'kaynakFisNo',
+      key: 'kaynakFisNo',
       width: 90,
+      ...kolonArama('kaynakFisNo', 'Fiş no ara', (r) => r.kaynakFisNo ?? ''),
       render: (v: string | null | undefined, r: KesimKartiRecord) => v ? (
         <span title={`Kalem ${r.kaynakKalemId ?? ''}`}>{v}{r.manuelFire ? ' •M' : ''}</span>
       ) : (
@@ -662,8 +734,15 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
     {
       title: 'Durum',
       dataIndex: 'durum',
+      key: 'durum',
       width: 100,
       align: 'center',
+      filters: [
+        { text: 'Kesildi', value: 'KESILDI' },
+        { text: 'Dikime Gönderildi', value: 'DIKIME_GONDERILDI' },
+      ],
+      onFilter: (value, r) => r.durum === value,
+      filteredValue: kolonFiltreleri['durum'] ?? null,
       render: (v: string, r: KesimKartiRecord) => (
         <div className="flex flex-col items-center gap-0.5">
           <Tag color={v === 'KESILDI' ? 'blue' : 'green'} className="!text-[9px] !m-0">
@@ -694,6 +773,8 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
               setBarkodYoluyla(false)
               if (record.kaynakFisId) setSeciliFisId(record.kaynakFisId)
               if (record.kaynakKalemId) setSeciliFisKalemId(record.kaynakKalemId)
+              setCariId(record.cariHesapId ?? null)
+              setCariKod(record.cariKod ?? '')
               setTarih(dayjs(record.tarih))
               temizleKirli()
             },
@@ -791,6 +872,19 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
           <Divider className="!my-2" />
 
           <div className="space-y-2">
+            {/* Cari Hesap (opsiyonel) — tarih/sipariş satırının üstünde */}
+            <div>
+              <div className="text-[9px] text-gray-400 mb-0.5 uppercase">Cari Hesap</div>
+              <SearchableCariSelect
+                value={cariKod}
+                placeholder="Cari hesap seçin (opsiyonel)"
+                className="!w-full"
+                onChange={(kod, rec) => {
+                  setCariKod(kod || '')
+                  setCariId(rec?.id ?? null)
+                }}
+              />
+            </div>
             {/* Tarih + Sipariş + Model + Renk tek satırda */}
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-1.5">
               <div>
@@ -879,31 +973,43 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
         {/* Sağ: Kesim Bilgileri & Hesaplama */}
         <Card size="small" className="!mb-0" title={<span className="text-[10px] text-gray-500">Kesim & Hesaplama</span>}>
           <div className="space-y-2">
-            {/* Beden kırılımı: planlanan + beklenen + kesilen */}
+            {/* Beden kırılımı: solda kesilen girişleri, sağda dikey planlanan/beklenen/kesilen özeti */}
             {seciliRenkData ? (
-              <div>
-                <div className="text-[9px] text-gray-400 mb-1 uppercase">
-                  Bedenler <span className="text-gray-300 normal-case">(planlanan / beklenen / kesilen)</span>
-                </div>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
-                  {seciliRenkData.bedenler.map((b) => (
-                    <div key={b.beden} className="border border-gray-200 rounded px-1 py-0.5 bg-white">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-[9px] font-bold text-gray-700">{b.beden}</span>
-                        <span className="text-[8px] text-gray-400">pln <span className="font-semibold text-gray-600">{b.miktar}</span></span>
+              <div className="flex gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="text-[9px] text-gray-400 mb-1 uppercase">
+                    Bedenler <span className="text-gray-300 normal-case">(kesilen adedi)</span>
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 gap-1.5">
+                    {seciliRenkData.bedenler.map((b) => (
+                      <div key={b.beden} className="border border-gray-200 rounded px-1.5 py-1 bg-white">
+                        <div className="text-[12px] font-bold text-gray-800 leading-tight mb-0.5">{b.beden}</div>
+                        <InputNumber
+                          min={0}
+                          precision={0}
+                          placeholder="Kesilen"
+                          value={kesilenAdetler[b.beden] ?? null}
+                          onChange={(v) => setKesilenAdetler((p) => ({ ...p, [b.beden]: v }))}
+                          className="!w-full !text-[13px]"
+                        />
                       </div>
-                      <div className="text-[8px] text-blue-600">bek {beklenenOf(b.beden)}</div>
-                      <InputNumber
-                        size="small"
-                        min={0}
-                        precision={0}
-                        placeholder="Kesilen"
-                        value={kesilenAdetler[b.beden] ?? null}
-                        onChange={(v) => setKesilenAdetler((p) => ({ ...p, [b.beden]: v }))}
-                        className="!w-full !mt-0.5"
-                      />
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                </div>
+                <div className="w-[96px] shrink-0 flex flex-col gap-1">
+                  <div className="text-[9px] mb-1">&nbsp;</div>
+                  <div className="flex-1 rounded bg-gray-50 px-1.5 py-0.5 text-center flex flex-col justify-center">
+                    <div className="text-[8px] uppercase text-gray-400">Planlanan</div>
+                    <div className="text-[13px] font-bold text-gray-700">{renkPlanlananToplam.toLocaleString('tr-TR')}</div>
+                  </div>
+                  <div className="flex-1 rounded bg-gray-50 px-1.5 py-0.5 text-center flex flex-col justify-center">
+                    <div className="text-[8px] uppercase text-gray-400">Beklenen</div>
+                    <div className="text-[13px] font-bold text-blue-600">{beklenenAdet.toLocaleString('tr-TR')}</div>
+                  </div>
+                  <div className="flex-1 rounded bg-gray-50 px-1.5 py-0.5 text-center flex flex-col justify-center">
+                    <div className="text-[8px] uppercase text-gray-400">Kesilen</div>
+                    <div className="text-[13px] font-bold text-green-600">{toplamKesilen.toLocaleString('tr-TR')}</div>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -931,20 +1037,6 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-1.5">
-              <div className="rounded bg-gray-50 px-1.5 py-1 text-center">
-                <div className="text-[8px] uppercase text-gray-400">Planlanan</div>
-                <div className="text-[12px] font-bold text-gray-700">{renkPlanlananToplam.toLocaleString('tr-TR')}</div>
-              </div>
-              <div className="rounded bg-gray-50 px-1.5 py-1 text-center">
-                <div className="text-[8px] uppercase text-gray-400">Beklenen</div>
-                <div className="text-[12px] font-bold text-blue-600">{beklenenAdet.toLocaleString('tr-TR')}</div>
-              </div>
-              <div className="rounded bg-gray-50 px-1.5 py-1 text-center">
-                <div className="text-[8px] uppercase text-gray-400">Kesilen</div>
-                <div className="text-[12px] font-bold text-green-600">{toplamKesilen.toLocaleString('tr-TR')}</div>
-              </div>
-            </div>
             <div>
               <div className="text-[9px] text-gray-400 mb-0.5 uppercase">
                 Toplam Fire Miktarı {fireOtomatik ? <Tag color="blue" className="!text-[8px] !ml-1 !mr-0 !py-0">Otomatik</Tag> : <Tag color="orange" className="!text-[8px] !ml-1 !mr-0 !py-0">Manuel</Tag>}
@@ -1014,37 +1106,39 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
         </Card>
       </div>
 
-      {/* Genel Özet */}
-      <div className="flex gap-3 text-[10px]">
-        <div className="bg-white rounded px-3 py-1.5 border border-gray-200">
-          <span className="text-gray-400">Toplam Verilen:</span>{' '}
-          <span className="font-semibold">{ozet.toplamMT.toFixed(1)} MT</span>
-        </div>
-        <div className="bg-white rounded px-3 py-1.5 border border-gray-200">
-          <span className="text-gray-400">Toplam Kesilen:</span>{' '}
-          <span className="font-semibold">{ozet.toplamKesilen.toLocaleString('tr-TR')}</span>
-        </div>
-        <div className="bg-white rounded px-3 py-1.5 border border-gray-200">
-          <span className="text-gray-400">Toplam Kalan:</span>{' '}
-          <span className="font-semibold text-orange-500">{ozet.toplamKalan.toFixed(1)} MT</span>
-        </div>
-        <div className="bg-white rounded px-3 py-1.5 border border-gray-200">
-          <span className="text-gray-400">Toplam Fire:</span>{' '}
-          <span className="font-semibold text-red-500">{ozet.toplamFire}</span>
+      {/* Kesim listesi başlığı: tarih + yenile + özet tek satırda */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[9px] uppercase text-gray-400">Tarih</span>
+        <DatePicker
+          size="small"
+          allowClear={false}
+          value={gridTarihSecim}
+          onChange={(v) => v && setGridTarihSecim(v)}
+          format="DD.MM.YYYY"
+          className="!w-32"
+        />
+        <Button size="small" icon={<ReloadOutlined />} onClick={gridYenile} className="!text-[11px]">
+          Yenile
+        </Button>
+        <span className="text-[10px] text-gray-400">{gridSatirlari.length} kayıt</span>
+        <div className="ml-auto flex items-center gap-3 text-[10px] whitespace-nowrap">
+          <span className="text-gray-400">Toplam Verilen: <span className="font-semibold text-gray-700">{ozet.toplamMT.toFixed(1)} MT</span></span>
+          <span className="text-gray-400">Toplam Kesilen: <span className="font-semibold text-gray-700">{ozet.toplamKesilen.toLocaleString('tr-TR')}</span></span>
+          <span className="text-gray-400">Toplam Kalan: <span className="font-semibold text-orange-500">{ozet.toplamKalan.toFixed(1)} MT</span></span>
+          <span className="text-gray-400">Toplam Fire: <span className="font-semibold text-red-500">{ozet.toplamFire}</span></span>
         </div>
       </div>
-
-      {/* Kesim Kartları Tablosu */}
       <div className="flex-1 overflow-hidden">
         <Table<KesimKartiRecord>
           size="small"
           columns={columns}
-          dataSource={kesimKartlari}
+          dataSource={gridSatirlari}
           rowKey="id"
           loading={kesimYukleniyor}
           pagination={{ pageSize: 15, size: 'small', showSizeChanger: false }}
           scroll={{ y: 'calc(100vh - 420px)' }}
-          locale={{ emptyText: 'Henüz kesim kartı oluşturulmadı' }}
+          onChange={(_p, filters) => setKolonFiltreleri((filters ?? {}) as Record<string, (Key | boolean)[] | null>)}
+          locale={{ emptyText: `${gridTarihSecim.format('DD.MM.YYYY')} tarihinde kesim kaydı yok` }}
           rowClassName={(record) => record.id === duzenlenenId ? 'bg-blue-50 cursor-pointer' : 'cursor-pointer'}
         />
       </div>
@@ -1082,7 +1176,7 @@ export default function KesimKarti({ onKirliChange }: KesimKartiProps) {
             </div>
             <Table<MalzemeYonetimFisiKalem>
               size="small"
-              dataSource={(modalFis?.kalemler ?? []).filter((k) => Number(k.netMetre) > 0 || Number(k.brutMetre) > 0)}
+              dataSource={(modalFis?.kalemler ?? []).filter((k) => k.malzeme?.tip === 2 && (Number(k.netMetre) > 0 || Number(k.brutMetre) > 0) && kalemMT(k) - kalemeAyrilan(k.id) > 0)}
               rowKey="id"
               pagination={false}
               scroll={{ y: 300 }}
@@ -1260,6 +1354,9 @@ function kesimToRecord(k: Kesim): KesimKartiRecord {
     kaynakFisNo: k.kaynakFisNo ?? null,
     kaynakKalemId: k.kaynakKalemId ?? null,
     manuelFire: !!k.manuelFire,
+    cariHesapId: k.cariHesapId ?? null,
+    cariKod: k.cariKod ?? null,
+    cariAd: k.cariAd ?? null,
   }
 }
 
@@ -1288,7 +1385,8 @@ function recordToForm(k: KesimKartiRecord): KesimForm {
     kaynakFisId: k.kaynakFisId ?? null,
     kaynakFisNo: k.kaynakFisNo ?? null,
     kaynakKalemId: k.kaynakKalemId ?? null,
-    manuelFire: k.manuelFire,
+    manuelFire: k.manuelFire ?? false,
+    cariHesapId: k.cariHesapId ?? null,
   }
 }
 
