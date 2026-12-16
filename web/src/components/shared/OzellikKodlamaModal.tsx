@@ -15,6 +15,10 @@ interface OzellikKodlamaModalProps {
   onClose?: () => void
 }
 
+function ayniAd(a: string, b: string) {
+  return a.trim().toLocaleLowerCase('tr-TR') === b.trim().toLocaleLowerCase('tr-TR')
+}
+
 export default function OzellikKodlamaModal({
   open,
   kategori,
@@ -51,9 +55,8 @@ export default function OzellikKodlamaModal({
   }, [open, loadData])
 
   const filtered = useMemo(() => {
-    const q = arama.trim().toLowerCase()
-    const list = q ? data.filter((d) => d.ad.toLowerCase().includes(q)) : data
-    return [...list].sort((a, b) => a.ad.localeCompare(b.ad, 'tr'))
+    const q = arama.trim().toLocaleLowerCase('tr-TR')
+    return q ? data.filter((d) => d.ad.toLocaleLowerCase('tr-TR').includes(q)) : data
   }, [data, arama])
 
   const handleAdd = async () => {
@@ -62,13 +65,17 @@ export default function OzellikKodlamaModal({
       message.warning('Ad alanı zorunludur')
       return
     }
+    if (data.some((d) => ayniAd(d.ad, trimmed))) {
+      message.warning(`"${trimmed}" bu kategoride zaten kayıtlı`)
+      return
+    }
     try {
       const created = await ozellikKodlamaApi.create({ ad: trimmed, kategori })
-      setData((prev) => [...prev, created])
+      setData((prev) => [created, ...prev])
       setNewAd('')
       message.success('Eklendi')
-    } catch {
-      message.error('Eklenemedi')
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : 'Eklenemedi')
     }
   }
 
@@ -101,6 +108,10 @@ export default function OzellikKodlamaModal({
       setEditRecord(null)
       return
     }
+    if (data.some((d) => d.id !== editRecord.id && ayniAd(d.ad, trimmed))) {
+      message.warning(`"${trimmed}" bu kategoride zaten kayıtlı`)
+      return
+    }
     setEditSaving(true)
     try {
       const updated = await ozellikKodlamaApi.update(editRecord.id, { ad: trimmed })
@@ -108,8 +119,8 @@ export default function OzellikKodlamaModal({
       if (value === updated.id) onChange?.(updated.id, updated)
       setEditRecord(null)
       message.success('Güncellendi')
-    } catch {
-      message.error('Güncellenemedi')
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : 'Güncellenemedi')
     } finally {
       setEditSaving(false)
     }

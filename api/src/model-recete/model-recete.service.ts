@@ -19,6 +19,7 @@ export class ModelReceteService {
           include: {
             malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } },
             renkSecimleri: { include: { renk: true } },
+            kullanimYerleri: { select: { islemKod: true } },
             olculer: {
               include: { beden: true },
               orderBy: { beden: { sira: 'asc' } },
@@ -31,7 +32,7 @@ export class ModelReceteService {
     if (!recete) {
       const created = await this.prisma.modelRecete.create({
         data: { malzemeId },
-        include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, renkSecimleri: { include: { renk: true } }, olculer: { include: { beden: true } } } } },
+        include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } } } },
       })
       return created
     }
@@ -43,6 +44,7 @@ export class ModelReceteService {
       where: { malzemeId },
       include: {
         recete: { include: { malzeme: { select: { id: true, kod: true, ad: true } } } },
+        kullanimYerleri: { select: { islemKod: true } },
         olculer: { select: { miktar: true } },
       },
       orderBy: [{ recete: { malzeme: { kod: 'asc' } } }, { sira: 'asc' }],
@@ -56,7 +58,7 @@ export class ModelReceteService {
       tip: k.tip,
       islem: k.islem,
       aciklama: k.aciklama,
-      kullanimYeri: k.kullanimYeri,
+      kullanimYeri: k.kullanimYerleri.map((y) => y.islemKod).join(', ') || null,
       miktar: k.olculer.length ? k.olculer.reduce((s, o) => s + Number(o.miktar ?? 0), 0) : null,
       olcuSayisi: k.olculer.length,
     }))
@@ -70,6 +72,7 @@ export class ModelReceteService {
           include: {
             malzeme: true,
             renkSecimleri: { include: { renk: true } },
+            kullanimYerleri: { select: { islemKod: true } },
             olculer: {
               include: { beden: true },
               orderBy: { beden: { sira: 'asc' } },
@@ -90,6 +93,7 @@ export class ModelReceteService {
       select: { sira: true },
     })
     const renkIds = [...new Set((dto.renkIds ?? []).filter((id) => Number.isFinite(id)))]
+    const kullanimKodlari = [...new Set((dto.kullanimYeriKodlari ?? []).map((k) => k.trim()).filter(Boolean))]
     return this.prisma.receteKalem.create({
       data: {
         receteId,
@@ -106,17 +110,18 @@ export class ModelReceteService {
         kesilecek: dto.kesilecek ?? null,
         anaKumas: dto.anaKumas ?? null,
         tedarikHesaplanmayacak: dto.tedarikHesaplanmayacak ?? null,
-        kullanimYeri: dto.kullanimYeri ?? null,
         miktarBolen: dto.miktarBolen ?? null,
         ...(renkIds.length ? { renkSecimleri: { create: renkIds.map((renkId) => ({ renkId })) } } : {}),
+        ...(kullanimKodlari.length ? { kullanimYerleri: { create: kullanimKodlari.map((islemKod) => ({ islemKod })) } } : {}),
       },
-      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, olculer: { include: { beden: true } } },
+      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } },
     })
   }
 
   async updateKalem(id: number, dto: UpdateKalemDto) {
     await this.prisma.receteKalem.findUnique({ where: { id } })
     const renkIds = dto.renkIds === undefined ? undefined : [...new Set((dto.renkIds ?? []).filter((v) => Number.isFinite(v)))]
+    const kullanimKodlari = dto.kullanimYeriKodlari === undefined ? undefined : [...new Set(dto.kullanimYeriKodlari.map((k) => k.trim()).filter(Boolean))]
     return this.prisma.receteKalem.update({
       where: { id },
       data: {
@@ -132,13 +137,15 @@ export class ModelReceteService {
         kesilecek: dto.kesilecek,
         anaKumas: dto.anaKumas,
         tedarikHesaplanmayacak: dto.tedarikHesaplanmayacak,
-        kullanimYeri: dto.kullanimYeri,
         miktarBolen: dto.miktarBolen,
         ...(renkIds !== undefined
           ? { renkSecimleri: { deleteMany: {}, ...(renkIds.length ? { create: renkIds.map((renkId) => ({ renkId })) } : {}) } }
           : {}),
+        ...(kullanimKodlari !== undefined
+          ? { kullanimYerleri: { deleteMany: {}, ...(kullanimKodlari.length ? { create: kullanimKodlari.map((islemKod) => ({ islemKod })) } : {}) } }
+          : {}),
       },
-      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, olculer: { include: { beden: true } } },
+      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } },
     })
   }
 

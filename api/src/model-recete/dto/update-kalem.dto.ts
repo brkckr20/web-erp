@@ -11,7 +11,7 @@ export class UpdateKalemDto {
   kesilecek?: boolean
   anaKumas?: string
   tedarikHesaplanmayacak?: boolean
-  kullanimYeri?: string
+  kullanimYeriKodlari?: string[]
   miktarBolen?: boolean
   renkIds?: number[] | null
 }

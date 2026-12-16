@@ -43,13 +43,24 @@ function yonOf(v?: string | null): 'gidis' | 'gelis' {
   return v === 'gelis' ? 'gelis' : 'gidis'
 }
 
+function gecerliTarih(deger?: string): Date | undefined {
+  if (!deger) return undefined
+  const tarih = new Date(deger)
+  return Number.isNaN(tarih.getTime()) ? undefined : tarih
+}
+
 @Injectable()
 export class UretimHareketService {
   constructor(private prisma: PrismaService) {}
 
-  findAll(siparisNo?: string) {
+  findAll(siparisNo?: string, baslangic?: string, bitis?: string) {
+    const where: Prisma.UretimHareketWhereInput = {}
+    if (siparisNo) where.siparisNo = siparisNo
+    const gte = gecerliTarih(baslangic)
+    const lte = gecerliTarih(bitis)
+    if (gte || lte) where.tarih = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) }
     return this.prisma.uretimHareket.findMany({
-      where: siparisNo ? { siparisNo } : undefined,
+      where: Object.keys(where).length ? where : undefined,
       orderBy: [{ tarih: 'desc' }, { id: 'desc' }],
     })
   }

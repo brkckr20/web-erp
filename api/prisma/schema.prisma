@@ -1640,7 +1640,6 @@ model ReceteKalem {
   kesilecek         Boolean? @map("kesilecek")
   anaKumas          String?  @map("ana_kumas") @db.VarChar(200)
   tedarikHesaplanmayacak Boolean? @map("tedarik_hesaplanmayacak")
-  kullanimYeri      String?  @map("kullanim_yeri") @db.VarChar(200)
   miktarBolen       Boolean? @map("miktar_bolen")
 
   createdAt         DateTime @default(now()) @map("created_at")
@@ -1649,9 +1648,21 @@ model ReceteKalem {
   recete            ModelRecete? @relation("KalemRecete", fields: [receteId], references: [id], onDelete: Cascade)
   malzeme           Malzeme? @relation("KalemMalzemeRef", fields: [malzemeId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   renkSecimleri     ReceteKalemRenk[] @relation("ReceteKalemRenkSecim")
+  kullanimYerleri   ReceteKalemKullanimYeri[]
   olculer           ReceteOlcu[] @relation("OlcuKalem")
 
   @@map("recete_kalem")
+}
+
+model ReceteKalemKullanimYeri {
+  id       Int    @id @default(autoincrement())
+  kalemId  Int    @map("kalem_id")
+  islemKod String @map("islem_kod") @db.NVarChar(50)
+
+  kalem ReceteKalem @relation(fields: [kalemId], references: [id], onDelete: Cascade)
+
+  @@index([kalemId])
+  @@map("recete_kalem_kullanim_yeri")
 }
 
 model ReceteKalemRenk {

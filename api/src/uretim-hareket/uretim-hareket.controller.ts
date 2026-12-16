@@ -7,8 +7,12 @@ export class UretimHareketController {
   constructor(private readonly service: UretimHareketService) {}
 
   @Get()
-  findAll(@Query('siparisNo') siparisNo?: string) {
-    return this.service.findAll(siparisNo)
+  findAll(
+    @Query('siparisNo') siparisNo?: string,
+    @Query('baslangic') baslangic?: string,
+    @Query('bitis') bitis?: string,
+  ) {
+    return this.service.findAll(siparisNo, baslangic, bitis)
   }
 
   @Get('hizmet-adaylari')

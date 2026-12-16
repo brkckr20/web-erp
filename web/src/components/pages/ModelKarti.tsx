@@ -18,7 +18,7 @@ import SearchableGtipSelect from '@/components/shared/SearchableGtipSelect'
 import SearchableBedenSelect from '@/components/shared/SearchableBedenSelect'
 import { extractApiMessage } from '@/lib/error-message'
 import SearchableKumasGrupSelect from '@/components/shared/SearchableKumasGrupSelect'
-import SearchableIslemSelect from '@/components/shared/SearchableIslemSelect'
+import SearchableIslemMultiSelect from '@/components/shared/SearchableIslemMultiSelect'
 import SearchableRotaSelect from '@/components/shared/SearchableRotaSelect'
 import { malzemeApi } from '@/lib/malzeme-api'
 import { type Renk } from '@/lib/renk-api'
@@ -113,7 +113,7 @@ interface KumasRow {
   kesilecek: string
   anaKumas: string
   tedarikHesaplanmayacak: string
-  kullanimYeri: string
+  kullanimYeriKodlari: string[]
   renkIds: number[]
   renkAdlar: string[]
 }
@@ -128,6 +128,7 @@ interface IplikRow {
   variant1: string
   islem: string
   bedenSecimi: string
+  kullanimYeriKodlari: string[]
   renkIds: number[]
   renkAdlar: string[]
 }
@@ -143,6 +144,7 @@ interface AksesuarRow {
   islem: string
   bedenSecimi: string
   miktarBolen: string
+  kullanimYeriKodlari: string[]
   renkIds: number[]
   renkAdlar: string[]
 }
@@ -161,7 +163,7 @@ function createEmptyKumasKalem(): KumasRow {
     kesilecek: 'false',
     anaKumas: '',
     tedarikHesaplanmayacak: '',
-    kullanimYeri: '',
+    kullanimYeriKodlari: [],
     renkIds: [],
     renkAdlar: [],
   }
@@ -368,6 +370,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             bedenSecimi: k.olculer.length > 0
               ? JSON.stringify(Object.fromEntries(k.olculer.map((o) => [o.bedenId, o.miktar ?? 0])))
               : '',
+            kullanimYeriKodlari: (k.kullanimYerleri ?? []).map((y) => y.islemKod),
           }
           const secimler = k.renkSecimleri ?? []
           const renkAlanlari = {
@@ -379,7 +382,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           } else if (k.tip === 3) {
             iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
           } else {
-            kRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
+            kRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false' })
           }
         })
         setKumasKalemler(kRows)
@@ -472,7 +475,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           ...iplikKalemler.map((k) => ({ tip: 3 as const, row: k })),
           ...aksesuarKalemler.map((k) => ({ tip: 4 as const, row: k })),
         ]
-        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeri' in row && row.kullanimYeri) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0))
+        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeriKodlari' in row && (row.kullanimYeriKodlari?.length ?? 0) > 0) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0))
 
         if (kaydedilecek.length > 0) {
           if (!aktifRecete) {
@@ -491,7 +494,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               if ('suslemeSecimi' in row) payload.suslemeSecimi = row.suslemeSecimi || null
               if ('kesilecek' in row) payload.kesilecek = row.kesilecek === 'true'
               if ('tedarikHesaplanmayacak' in row) payload.tedarikHesaplanmayacak = row.tedarikHesaplanmayacak === 'true'
-              if ('kullanimYeri' in row) payload.kullanimYeri = row.kullanimYeri || null
+              if ('kullanimYeriKodlari' in row) payload.kullanimYeriKodlari = row.kullanimYeriKodlari ?? []
               if ('miktarBolen' in row) payload.miktarBolen = row.miktarBolen === 'true'
               if ('renkIds' in row) payload.renkIds = row.renkIds ?? []
 
@@ -518,6 +521,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                   bedenSecimi: k.olculer.length > 0
                     ? JSON.stringify(Object.fromEntries(k.olculer.map((o) => [o.bedenId, o.miktar ?? 0])))
                     : '',
+                  kullanimYeriKodlari: (k.kullanimYerleri ?? []).map((y) => y.islemKod),
                 }
                 const secimler = k.renkSecimleri ?? []
                 const renkAlanlari = {
@@ -529,7 +533,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                 } else if (k.tip === 3) {
                   iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
                 } else {
-                  kRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
+                  kRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false' })
                 }
               })
               setKumasKalemler(kRows)
@@ -617,7 +621,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         kesilecek: created.kesilecek ? 'true' : 'false',
         anaKumas: created.anaKumas ?? '',
         tedarikHesaplanmayacak: created.tedarikHesaplanmayacak ? 'true' : 'false',
-        kullanimYeri: created.kullanimYeri ?? '',
+        kullanimYeriKodlari: (created.kullanimYerleri ?? []).map((y) => y.islemKod),
         renkIds: [],
         renkAdlar: [],
       }
@@ -657,6 +661,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       variant1: '',
       islem: '',
       bedenSecimi: '',
+      kullanimYeriKodlari: [],
       renkIds: [],
       renkAdlar: [],
     }])
@@ -683,6 +688,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       islem: '',
       bedenSecimi: '',
       miktarBolen: 'false',
+      kullanimYeriKodlari: [],
       renkIds: [],
       renkAdlar: [],
     }])
@@ -1544,16 +1550,16 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     },
     { headerName: 'Kesilecek', field: 'kesilecek', width: 100, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.kesilecek === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { kesilecek: checked ? 'true' : 'false' }) }} /> : null },
     { headerName: 'Tedarik Hesaplanmayacak', field: 'tedarikHesaplanmayacak', width: 130, cellRenderer: (p: any) => p.data ? <Switch size="small" checked={p.data.tedarikHesaplanmayacak === 'true'} onChange={(checked) => { updateKumasKalem(p.data.key, { tedarikHesaplanmayacak: checked ? 'true' : 'false' }) }} /> : null },
-    { headerName: 'Kullanım Yeri', field: 'kullanimYeri', width: 140,
+    { headerName: 'Kullanım Yeri', field: 'kullanimYeriKodlari', width: 180,
       cellRenderer: (p: any) =>
         p.data ? (
-          <SearchableIslemSelect
+          <SearchableIslemMultiSelect
             tip={1}
             placeholder="Kullanım yeri"
-            value={p.data.kullanimYeri}
+            value={p.data.kullanimYeriKodlari}
             className="!w-full !h-full !text-[11px]"
-            onChange={(kod) => {
-              updateKumasKalem(p.data.key, { kullanimYeri: kod ?? '' })
+            onChange={(kodlar) => {
+              updateKumasKalem(p.data.key, { kullanimYeriKodlari: kodlar })
             }}
           />
         ) : null,
@@ -1661,6 +1667,20 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               } catch { return 'Miktar Gir' }
             })()}
           </span>
+        ) : null,
+    },
+    { headerName: 'Kullanım Yeri', field: 'kullanimYeriKodlari', width: 180,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <SearchableIslemMultiSelect
+            tip={1}
+            placeholder="Kullanım yeri"
+            value={p.data.kullanimYeriKodlari}
+            className="!w-full !h-full !text-[11px]"
+            onChange={(kodlar) => {
+              updateIplikKalem(p.data.key, { kullanimYeriKodlari: kodlar })
+            }}
+          />
         ) : null,
     },
   ], [kumasGruplari, updateIplikKalem, openBedenModal, openRenkModal])
@@ -1784,6 +1804,20 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           </div>
         ) : null,
       sortable: false, resizable: false,
+    },
+    { headerName: 'Kullanım Yeri', field: 'kullanimYeriKodlari', width: 180,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <SearchableIslemMultiSelect
+            tip={1}
+            placeholder="Kullanım yeri"
+            value={p.data.kullanimYeriKodlari}
+            className="!w-full !h-full !text-[11px]"
+            onChange={(kodlar) => {
+              updateAksesuarKalem(p.data.key, { kullanimYeriKodlari: kodlar })
+            }}
+          />
+        ) : null,
     },
   ], [kumasGruplari, updateAksesuarKalem, openBedenModal, openRenkModal])
 

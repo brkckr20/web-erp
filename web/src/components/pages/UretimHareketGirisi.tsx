@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { Button, Input, InputNumber, Select, Table, App, Tag, Card, DatePicker } from 'antd'
 import dayjs from 'dayjs'
 import type { ColumnsType } from 'antd/es/table'
+import type { MouseEvent as RMouseEvent, ThHTMLAttributes } from 'react'
 import { ScanOutlined, ScissorOutlined, ToolOutlined, InboxOutlined, FireOutlined, CheckCircleOutlined, DeleteOutlined, SearchOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons'
 import type { Islem } from '../../lib/islem-api'
 import { islemApi } from '../../lib/islem-api'
@@ -88,6 +89,50 @@ const mockKurlar: DovizKuruSatir[] = [
   { dovizKodu: 'GBP', dovizAd: 'İngiliz Sterlini', alisKuru: 43.50, satisKuru: 43.68, efektifAlis: null, efektifSatis: null, tarih: null },
 ]
 
+function BoyutlandirilabilirBaslik({
+  width,
+  onResize,
+  children,
+  ...restProps
+}: ThHTMLAttributes<HTMLTableCellElement> & { width?: number; onResize?: (genislik: number) => void }) {
+  const basla = (e: RMouseEvent<HTMLSpanElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const baslangicX = e.clientX
+    const baslangicGenislik = width ?? 0
+    const hucre = e.currentTarget.parentElement as HTMLTableCellElement | null
+    let sonGenislik = baslangicGenislik
+    const hareket = (ev: MouseEvent) => {
+      sonGenislik = Math.max(50, baslangicGenislik + ev.clientX - baslangicX)
+      if (hucre) hucre.style.width = `${sonGenislik}px`
+    }
+    const bitir = () => {
+      document.removeEventListener('mousemove', hareket)
+      document.removeEventListener('mouseup', bitir)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      onResize?.(sonGenislik)
+    }
+    document.addEventListener('mousemove', hareket)
+    document.addEventListener('mouseup', bitir)
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+  }
+
+  return (
+    <th {...restProps} style={{ ...restProps.style, position: 'relative' }}>
+      {children}
+      {width != null && onResize && (
+        <span
+          onMouseDown={basla}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize select-none hover:bg-blue-400/40"
+        />
+      )}
+    </th>
+  )
+}
+
 export default function UretimHareketGirisi() {
   const { message, modal } = App.useApp()
   const { kullanici } = useAuth()
@@ -116,6 +161,8 @@ export default function UretimHareketGirisi() {
   const [aciklama, setAciklama] = useState('')
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null)
   const [tarih, setTarih] = useState(dayjs())
+  const [tarihAraligi, setTarihAraligi] = useState<[ReturnType<typeof dayjs>, ReturnType<typeof dayjs>] | null>(null)
+  const [kolonGenislikleri, setKolonGenislikleri] = useState<Record<string, number>>({})
   const [bedenAdetler, setBedenAdetler] = useState<Record<string, number | null>>({})
   const [dovizCinsi, setDovizCinsi] = useState<string>('TL')
   const [dovizKuru, setDovizKuru] = useState<number | null>(1)
@@ -160,14 +207,17 @@ export default function UretimHareketGirisi() {
   const hareketYukle = useCallback(async () => {
     setHareketYukleniyor(true)
     try {
-      const liste = await uretimHareketApi.list()
+      const liste = await uretimHareketApi.list({
+        baslangic: tarihAraligi?.[0]?.startOf('day').toISOString(),
+        bitis: tarihAraligi?.[1]?.endOf('day').toISOString(),
+      })
       setHareketler((liste ?? []).map(hareketToLocal))
     } catch {
       message.error('Üretim hareketleri yüklenemedi')
     } finally {
       setHareketYukleniyor(false)
     }
-  }, [message])
+  }, [message, tarihAraligi])
 
   useEffect(() => {
     hareketYukle()
@@ -581,6 +631,20 @@ export default function UretimHareketGirisi() {
     },
   ]
 
+  const kolonlar: ColumnsType<UretimHareket> = columns.map((c, i) => {
+    const anahtar = String(c.key ?? i)
+    const genislik = kolonGenislikleri[anahtar] ?? (c.width as number | undefined) ?? 160
+    return {
+      ...c,
+      width: genislik,
+      onHeaderCell: () =>
+        ({
+          width: genislik,
+          onResize: (yeni: number) => setKolonGenislikleri((p) => ({ ...p, [anahtar]: yeni })),
+        }) as ThHTMLAttributes<HTMLTableCellElement>,
+    }
+  })
+
   return (
     <div className="!p-3 flex flex-col gap-2 h-full">
       {/* Üst Bar: Barkod + Yön (3 alan) */}
@@ -950,12 +1014,27 @@ export default function UretimHareketGirisi() {
 
       {/* Hareket Tablosu */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        <div className="flex items-center gap-2 px-2 py-1 border-b border-gray-200 bg-white">
+          <span className="text-[10px] uppercase text-gray-400">Tarih Aralığı</span>
+          <DatePicker.RangePicker
+            size="small"
+            value={tarihAraligi}
+            onChange={(v) => {
+              if (v && v[0] && v[1]) setTarihAraligi([v[0], v[1]])
+              else setTarihAraligi(null)
+            }}
+            format="DD.MM.YYYY"
+            allowClear
+            className="!w-[220px]"
+          />
+        </div>
         <Table<UretimHareket>
           size="small"
           className="[&_.ant-table-cell]:!whitespace-nowrap [&_.ant-table-cell]:!text-[11px] [&_.ant-table-cell]:!overflow-hidden [&_.ant-table-cell]:!text-ellipsis"
-          columns={columns}
+          columns={kolonlar}
           dataSource={hareketler}
           rowKey="id"
+          components={{ header: { cell: BoyutlandirilabilirBaslik } }}
           loading={hareketYukleniyor}
           pagination={{ pageSize: 20, size: 'small', showSizeChanger: false }}
           scroll={{ x: 1380 }}

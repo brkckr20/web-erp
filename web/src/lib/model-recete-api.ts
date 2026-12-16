@@ -29,10 +29,10 @@ export interface ReceteKalem {
   kesilecek: boolean | null
   anaKumas: string | null
   tedarikHesaplanmayacak: boolean | null
-  kullanimYeri: string | null
   miktarBolen: boolean | null
   malzeme?: { id: number; kod: string; ad: string; tip: number; hesapBirimi?: string | null; maliyetGrupKodu?: string | null; maliyetGrup?: { kod: string; ad: string; tur: string } | null }
   renkSecimleri?: { id: number; renkId: number; renk?: { id: number; kod: string; ad: string } | null }[]
+  kullanimYerleri?: { islemKod: string }[]
   olculer: ReceteOlcu[]
 }
 
@@ -71,7 +71,7 @@ export interface CreateKalem {
   kesilecek?: boolean
   anaKumas?: string
   tedarikHesaplanmayacak?: boolean
-  kullanimYeri?: string
+  kullanimYeriKodlari?: string[]
   miktarBolen?: boolean
   renkIds?: number[] | null
 }

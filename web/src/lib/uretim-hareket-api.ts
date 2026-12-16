@@ -45,8 +45,14 @@ export interface HizmetAdayi extends UretimHareket {
 }
 
 export const uretimHareketApi = {
-  list: (siparisNo?: string) =>
-    api.get<UretimHareket[]>(`/uretim-hareket${siparisNo ? `?siparisNo=${encodeURIComponent(siparisNo)}` : ''}`),
+  list: (params?: { siparisNo?: string; baslangic?: string; bitis?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.siparisNo) qs.set('siparisNo', params.siparisNo)
+    if (params?.baslangic) qs.set('baslangic', params.baslangic)
+    if (params?.bitis) qs.set('bitis', params.bitis)
+    const q = qs.toString()
+    return api.get<UretimHareket[]>(`/uretim-hareket${q ? `?${q}` : ''}`)
+  },
   hizmetAdaylari: (yon: 'gidis' | 'gelis', cariHesapId: number) =>
     api.get<HizmetAdayi[]>(
       `/uretim-hareket/hizmet-adaylari?yon=${encodeURIComponent(yon)}&cariHesapId=${cariHesapId}`,

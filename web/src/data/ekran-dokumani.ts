@@ -39,9 +39,9 @@ export const MODUL_ACIKLAMALARI: Record<string, string> = {
 }
 
 const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
-  'stok/kumas-kartlari': { aciklama: 'Kumaş malzeme kartları; kumaş grup, özellik, beden ve fiyat bilgileri.' },
-  'stok/iplik-kartlari': { aciklama: 'İplik malzeme kartları; özellik ve tedarik bilgileri.' },
-  'stok/aksesuar-kartlari': { aciklama: 'Aksesuar malzeme kartları.' },
+  'stok/kumas-kartlari': { aciklama: 'Kumaş malzeme kartları; kumaş grup, özellik, beden ve fiyat bilgileri.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir.' },
+  'stok/iplik-kartlari': { aciklama: 'İplik malzeme kartları; özellik ve tedarik bilgileri.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir.' },
+  'stok/aksesuar-kartlari': { aciklama: 'Aksesuar malzeme kartları.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir.' },
   'stok/aksesuar-tipi-kartlari': { aciklama: 'Aksesuar tiplerinin tanımlandığı ekran.' },
   'stok/malzeme-kartlari': { aciklama: 'Genel malzeme kartları; birim, beden ve özellik kodlaması.' },
   'stok/mamul-kartlari': { aciklama: 'Mamul kartları ve renk/beden varyantları (barkod üretimi dahil).' },
@@ -60,7 +60,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'stok/barkod-stok-raporu': { aciklama: 'Barkod bazında stok miktarları.' },
   'stok/barkod-ekstresi': { aciklama: 'Tek bir barkodun hareket ekstresi.' },
 
-  'siparis/model-kartlari': { aciklama: 'Ürün modeli tanımları; model kumaş grupları, beden kırılımı ve reçete (kumaş/iplik/aksesuar) girişi.', detay: 'Reçete satırlarında çoklu renk seçimi kumaş, iplik ve aksesuar tiplerinde yapılabilir; seçilen renkler model reçetesine kaydedilir.' },
+  'siparis/model-kartlari': { aciklama: 'Ürün modeli tanımları; model kumaş grupları, beden kırılımı ve reçete (kumaş/iplik/aksesuar) girişi.', detay: 'Reçete satırlarında çoklu renk seçimi kumaş, iplik ve aksesuar tiplerinde yapılabilir; seçilen renkler model reçetesine kaydedilir. Kullanım Yeri alanı da çoklu seçimdir (ör. kumaş kesimde kullanılıp dikime gönderilebilir) ve her üç gridde tutulur.' },
   'siparis/renk-kartlari': { aciklama: 'Müşteri renk tanımları.' },
   'siparis/boyahane-renk-kartlari': { aciklama: 'Boyahane hedef renkleri.' },
   'siparis/baski-desen-kartlari': { aciklama: 'Baskı desen tanımları.' },
@@ -82,7 +82,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'siparis/aksesuar-planlama': { aciklama: 'Aksesuar tedarik planlama.' },
   'siparis/kesim-emri': { aciklama: 'Kesim kartı; pastal, beden planı, kumaş tüketimi ve fire.', detay: 'Sipariş renk/beden planından kesim yapılır; kumaş tüketimi ve fire oranı hesaplanır, kesim sonucu üretime aktarılır.' },
   'siparis/iade-talepleri': { aciklama: 'İade talepleri ve onay durumları.' },
-  'siparis/uretim-hareket': { aciklama: 'Üretim hareket fişleri; rota operasyonlarına göre giden/gelen adet.', detay: 'Her operasyon için giden/gelen miktar, kalite ve birim fiyat kaydedilir; hizmet sevki irsaliye kalemine bağlanır.' },
+  'siparis/uretim-hareket': { aciklama: 'Üretim hareket fişleri; rota operasyonlarına göre giden/gelen adet.', detay: 'Her operasyon için giden/gelen miktar, kalite ve birim fiyat kaydedilir; hizmet sevki irsaliye kalemine bağlanır. Hareket listesi tarih aralığına göre filtrelenebilir ve kolon başlıkları sürüklenerek genişletilebilir.' },
   'siparis/kumas-tedarik-raporu': { aciklama: 'Kumaş tedarik durum raporu.' },
 
   'uretim/is-emri-tanimlari': { aciklama: 'İş emri tanımları; sipariş no, malzeme ve kg/mt/adet.' },
@@ -294,6 +294,7 @@ const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
       { ad: 'Cari', anahtar: 'cariKod', tip: 'select', neYapar: 'Fason işi yapan cari hesap.' },
       { ad: 'Tarih', anahtar: 'tarih', tip: 'date', neYapar: 'Hareket tarihi.' },
       { ad: 'Barkod', anahtar: 'barkod', tip: 'input', neYapar: 'Ürün barkodu.' },
+      { ad: 'Tarih Aralığı (liste)', anahtar: 'baslangic/bitis', tip: 'date', neYapar: 'Alttaki hareket listesini seçilen tarih aralığına göre sunucudan filtreler.' },
     ],
     butonlar: [
       { ad: 'Kaydet', konum: 'form', neYapar: 'Üretim hareketini kaydeder.' },
