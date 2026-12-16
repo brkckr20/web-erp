@@ -327,6 +327,7 @@ export const modules: Module[] = [
           { key: 'rol-yonetimi', label: 'Rol Yönetimi' },
           { key: 'sirket-tanimlari', label: 'Şirket Tanımları', isForm: true },
           { key: 'log-takibi', label: 'Log Takibi' },
+          { key: 'ekran-dokumani', label: 'Ekran Dokümanı' },
           { key: 'logo-yonetimi', label: 'Logo Yönetimi' },
           { key: 'rapor-tasarimi', label: 'Rapor Tasarımı' },
         ],

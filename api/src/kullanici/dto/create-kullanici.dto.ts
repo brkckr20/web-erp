@@ -8,6 +8,8 @@ export class KullaniciSeriDto {
 export class KullaniciTasarimDto {
   ad: string
   xsltDosyaAdi: string
+  irsaliyeTipi?: string | null
+  fasonTipiId?: number | null
   varsayilan?: boolean
   sira?: number
   aktif?: boolean

@@ -15,6 +15,8 @@ export interface KullaniciTasarim {
   kullaniciId?: number
   ad: string
   xsltDosyaAdi: string
+  irsaliyeTipi?: string | null
+  fasonTipiId?: number | null
   varsayilan: boolean
   sira: number
   aktif: boolean

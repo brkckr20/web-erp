@@ -128,6 +128,8 @@ interface IplikRow {
   variant1: string
   islem: string
   bedenSecimi: string
+  renkIds: number[]
+  renkAdlar: string[]
 }
 
 interface AksesuarRow {
@@ -141,6 +143,8 @@ interface AksesuarRow {
   islem: string
   bedenSecimi: string
   miktarBolen: string
+  renkIds: number[]
+  renkAdlar: string[]
 }
 
 function createEmptyKumasKalem(): KumasRow {
@@ -189,6 +193,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [bedenModalFor, setBedenModalFor] = useState<'kumas' | 'iplik' | 'aksesuar'>('kumas')
   const [renkModalVisible, setRenkModalVisible] = useState(false)
   const [renkModalRowKey, setRenkModalRowKey] = useState<string | null>(null)
+  const [renkModalTip, setRenkModalTip] = useState<'kumas' | 'iplik' | 'aksesuar'>('kumas')
   const [renkModalSecili, setRenkModalSecili] = useState<number[]>([])
   const [renkModalOptions, setRenkModalOptions] = useState<Renk[]>([])
   const [renkModalLoading, setRenkModalLoading] = useState(false)
@@ -364,13 +369,17 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               ? JSON.stringify(Object.fromEntries(k.olculer.map((o) => [o.bedenId, o.miktar ?? 0])))
               : '',
           }
+          const secimler = k.renkSecimleri ?? []
+          const renkAlanlari = {
+            renkIds: secimler.map((s) => s.renkId),
+            renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))),
+          }
           if (k.tip === 4) {
-            aRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
+            aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
           } else if (k.tip === 3) {
-            iRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
+            iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
           } else {
-            const secimler = k.renkSecimleri ?? []
-            kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '', renkIds: secimler.map((s) => s.renkId), renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))) })
+            kRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
           }
         })
         setKumasKalemler(kRows)
@@ -510,13 +519,17 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                     ? JSON.stringify(Object.fromEntries(k.olculer.map((o) => [o.bedenId, o.miktar ?? 0])))
                     : '',
                 }
+                const secimler = k.renkSecimleri ?? []
+                const renkAlanlari = {
+                  renkIds: secimler.map((s) => s.renkId),
+                  renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))),
+                }
                 if (k.tip === 4) {
-                  aRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
+                  aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
                 } else if (k.tip === 3) {
-                  iRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
+                  iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
                 } else {
-                  const secimler = k.renkSecimleri ?? []
-                  kRows.push({ ...shared, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '', renkIds: secimler.map((s) => s.renkId), renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))) })
+                  kRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, kumasKodu: k.malzeme?.kod ?? '', kumasAdi: k.malzeme?.ad ?? '', variant2: k.variant2 ?? '', suslemeSecimi: k.suslemeSecimi ?? '', kesilecek: k.kesilecek ? 'true' : 'false', anaKumas: k.anaKumas ?? '', tedarikHesaplanmayacak: k.tedarikHesaplanmayacak ? 'true' : 'false', kullanimYeri: k.kullanimYeri ?? '' })
                 }
               })
               setKumasKalemler(kRows)
@@ -644,6 +657,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       variant1: '',
       islem: '',
       bedenSecimi: '',
+      renkIds: [],
+      renkAdlar: [],
     }])
   }
 
@@ -668,6 +683,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       islem: '',
       bedenSecimi: '',
       miktarBolen: 'false',
+      renkIds: [],
+      renkAdlar: [],
     }])
   }
 
@@ -700,9 +717,11 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setBedenModalVisible(true)
   }, [])
 
-  const openRenkModal = useCallback(async (rowKey: string) => {
-    const row = kumasKalemlerRef.current.find((k) => k.key === rowKey)
+  const openRenkModal = useCallback(async (rowKey: string, tip: 'kumas' | 'iplik' | 'aksesuar' = 'kumas') => {
+    const kalemler = tip === 'kumas' ? kumasKalemlerRef.current : tip === 'iplik' ? iplikKalemlerRef.current : aksesuarKalemlerRef.current
+    const row = kalemler.find((k) => k.key === rowKey)
     if (!row) return
+    setRenkModalTip(tip)
     setRenkModalRowKey(rowKey)
     setRenkModalSecili(row.renkIds ?? [])
     setRenkModalArama('')
@@ -724,10 +743,13 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const saveRenkModal = () => {
     if (!renkModalRowKey) return
     const secilenler = renkModalOptions.filter((r) => renkModalSecili.includes(r.id))
-    updateKumasKalem(renkModalRowKey, {
+    const patch = {
       renkIds: renkModalSecili,
       renkAdlar: secilenler.map((r) => `${r.kod} - ${r.ad}`),
-    })
+    }
+    if (renkModalTip === 'kumas') updateKumasKalem(renkModalRowKey, patch)
+    else if (renkModalTip === 'iplik') updateIplikKalem(renkModalRowKey, patch)
+    else updateAksesuarKalem(renkModalRowKey, patch)
     setRenkModalVisible(false)
     setRenkModalRowKey(null)
   }
@@ -1610,6 +1632,19 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         ) : null,
     },
     {
+      headerName: 'Renk Seçimi', field: 'renkIds', width: 220,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <span
+            className="!text-[11px] !text-blue-600 !cursor-pointer !underline !underline-offset-2"
+            onClick={() => openRenkModal(p.data.key, 'iplik')}
+            title={(p.data.renkAdlar || []).join(', ')}
+          >
+            {(p.data.renkIds?.length ?? 0) > 0 ? `${p.data.renkIds.length} renk seçili` : 'Renk Seç'}
+          </span>
+        ) : null,
+    },
+    {
       headerName: 'Beden Seçimi', field: 'bedenSecimi', width: 110,
       cellRenderer: (p: any) =>
         p.data ? (
@@ -1628,7 +1663,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           </span>
         ) : null,
     },
-  ], [kumasGruplari, updateIplikKalem, openBedenModal])
+  ], [kumasGruplari, updateIplikKalem, openBedenModal, openRenkModal])
 
   const aksesuarColDefs = useMemo<ColDef<AksesuarRow>[]>(() => [
     {
@@ -1702,6 +1737,19 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         ) : null,
     },
     {
+      headerName: 'Renk Seçimi', field: 'renkIds', width: 220,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <span
+            className="!text-[11px] !text-blue-600 !cursor-pointer !underline !underline-offset-2"
+            onClick={() => openRenkModal(p.data.key, 'aksesuar')}
+            title={(p.data.renkAdlar || []).join(', ')}
+          >
+            {(p.data.renkIds?.length ?? 0) > 0 ? `${p.data.renkIds.length} renk seçili` : 'Renk Seç'}
+          </span>
+        ) : null,
+    },
+    {
       headerName: 'Beden Seçimi', field: 'bedenSecimi', width: 110,
       cellRenderer: (p: any) =>
         p.data ? (
@@ -1737,7 +1785,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         ) : null,
       sortable: false, resizable: false,
     },
-  ], [kumasGruplari, updateAksesuarKalem, openBedenModal])
+  ], [kumasGruplari, updateAksesuarKalem, openBedenModal, openRenkModal])
 
   const kumasContent = (
     <div className="!flex !flex-col !h-full">

@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { CreateIrsaliyeDto } from './dto/create-irsaliye.dto'
 import { UpdateIrsaliyeDto } from './dto/create-irsaliye.dto'
 import { CreateIrsaliyeKalemDto } from './dto/create-irsaliye.dto'
-import { belgeHizmetYonu, hizmetBelgeBaglantisiniYaz } from '../uretim-hareket/hizmet-baglanti'
+import { belgeHizmetYonu, hizmetBelgeBaglantisiniYaz, siparisIlkRenkHaritasi } from '../uretim-hareket/hizmet-baglanti'
 
 function padIrsaliyeNo(n: number): string {
   return n.toString().padStart(8, '0')
@@ -63,7 +63,7 @@ const kalemInclude = {
   // Serbest ham stoktan sipariş kalemine yapılan elle tahsisler (Tahsis Detayları).
   stokTahsisleri: true,
   islemler: { include: { islem: true } },
-  uretimHareketBelgeleri: true,
+  uretimHareketBelgeleri: { include: { uretimHareket: true } },
 }
 
 // Kalem satırına seçilen prosesleri yazar (aynı transaction içinde).
@@ -243,6 +243,26 @@ function turetilmisEtiket(
 export class IrsaliyeService {
   constructor(private prisma: PrismaService) {}
 
+  // Hizmet kalemlerine sipariş kaleminin "ilk rengini" ekler (SiparisRenk sırasına
+  // göre). Model/Beden/Sipariş No canlı uretimHareket ilişkisinden, renk ise sipariş
+  // kaleminin ilk renginden gelir (KesimKarti/UretimHareketGirisi konvansiyonu).
+  private async kalemlerIlkRenkEkle<T extends { uretimHareketBelgeleri?: any[] }>(
+    kalemler: T[],
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<(T & { ilkRenk: string })[]> {
+    const nolar = kalemler
+      .flatMap((k) => (k.uretimHareketBelgeleri ?? []).map((b: any) => b.uretimHareket?.siparisNo as string | undefined))
+      .filter((s): s is string => !!s)
+    const map = await siparisIlkRenkHaritasi(client, nolar)
+    return kalemler.map((k) => {
+      const uh = (k.uretimHareketBelgeleri ?? [])
+        .map((b: any) => b.uretimHareket)
+        .find((h: any) => h?.siparisNo && h?.modelKod)
+      const ilkRenk = uh ? map.get(`${uh.siparisNo}||${uh.modelKod}`) ?? '' : ''
+      return { ...k, ilkRenk }
+    })
+  }
+
   async nextIrsaliyeNo(irsaliyeTipi: string): Promise<{ irsaliyeNo: string }> {
     const last = await this.prisma.irsaliye.findFirst({
       where: { irsaliyeTipi },
@@ -325,7 +345,8 @@ export class IrsaliyeService {
       if (!arr.some((x) => x.id === b.irsaliye.id)) arr.push(b.irsaliye)
       map.set(b.kaynakKalemId, arr)
     }
-    const kalemler = irsaliye.kalemler.map((k) => ({ ...k, bagliGirisIrsaliyeleri: map.get(k.id) ?? [] }))
+    const kalemlerHam = irsaliye.kalemler.map((k) => ({ ...k, bagliGirisIrsaliyeleri: map.get(k.id) ?? [] }))
+    const kalemler = await this.kalemlerIlkRenkEkle(kalemlerHam)
     return { ...irsaliye, kalemler }
   }
 
@@ -625,7 +646,8 @@ export class IrsaliyeService {
       })
       if (!olusan) return olusan
       const tahsis = await this.sipariseTahsisEt(tx, olusan.id)
-      return { ...olusan, tahsis }
+      const kalemlerEkli = await this.kalemlerIlkRenkEkle(olusan.kalemler, tx)
+      return { ...olusan, kalemler: kalemlerEkli, tahsis }
     })
   }
 
@@ -824,7 +846,8 @@ export class IrsaliyeService {
       })
       if (!guncel) return guncel
       const tahsis = await this.sipariseTahsisEt(tx, guncel.id)
-      return { ...guncel, tahsis }
+      const kalemlerEkli = await this.kalemlerIlkRenkEkle(guncel.kalemler, tx)
+      return { ...guncel, kalemler: kalemlerEkli, tahsis }
     })
   }
 

@@ -177,3 +177,48 @@ export async function hizmetBaglantiDogrula(
   }
   return { hareket, kalan }
 }
+
+// Bir sipariş kaleminin "ilk rengi": sipariş renk satırları sıra ile gelir
+// (SiparisRenk.sira asc); ilk rengin ilk kumaş grubundaki renk. KesimKarti ve
+// UretimHareketGirisi'ndeki normalizeSiparis konvansiyonuyla birebir aynıdır.
+// Anahtar: `${siparisNo}||${modelKod}`. Kod yoksa kumaş grubu kodu, o da yoksa boş.
+export async function siparisIlkRenkHaritasi(
+  client: Prisma.TransactionClient,
+  siparisNolar: (string | null | undefined)[],
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>()
+  const nolar = [...new Set(siparisNolar.filter((s): s is string => !!s))]
+  if (nolar.length === 0) return map
+  const siparisler = await client.siparis.findMany({
+    where: { siparisNo: { in: nolar } },
+    select: {
+      siparisNo: true,
+      kalemler: {
+        orderBy: { sira: 'asc' },
+        select: {
+          malzeme: { select: { kod: true } },
+          renkler: {
+            orderBy: { sira: 'asc' },
+            select: {
+              kumasGruplari: {
+                select: { renk: { select: { kod: true, ad: true } }, kumasGrup: { select: { kod: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  for (const s of siparisler) {
+    for (const k of s.kalemler) {
+      const modelKod = k.malzeme?.kod
+      if (!modelKod) continue
+      const ilkGrup = k.renkler[0]?.kumasGruplari[0]
+      const renkKod = ilkGrup?.renk?.kod ?? ilkGrup?.kumasGrup?.kod ?? ''
+      const renkAd = ilkGrup?.renk?.ad ?? ''
+      const deger = renkKod ? `${renkKod} - ${renkAd}`.replace(/ - $/, '') : renkAd
+      map.set(`${s.siparisNo}||${modelKod}`, deger)
+    }
+  }
+  return map
+}

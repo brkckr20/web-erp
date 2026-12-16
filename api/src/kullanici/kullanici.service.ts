@@ -23,7 +23,7 @@ function sifresiz<T extends { sifre?: string | null }>(k: T): Omit<T, 'sifre'> {
 
 const kullaniciInclude: Prisma.KullaniciInclude = {
   seriler: { orderBy: [{ belgeTuru: 'asc' }, { seri: 'asc' }] },
-  tasarimlar: { orderBy: [{ varsayilan: 'desc' }, { sira: 'asc' }, { ad: 'asc' }] },
+  tasarimlar: { orderBy: [{ irsaliyeTipi: 'asc' }, { fasonTipiId: 'asc' }, { varsayilan: 'desc' }, { sira: 'asc' }, { ad: 'asc' }] },
   roller: { select: { rol: { select: { id: true, ad: true, aktif: true } } } },
 }
 
@@ -45,14 +45,30 @@ function tasarimHazirla(t: KullaniciTasarimDto, sira: number) {
   if (!ad) throw new BadRequestException('Tasarım adı zorunludur')
   if (!xsltDosyaAdi) throw new BadRequestException('XSLT dosya adı zorunludur')
   if (xsltDosyaAdi.length > 200) throw new BadRequestException('XSLT dosya adı en fazla 200 karakter olabilir')
-  return { ad, xsltDosyaAdi, varsayilan: t?.varsayilan === true, sira, aktif: t?.aktif !== false }
+  const irsaliyeTipi = String(t?.irsaliyeTipi ?? '').trim() || null
+  if (irsaliyeTipi && irsaliyeTipi.length > 10) {
+    throw new BadRequestException('Fiş tipi en fazla 10 karakter olabilir')
+  }
+  const fasonTipiId =
+    t?.fasonTipiId != null && Number.isInteger(Number(t.fasonTipiId)) && Number(t.fasonTipiId) > 0
+      ? Number(t.fasonTipiId)
+      : null
+  return { ad, xsltDosyaAdi, irsaliyeTipi, fasonTipiId, varsayilan: t?.varsayilan === true, sira, aktif: t?.aktif !== false }
 }
 
 function tasarimlariDogrula(tasarimlar: KullaniciTasarimDto[] | undefined) {
   if (!Array.isArray(tasarimlar)) return
-  const varsayilanSayisi = tasarimlar.filter((t) => t?.varsayilan === true).length
-  if (varsayilanSayisi > 1) {
-    throw new BadRequestException('Yalnızca bir tasarım varsayılan olabilir')
+  // Varsayılan tekilliği artık (fiş tipi, fiş alt tipi) kapsamındadır.
+  const kapsamlar = new Set<string>()
+  for (const t of tasarimlar) {
+    if (t?.varsayilan !== true) continue
+    const tip = String(t?.irsaliyeTipi ?? '').trim()
+    const alt = t?.fasonTipiId != null ? String(t.fasonTipiId) : ''
+    const kapsam = `${tip}|${alt}`
+    if (kapsamlar.has(kapsam)) {
+      throw new BadRequestException('Aynı fiş tipi ve fiş alt tipi için yalnızca bir tasarım varsayılan olabilir')
+    }
+    kapsamlar.add(kapsam)
   }
 }
 
@@ -190,10 +206,20 @@ export class KullaniciService {
   }
 
   private async tasarimlariYaz(tx: Prisma.TransactionClient, kullaniciId: number, tasarimlar: KullaniciTasarimDto[]) {
+    const hazir = tasarimlar.map((t, i) => tasarimHazirla(t, t?.sira ?? i))
+    const fasonTipiIdler = [...new Set(hazir.map((t) => t.fasonTipiId).filter((v): v is number => v != null))]
+    if (fasonTipiIdler.length > 0) {
+      const gecerli = await tx.fasonTipi.findMany({
+        where: { id: { in: fasonTipiIdler } },
+        select: { id: true },
+      })
+      if (gecerli.length !== fasonTipiIdler.length) {
+        throw new BadRequestException('Geçersiz fason tipi seçimi')
+      }
+    }
     await tx.kullaniciTasarim.deleteMany({ where: { kullaniciId } })
-    for (let i = 0; i < tasarimlar.length; i++) {
-      const t = tasarimlar[i]
-      await tx.kullaniciTasarim.create({ data: { ...tasarimHazirla(t, t?.sira ?? i), kullaniciId } })
+    for (const data of hazir) {
+      await tx.kullaniciTasarim.create({ data: { ...data, kullaniciId } })
     }
   }
 

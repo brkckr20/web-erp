@@ -39,6 +39,8 @@ export interface HizmetAdayi extends UretimHareket {
   hizmetMalzemeAd: string | null
   kdv: number
   kdvDahil: boolean
+  /** Sipariş kaleminin ilk rengi (kumaş grup renk sırasına göre). */
+  ilkRenk: string
   oneriAciklama: string
 }
 

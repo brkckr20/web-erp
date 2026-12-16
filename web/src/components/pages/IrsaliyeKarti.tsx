@@ -266,6 +266,12 @@ interface KalemRow {
   kaynakKalemId: number | null
   /** Hizmet satırının bağlandığı üretim hareketi. */
   uretimHareketId: number | null
+  /** Hizmet satırının sipariş/model/beden/ilk renk bilgileri (134; canlı, salt-okunur). */
+  siparisNo?: string
+  modelKod?: string
+  modelAd?: string
+  beden?: string
+  ilkRenk?: string
   /** Fason kumaş bilgileri: istenen gramaj, ebat, top sayısı. */
   istenenGram: number
   ebat: string
@@ -342,6 +348,11 @@ const emptyKalem = (): KalemRow => ({
   kalemId: null,
   kaynakKalemId: null,
   uretimHareketId: null,
+  siparisNo: '',
+  modelKod: '',
+  modelAd: '',
+  beden: '',
+  ilkRenk: '',
   istenenGram: 0,
   ebat: '',
   topSayisi: 0,
@@ -637,7 +648,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baslangicKalemler, temizle])
 
-  // Yeni fişte XSLT adı kullanıcının varsayılan e-İrsaliye tasarımından dolar.
+  // Yeni fişte XSLT alanı, fiş tipi + fason alt tipine uyan kullanıcı tasarımıyla dolar.
   useEffect(() => {
     if (id || !kullanici?.id) return
     let active = true
@@ -645,10 +656,21 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       .getById(kullanici.id)
       .then((k) => {
         if (!active) return
-        const tasarimlar = k.tasarimlar ?? []
-        const varsayilan = tasarimlar.find((t) => t.varsayilan) ?? tasarimlar[0]
-        if (varsayilan) {
-          setEIrsaliye((prev) => (prev.xsltDosyaAdi ? prev : { ...prev, xsltDosyaAdi: varsayilan.xsltDosyaAdi }))
+        const uygun = (k.tasarimlar ?? []).filter(
+          (t) =>
+            (!t.irsaliyeTipi || t.irsaliyeTipi === irsaliyeTipi) &&
+            (!t.fasonTipiId || t.fasonTipiId === fasonTipiKayit),
+        )
+        const kapsam = (t: (typeof uygun)[number]) => Number(!!t.irsaliyeTipi) + Number(!!t.fasonTipiId)
+        const secili = [...uygun].sort(
+          (a, b) =>
+            kapsam(b) - kapsam(a) ||
+            Number(!!b.varsayilan) - Number(!!a.varsayilan) ||
+            (a.sira ?? 0) - (b.sira ?? 0) ||
+            a.ad.localeCompare(b.ad, 'tr'),
+        )[0]
+        if (secili) {
+          setEIrsaliye((prev) => (prev.xsltDosyaAdi ? prev : { ...prev, xsltDosyaAdi: secili.xsltDosyaAdi }))
           // Varsayılan tasarım otomatik dolar; kullanıcı değişikliği sayılmaz.
           temizle()
         }
@@ -657,7 +679,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     return () => {
       active = false
     }
-  }, [id, kullanici?.id, temizle])
+  }, [id, kullanici?.id, irsaliyeTipi, fasonTipiKayit, temizle])
 
   // Nakliyeci değişince plaka listesi tazelenir.
   useEffect(() => {
@@ -879,7 +901,10 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           setCariKod((i as Irsaliye).cariHesap?.kod ?? String((i as Irsaliye).cariHesapId ?? ''))
           setDepoKod((i as Irsaliye).depo?.kod ?? String((i as Irsaliye).depoId ?? ''))
           const kalemList = (i as Irsaliye).kalemler ?? []
-          const rows: KalemRow[] = kalemList.map((k) => ({
+          const rows: KalemRow[] = kalemList.map((k) => {
+            const belge = (k as IrsaliyeKalem).uretimHareketBelgeleri?.find((b) => b.uretimHareket)
+            const uh = belge?.uretimHareket ?? null
+            return {
             key: Math.random().toString(36).slice(2),
             uuid: (k as IrsaliyeKalem).uuid ?? null,
             tip: (k as IrsaliyeKalem).tip ?? 'Malzeme',
@@ -904,7 +929,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             siparisKalemId: (k as IrsaliyeKalem).siparisKalemId ?? null,
             kalemId: k.id ?? null,
             kaynakKalemId: (k as IrsaliyeKalem).kaynakKalemId ?? null,
-            uretimHareketId: (k as IrsaliyeKalem).uretimHareketId ?? null,
+            uretimHareketId: belge?.uretimHareketId ?? (k as IrsaliyeKalem).uretimHareketId ?? null,
             istenenGram: Number((k as IrsaliyeKalem).istenenGram) || 0,
             ebat: (k as IrsaliyeKalem).ebat ?? '',
             topSayisi: Number((k as IrsaliyeKalem).topSayisi) || 0,
@@ -941,7 +966,13 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               il.sort((a, b) => a.sira - b.sira)
               return { prosesler: il }
             })(),
-          }))
+            siparisNo: uh?.siparisNo ?? '',
+            modelKod: uh?.modelKod ?? '',
+            modelAd: uh?.modelAd ?? '',
+            beden: uh?.beden ?? '',
+            ilkRenk: (k as IrsaliyeKalem).ilkRenk ?? '',
+            }
+          })
           // satir_tutari boş yazılmış eski fişlerde (POS dahil) satır tutarını yeniden hesapla;
           // aksi halde alt toplamda KDV = 0 - matrah diye negatif görünür.
           for (const r of rows) if (!r.satirTutari && r.birimFiyat) r.satirTutari = satirHesapla(r).satirTutari
@@ -1448,7 +1479,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   }
 
   const focusNextCell = (currentColId: string, rowIndex: number) => {
-    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'kaynakKalemId')
+    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'kaynakKalemId' && f !== 'siparisNo' && f !== 'modelKod' && f !== 'modelAd' && f !== 'beden' && f !== 'ilkRenk')
     const idx = editableCols.indexOf(currentColId)
     if (idx === -1) return
     if (idx < editableCols.length - 1) {
@@ -1537,6 +1568,12 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             headerName: 'Kaynak Kalem Id', field: 'kaynakKalemId', width: 130,
             valueFormatter: (p) => (p.value != null ? String(p.value) : '-'),
           } as ColDef<KalemRow>,
+          // Hizmet sevki satırlarında sipariş/model/beden/ilk renk (canlı, salt-okunur).
+          { headerName: 'Sipariş No', field: 'siparisNo', width: 110, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
+          { headerName: 'Model', field: 'modelKod', width: 120, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
+          { headerName: 'Model Adı', field: 'modelAd', width: 160, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
+          { headerName: 'Beden', field: 'beden', width: 80, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
+          { headerName: 'Renk', field: 'ilkRenk', width: 160, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
         ]
       : []),
     {
@@ -2148,6 +2185,11 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         aciklama: h.oneriAciklama ?? '',
         kaliteYapilmayacak: true,
         uretimHareketId: h.id,
+        siparisNo: h.siparisNo ?? '',
+        modelKod: h.modelKod ?? '',
+        modelAd: h.modelAd ?? '',
+        beden: h.beden ?? '',
+        ilkRenk: h.ilkRenk ?? '',
       }
       satir.satirTutari = satirHesapla(satir).satirTutari
       return satir
@@ -3241,12 +3283,6 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                       <DatePicker size="small" value={sevkTarihi} onChange={(d) => setSevkTarihi(d)} format="DD.MM.YYYY" placeholder="Sevk tarihi" className="!w-48 !text-[12px]" />
                     )}
                   </div>
-                  {satisEIrsaliyeMi && (
-                    <div className="!flex !items-center !gap-3">
-                      <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">e-İrsaliye No</div>
-                      <Input size="small" readOnly value={eIrsaliye.eIrsaliyeNo} className="!w-48 !text-[12px] !bg-[#f5f5f5]" />
-                    </div>
-                  )}
                   {irsaliyeTipi !== '201' && (
                     <div className="!flex !items-center !gap-3">
                       <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Belge No</div>

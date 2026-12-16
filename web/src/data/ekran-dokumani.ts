@@ -1,0 +1,404 @@
+// Ekran dokümanı: menüdeki her modül/ekranın ne iş yaptığını açıklar.
+// Anahtar formatı: "<modulKey>/<ekranKey>" (web/src/data/modules.ts ile aynı).
+// Yeni ekran açılınca buraya da açıklama eklenir; Ayarlar > Ekran Dokümanı buradan okur.
+// GitHub'a push etmeden önce güncellenir (RULES.md).
+
+export interface AlanBilgisi {
+  ad: string
+  anahtar?: string
+  tip?: 'input' | 'select' | 'date' | 'number' | 'checkbox' | 'grid-kolonu' | 'diger'
+  neYapar: string
+  neredeKullanilir?: string
+  zorunlu?: boolean
+}
+
+export interface ButonBilgisi {
+  ad: string
+  konum: 'toolbar' | 'form' | 'grid' | 'modal' | 'sag-tik'
+  neYapar: string
+  hangiDurumda?: string
+}
+
+export interface EkranBilgisi {
+  aciklama: string
+  detay?: string
+  alanlar?: AlanBilgisi[]
+  butonlar?: ButonBilgisi[]
+}
+
+export const MODUL_ACIKLAMALARI: Record<string, string> = {
+  stok: 'Malzeme, mamul, depo, makine ve stok hareketlerinin yönetimi.',
+  siparis: 'Model, renk, beden tanımları; sipariş girişi, maliyet, tedarik, planlama, kesim ve üretim hareketleri.',
+  uretim: 'Üretim planlama ve iş emri yönetimi.',
+  satinalma: 'Satın alma siparişi, fiyat teklifi, alım irsaliye ve faturaları.',
+  satis: 'Cari hesap, satış irsaliye ve faturaları.',
+  pos: 'Perakende satış noktası: POS satış, terminal ve kampanya tanımları.',
+  muhasebe: 'Kasa/banka, cari hesap, muhasebe fişleri ve finansal raporlar.',
+  'hizmet-talep': 'Alınan/verilen hizmet taleplerinin takibi.',
+  ayarlar: 'Kullanıcı, rol, şirket, log, transfer ve program parametreleri.',
+}
+
+const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
+  'stok/kumas-kartlari': { aciklama: 'Kumaş malzeme kartları; kumaş grup, özellik, beden ve fiyat bilgileri.' },
+  'stok/iplik-kartlari': { aciklama: 'İplik malzeme kartları; özellik ve tedarik bilgileri.' },
+  'stok/aksesuar-kartlari': { aciklama: 'Aksesuar malzeme kartları.' },
+  'stok/aksesuar-tipi-kartlari': { aciklama: 'Aksesuar tiplerinin tanımlandığı ekran.' },
+  'stok/malzeme-kartlari': { aciklama: 'Genel malzeme kartları; birim, beden ve özellik kodlaması.' },
+  'stok/mamul-kartlari': { aciklama: 'Mamul kartları ve renk/beden varyantları (barkod üretimi dahil).' },
+  'stok/proses-tanimlari': { aciklama: 'Üretim proses/işlem tanımları.' },
+  'stok/depo-tanimlari': { aciklama: 'Depo kartları; çok depo, sanal/antrepo/showroom gibi depo tipleri.' },
+  'stok/raf-tanimlari': { aciklama: 'Depo raf tanımları; kat, raf tipi ve kapasite.' },
+  'stok/makina-kartlari': { aciklama: 'Makine envanteri; kapasite, bakım periyodu ve lokasyon.' },
+  'stok/hata-tanimlari': { aciklama: 'Kalite kontrol hata kodları ve tanımları.' },
+  'stok/nakliyeci-tanimlari': { aciklama: 'Nakliyeci/şoför tanımları ve araç plakaları.' },
+  'stok/numarator-tanimlari': { aciklama: 'Belge numaratörleri; seri ve numara üretimi.' },
+  'stok/kalite-kontrol-giris': { aciklama: 'Fasondan gelen malların kalite kontrol fişleri; top/barkod, hata ve fire kaydı.', detay: '11-Fasondan Giriş kalemleri top top kontrol edilir; hatalı miktar ve fire kaydedilir, sağlam toplar stoka aktarılır.' },
+  'stok/stok-hareket-fisleri': { aciklama: 'Malzeme yönetim fişleri; tüm stok hareket tipleri (giriş, çıkış, transfer, fason, sayım).', detay: 'İrsaliye tipi seçilir (1, 11, 134, 135, 16 gibi). Kalemlerde brüt/net kg-mt ve adet tutulur; fason çıkış/giriş zinciri kaynak kalemle izlenir.' },
+  'stok/e-irsaliye-listesi': { aciklama: 'e-İrsaliye durumları, ETTN numaraları, gönderim logları ve tasarım seçimi.' },
+  'stok/depo-bazli-stok': { aciklama: 'Depo bazında stok özeti.' },
+  'stok/depo-stok-detay': { aciklama: 'Depo ve malzeme bazında stok detayı.' },
+  'stok/barkod-stok-raporu': { aciklama: 'Barkod bazında stok miktarları.' },
+  'stok/barkod-ekstresi': { aciklama: 'Tek bir barkodun hareket ekstresi.' },
+
+  'siparis/model-kartlari': { aciklama: 'Ürün modeli tanımları; model kumaş grupları, beden kırılımı ve reçete (kumaş/iplik/aksesuar) girişi.', detay: 'Reçete satırlarında çoklu renk seçimi kumaş, iplik ve aksesuar tiplerinde yapılabilir; seçilen renkler model reçetesine kaydedilir.' },
+  'siparis/renk-kartlari': { aciklama: 'Müşteri renk tanımları.' },
+  'siparis/boyahane-renk-kartlari': { aciklama: 'Boyahane hedef renkleri.' },
+  'siparis/baski-desen-kartlari': { aciklama: 'Baskı desen tanımları.' },
+  'siparis/marka-kartlari': { aciklama: 'Marka tanımları.' },
+  'siparis/grup-kartlari': { aciklama: 'Malzeme grubu tanımları.' },
+  'siparis/maliyet-grup-kartlari': { aciklama: 'Maliyet grubu tanımları.' },
+  'siparis/beden-tanimlari': { aciklama: 'Beden tanımları.' },
+  'siparis/gtip-tanimlari': { aciklama: 'GTİP (gümrük tarife) tanımları.' },
+  'siparis/islem-kartlari': { aciklama: 'İşlem/proses kartları.' },
+  'siparis/rota-tanimlari': { aciklama: 'Üretim rotası ve operasyon sırası; operasyon birim fiyatları.' },
+  'siparis/siparis-girisi': { aciklama: 'Sipariş girişi; model, renk, beden, kumaş grubu ve sticker.', detay: 'Sipariş → kalem → renk → beden kırılımıyla miktar ve fiyat girilir; her beden için barkod/sticker üretilir.' },
+  'siparis/model-maliyet-calismalari': { aciklama: 'Model maliyet çalışmaları; hammadde, işçilik ve genel gider ile planlanan maliyet.' },
+  'siparis/fason-hareket': { aciklama: 'Fason hareket fişleri; talimat, çıkış ve giriş zinciri.', detay: '202 fason talimatı → 134 fasona çıkış → 11 fasondan giriş akışı; gelen/giden/kalan bakiye bu zincirden hesaplanır.' },
+  'siparis/kumas-tedarik': { aciklama: 'Kumaş tedarik ihtiyaç ve karşılama ekranı.' },
+  'siparis/iplik-tedarik': { aciklama: 'İplik tedarik ihtiyaç ve karşılama ekranı.' },
+  'siparis/aksesuar-tedarik': { aciklama: 'Aksesuar tedarik ihtiyaç ve karşılama ekranı.' },
+  'siparis/kumas-planlama': { aciklama: 'Kumaş tedarik planlama.' },
+  'siparis/iplik-planlama': { aciklama: 'İplik tedarik planlama.' },
+  'siparis/aksesuar-planlama': { aciklama: 'Aksesuar tedarik planlama.' },
+  'siparis/kesim-emri': { aciklama: 'Kesim kartı; pastal, beden planı, kumaş tüketimi ve fire.', detay: 'Sipariş renk/beden planından kesim yapılır; kumaş tüketimi ve fire oranı hesaplanır, kesim sonucu üretime aktarılır.' },
+  'siparis/iade-talepleri': { aciklama: 'İade talepleri ve onay durumları.' },
+  'siparis/uretim-hareket': { aciklama: 'Üretim hareket fişleri; rota operasyonlarına göre giden/gelen adet.', detay: 'Her operasyon için giden/gelen miktar, kalite ve birim fiyat kaydedilir; hizmet sevki irsaliye kalemine bağlanır.' },
+  'siparis/kumas-tedarik-raporu': { aciklama: 'Kumaş tedarik durum raporu.' },
+
+  'uretim/is-emri-tanimlari': { aciklama: 'İş emri tanımları; sipariş no, malzeme ve kg/mt/adet.' },
+
+  'satinalma/hizmet-kartlari': { aciklama: 'Alınan hizmet kartları.' },
+  'satinalma/satinalma-siparis': { aciklama: '201-Satın Alma Siparişi; onay akışı ve onaylı sil.' },
+  'satinalma/satinalma-fiyat-teklifleri': { aciklama: 'Tedarikçi fiyat teklifleri.' },
+  'satinalma/satinalma-kumas-irsaliyeleri': { aciklama: 'Kumaş alım irsaliyeleri.' },
+  'satinalma/satinalma-iplik-irsaliyeleri': { aciklama: 'İplik alım irsaliyeleri.' },
+  'satinalma/satinalma-aksesuar-irsaliyeleri': { aciklama: 'Aksesuar alım irsaliyeleri.' },
+  'satinalma/satinalma-irsaliyeleri': { aciklama: 'Genel satın alma irsaliyeleri.' },
+  'satinalma/satinalma-kumas-faturalari': { aciklama: 'Kumaş alım faturaları.' },
+  'satinalma/satinalma-iplik-faturalari': { aciklama: 'İplik alım faturaları.' },
+  'satinalma/satinalma-aksesuar-faturalari': { aciklama: 'Aksesuar alım faturaları.' },
+  'satinalma/satinalma-faturalari': { aciklama: 'Genel satın alma faturaları.' },
+
+  'satis/cari-hesap-karti': { aciklama: 'Cari hesap kartı; adres, iletişim, risk limiti ve ödeme planı.' },
+  'satis/kumas-irsaliyeleri': { aciklama: 'Kumaş satış irsaliyeleri.' },
+  'satis/iplik-irsaliyeleri': { aciklama: 'İplik satış irsaliyeleri.' },
+  'satis/aksesuar-irsaliyeleri': { aciklama: 'Aksesuar satış irsaliyeleri.' },
+  'satis/satis-irsaliyeleri': { aciklama: 'Satış irsaliyeleri; sevk bilgisi, nakliyeci ve e-İrsaliye.', detay: 'Irsaliye tipleri (120 toptan, 121 perakende, 134 fason çıkış vb.) aynı karttan yönetilir; e-İrsaliye üretimi ve XSLT tasarımı buradadır.' },
+  'satis/satis-kumas-faturalari': { aciklama: 'Kumaş satış faturaları.' },
+  'satis/satis-iplik-faturalari': { aciklama: 'İplik satış faturaları.' },
+  'satis/satis-aksesuar-faturalari': { aciklama: 'Aksesuar satış faturaları.' },
+  'satis/satis-faturalari': { aciklama: 'Genel satış faturaları.' },
+
+  'pos/pos-satis': { aciklama: 'POS satış ekranı; barkod okutma, sepet, iade, değişim ve iptal.', detay: 'Terminal/kasa bağlamı kullanıcıdan gelir; satış 121 irsaliyesi üretir. İade ve değişim kaynak satış kalemine bağlanır.' },
+  'pos/pos-terminaller': { aciklama: 'POS terminali tanımları; bağlı depo ve kasa.' },
+  'pos/pos-kampanyalar': { aciklama: 'POS kampanya tanımları.' },
+
+  'muhasebe/kasa-hesaplari': { aciklama: 'Kasa hesabı tanımları.' },
+  'muhasebe/banka-hesaplari': { aciklama: 'Banka hesabı tanımları.' },
+  'muhasebe/doviz-tanimlari': { aciklama: 'Döviz cinsleri.' },
+  'muhasebe/odeme-planlari': { aciklama: 'Ödeme planları ve taksit satırları.' },
+  'muhasebe/odeme-sekilleri': { aciklama: 'Ödeme şekilleri ve muhasebe karşılıkları.' },
+  'muhasebe/masraf-yerleri': { aciklama: 'Masraf yeri tanımları.' },
+  'muhasebe/hesap-plani': { aciklama: 'Tek düzen hesap planı.' },
+  'muhasebe/muhasebe-entegrasyon-tanimlari': { aciklama: 'Fatura/irsaliye tipine göre muhasebe hesap eşleştirmeleri.' },
+  'muhasebe/cari-hesap-fisleri': { aciklama: 'Cari hesap fişleri; tahsilat, ödeme ve mahsup.' },
+  'muhasebe/banka-fisleri': { aciklama: 'Banka fişleri; havale, EFT ve banka hareketleri.' },
+  'muhasebe/muhasebe-fisleri': { aciklama: 'Mahsup fişleri; muhasebe kayıtları.' },
+  'muhasebe/yevmiye-defteri': { aciklama: 'Yevmiye defteri raporu.' },
+  'muhasebe/mizan': { aciklama: 'Mizan raporu; dönem borç/alacak bakiyeleri.' },
+  'muhasebe/muavin-defteri': { aciklama: 'Hesap bazında muavin defteri.' },
+  'muhasebe/gunluk-kasa': { aciklama: 'Günlük kasa raporu.' },
+  'muhasebe/cari-hesap-ekstresi': { aciklama: 'Cari hesap ekstresi; hareket ve bakiye.' },
+  'muhasebe/doviz-kurlari': { aciklama: 'Döviz kurları; tarihli kur girişi.' },
+
+  'hizmet-talep/hizmet-talepleri': { aciklama: 'Hizmet talepleri; notlar ve dosya ekleri.' },
+
+  'ayarlar/kullanici-tanimlari': { aciklama: 'Kullanıcı kartları; rol, e-Belge serileri ve e-İrsaliye tasarımları.', detay: 'Kullanıcıya seri, rol ve fiş tipi + fason alt tipi kapsamında e-İrsaliye tasarımları atanır.' },
+  'ayarlar/rol-yonetimi': { aciklama: 'Rol ve ekran izinleri.' },
+  'ayarlar/sirket-tanimlari': { aciklama: 'Şirket bilgileri; ünvan, adres, IBAN ve web.' },
+  'ayarlar/log-takibi': { aciklama: 'Audit log görüntüleme; tablo, tarih ve kullanıcı filtreleri.' },
+  'ayarlar/logo-yonetimi': { aciklama: 'Şirket logo ve görsellerinin yönetimi.' },
+  'ayarlar/rapor-tasarimi': { aciklama: 'Rapor şablonları ve sorgu tasarımı.' },
+  'ayarlar/renk-karti-transferi': { aciklama: 'Renk kartlarının içe aktarımı.' },
+  'ayarlar/baski-desen-karti-transferi': { aciklama: 'Baskı desen kartlarının içe aktarımı.' },
+  'ayarlar/cari-hesap-transferi': { aciklama: 'Cari hesap kartlarının içe aktarımı.' },
+  'ayarlar/muhasebe-hesap-transferi': { aciklama: 'Muhasebe hesap planının içe aktarımı.' },
+  'ayarlar/malzeme-yonetim-parametreleri': { aciklama: 'Malzeme yönetimi program parametreleri.' },
+  'ayarlar/siparis-parametreleri': { aciklama: 'Sipariş modülü parametreleri.' },
+  'ayarlar/program-parametreleri': { aciklama: 'Genel program parametreleri (ör. log saklama süresi).' },
+  'ayarlar/muhasebe-parametreleri': { aciklama: 'Muhasebe modülü parametreleri.' },
+  'ayarlar/ekran-dokumani': { aciklama: 'Bu ekran: modül/ekran açıklamalarını gösterir; modül modül veya tümü PDF olarak alınabilir.' },
+}
+
+const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
+  'stok/stok-hareket-fisleri': {
+    alanlar: [
+      { ad: 'Fiş Tipi', anahtar: 'irsaliyeTipi', tip: 'select', zorunlu: true, neYapar: 'Hareketin türünü belirler (1-Mal Alım, 11-Fasondan Giriş, 134-Fasona Çıkış, 135-Transfer, 16-Sayım gibi).', neredeKullanilir: 'Stok yönü, e-İrsaliye ve muhasebe entegrasyonu' },
+      { ad: 'Tarih', anahtar: 'irsaliyeTarihi', tip: 'date', zorunlu: true, neYapar: 'Fişin stok hareket tarihi.' },
+      { ad: 'Cari Hesap', anahtar: 'cariHesapId', tip: 'select', neYapar: 'Malın geldiği/gittiği hesap.', neredeKullanilir: 'Fason, satın alma ve satış fişleri' },
+      { ad: 'Depo', anahtar: 'depoId', tip: 'select', neYapar: 'Hareketin yapıldığı depo; giriş/çıkış yönüne göre kaynak veya hedef.' },
+      { ad: 'Fason Tipi', anahtar: 'fasonTipiId', tip: 'select', neYapar: 'Fason fişlerinde hangi sürece ait olduğunu belirtir.', neredeKullanilir: '134/11 fişleri, e-İrsaliye tasarım kapsamı' },
+      { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Malzeme, barkod, varyant, brüt/net kg-mt, adet, hesap birimi, birim fiyat, KDV ve açıklama satırları.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Boş stok fişi açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili fişi düzenlemek üzere açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili fişi siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Gönder', konum: 'toolbar', neYapar: 'Çıkış tipli fişlerde e-İrsaliye gönderimini başlatır.' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Fiş başlığını ve kalemleri kaydeder.', hangiDurumda: 'Form kirliyken' },
+      { ad: 'Ekle', konum: 'grid', neYapar: 'Kalem listesine yeni satır ekler.' },
+    ],
+  },
+  'satis/satis-irsaliyeleri': {
+    alanlar: [
+      { ad: 'Cari Hesap', anahtar: 'cariHesapId', tip: 'select', zorunlu: true, neYapar: 'İrsaliyenin kesildiği müşteri/tedarikçi hesabı.' },
+      { ad: 'Depo', anahtar: 'depoId', tip: 'select', neYapar: 'Çıkışın yapıldığı depo.' },
+      { ad: 'Tarih', anahtar: 'irsaliyeTarihi', tip: 'date', zorunlu: true, neYapar: 'İrsaliye tarihi.' },
+      { ad: 'Fason Tipi', anahtar: 'fasonTipiId', tip: 'select', neYapar: 'Fason çıkışlarında süreç tipi.', neredeKullanilir: '134 fişleri, e-İrsaliye tasarım kapsamı' },
+      { ad: 'Nakliyeci / Plaka', anahtar: 'nakliyeciId', tip: 'select', neYapar: 'Taşıyıcı tanımı ve plaka; sevk bilgisinde kullanılır.' },
+      { ad: 'Sevk No / Sevk Tarihi', anahtar: 'sevkNo', tip: 'input', neYapar: 'Sevk belgesi numarası ve tarihi.' },
+      { ad: 'Termin Tarihi', anahtar: 'terminTarihi', tip: 'date', neYapar: 'Teslim termin tarihi.' },
+      { ad: 'Yetkili', anahtar: 'yetkili', tip: 'input', neYapar: 'İrsaliyeyi teslim eden yetkili.' },
+      { ad: 'Açıklama', anahtar: 'aciklama', tip: 'input', neYapar: 'Fiş açıklaması.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni irsaliye açar; tip ve fason alt tipi seçilir.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili irsaliyeyi açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili irsaliyeyi siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Gönder', konum: 'toolbar', neYapar: 'e-İrsaliye gönderimini başlatır.' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'İrsaliye başlığını ve kalemlerini kaydeder.' },
+      { ad: 'Onayla (Kesinleşti)', konum: 'form', neYapar: '201 satın alma siparişinde onaylar ve kaydı kilitler.', hangiDurumda: 'Yalnızca 201 tipinde ve yetkili rolde' },
+      { ad: 'e-İrsaliye işlemleri', konum: 'modal', neYapar: 'e-İrsaliye oluşturma, yenileme ve iptal işlemleri.' },
+    ],
+  },
+  'siparis/fason-hareket': {
+    alanlar: [
+      { ad: 'Fiş Tipi', anahtar: 'irsaliyeTipi', tip: 'select', zorunlu: true, neYapar: '202-Fason Talimatı, 134-Fasona Çıkış ve 11-Fasondan Giriş zincirini belirler.', neredeKullanilir: 'Gelen/giden/kalan fason bakiyesi' },
+      { ad: 'Fasoncu (Cari)', anahtar: 'cariHesapId', tip: 'select', zorunlu: true, neYapar: 'İşi yapan fasoncu.' },
+      { ad: 'Depo', anahtar: 'depoId', tip: 'select', neYapar: 'Çıkış veya giriş deposu.' },
+      { ad: 'Fason Tipi', anahtar: 'fasonTipiId', tip: 'select', neYapar: 'Boya, tamir, işletme gibi fason süreci.' },
+      { ad: 'Tarih', anahtar: 'irsaliyeTarihi', tip: 'date', zorunlu: true, neYapar: 'Fiş tarihi.' },
+      { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Malzeme, varyant, brüt/net kg-mt, adet, top sayısı, istenen gram/en ve ebat.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni fason hareket fişi açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili fişi açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili fişi siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Gönder', konum: 'toolbar', neYapar: 'e-İrsaliye gönderimini başlatır.' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Fişi ve kalemleri kaydeder.' },
+    ],
+  },
+  'satinalma/satinalma-siparis': {
+    alanlar: [
+      { ad: 'Cari Hesap', anahtar: 'cariHesapId', tip: 'select', zorunlu: true, neYapar: 'Siparişin verildiği tedarikçi.' },
+      { ad: 'Tarih', anahtar: 'irsaliyeTarihi', tip: 'date', zorunlu: true, neYapar: 'Sipariş tarihi.' },
+      { ad: 'Termin Tarihi', anahtar: 'terminTarihi', tip: 'date', neYapar: 'Beklenen teslim tarihi.' },
+      { ad: 'Depo', anahtar: 'depoId', tip: 'select', neYapar: 'Teslim alınacak depo.' },
+      { ad: 'Açıklama', anahtar: 'aciklama', tip: 'input', neYapar: 'Sipariş açıklaması.' },
+      { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Malzeme, miktar, birim fiyat, KDV ve teslim bilgileri.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni 201 satın alma siparişi açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili siparişi açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili siparişi siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Onayla (Kesinleşti)', konum: 'form', neYapar: 'Siparişi onaylar; onaydan sonra düzenleme kilitlenir.', hangiDurumda: 'Onay yetkisi olan rolde' },
+      { ad: 'Onaylı Sil', konum: 'form', neYapar: 'Onaylanmış siparişi yetkili olarak siler.', hangiDurumda: 'Ayrı onaylı silme izniyle' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Siparişi kaydeder.' },
+    ],
+  },
+  'satis/satis-faturalari': {
+    alanlar: [
+      { ad: 'Fatura Tipi', anahtar: 'faturaTipi', tip: 'select', zorunlu: true, neYapar: 'Satış/toptan/perakende gibi fatura türünü belirler.' },
+      { ad: 'Fatura No', anahtar: 'faturaNo', tip: 'input', zorunlu: true, neYapar: 'Fatura numarası.' },
+      { ad: 'Tarih', anahtar: 'faturaTarihi', tip: 'date', zorunlu: true, neYapar: 'Fatura tarihi.' },
+      { ad: 'Cari Hesap', anahtar: 'cariHesapId', tip: 'select', zorunlu: true, neYapar: 'Faturanın kesildiği müşteri.' },
+      { ad: 'Depo', anahtar: 'depoId', tip: 'select', neYapar: 'Mal çıkışının yapıldığı depo.' },
+      { ad: 'Sevk No / Sevk Tarihi', anahtar: 'sevkNo', tip: 'input', neYapar: 'Sevk belgesi bilgisi.' },
+      { ad: 'Yetkili', anahtar: 'yetkili', tip: 'input', neYapar: 'Faturayı düzenleyen yetkili.' },
+      { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Malzeme, varyant, barkod, brüt/net kg-mt, adet, birim fiyat, döviz, KDV, iskonto ve tutar.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni fatura açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili faturayı açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili faturayı siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Faturayı ve kalemlerini kaydeder.' },
+    ],
+  },
+  'siparis/siparis-girisi': {
+    alanlar: [
+      { ad: 'Sipariş No', anahtar: 'siparisNo', tip: 'input', zorunlu: true, neYapar: 'Sipariş numarası (numaratörden üretilir).' },
+      { ad: 'Tarih', anahtar: 'tarih', tip: 'date', zorunlu: true, neYapar: 'Sipariş tarihi.' },
+      { ad: 'Cari Hesap', anahtar: 'cariHesapId', tip: 'select', zorunlu: true, neYapar: 'Siparişi veren müşteri.' },
+      { ad: 'Müşteri Order No', anahtar: 'musteriOrderNo', tip: 'input', neYapar: 'Müşterinin kendi sipariş numarası.' },
+      { ad: 'Sertifika', anahtar: 'sertifika', tip: 'select', neYapar: 'Ürün sertifikası.' },
+      { ad: 'İsteme Tarihi', anahtar: 'istemeTarihi', tip: 'date', neYapar: 'Müşterinin istediği teslim tarihi.' },
+      { ad: 'Müşteri Temsilcisi', anahtar: 'musteriTemsilcisi', tip: 'input', neYapar: 'Siparişi takip eden temsilci.' },
+      { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Model, renk, beden, kumaş grubu, miktar ve fiyat kırılımı; beden barkod/sticker üretimi.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni sipariş açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili siparişi açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili siparişi siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Onaylama İşlemleri', konum: 'toolbar', neYapar: 'Sipariş onaylama / onay kaldırma işlemleri.' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Siparişi ve kalemlerini kaydeder.' },
+    ],
+  },
+  'siparis/kesim-emri': {
+    alanlar: [
+      { ad: 'Sipariş / Model / Renk', anahtar: 'siparis', tip: 'select', neYapar: 'Kesimin hangi sipariş, model ve renk için yapılacağını belirler.' },
+      { ad: 'Kumaş', anahtar: 'kumas', tip: 'select', neYapar: 'Kesilecek kumaş ve parti bilgisi.' },
+      { ad: 'Beden Planı', anahtar: 'bedenler', tip: 'grid-kolonu', neYapar: 'Renk/beden bazında kesilecek miktarlar.' },
+      { ad: 'Planlanan Miktar', anahtar: 'planlananMiktar', tip: 'number', neYapar: 'Toplam kesim planı.' },
+      { ad: 'Fire Oranı', anahtar: 'fireOrani', tip: 'number', neYapar: 'Kumaş fire oranı; tüketim hesabına yansır.' },
+      { ad: 'Manuel Fire', anahtar: 'manuelFire', tip: 'checkbox', neYapar: 'Fireyi otomatik yerine elle belirlemeyi sağlar.' },
+    ],
+    butonlar: [
+      { ad: 'Temizle', konum: 'form', neYapar: 'Formu sıfırlar.' },
+      { ad: 'Düzenle', konum: 'grid', neYapar: 'Seçili kesim satırını düzenler.' },
+      { ad: 'İade Oluştur', konum: 'grid', neYapar: 'Kesimden kalan kumaş için iade fişi oluşturur.' },
+      { ad: 'Sil', konum: 'grid', neYapar: 'Seçili kesim kaydını siler.' },
+    ],
+  },
+  'siparis/uretim-hareket': {
+    alanlar: [
+      { ad: 'Sipariş No', anahtar: 'siparisNo', tip: 'input', neYapar: 'Hareketin bağlı olduğu sipariş.' },
+      { ad: 'Model', anahtar: 'modelKod', tip: 'select', neYapar: 'Üretilen model.' },
+      { ad: 'Renk', anahtar: 'renkAd', tip: 'select', neYapar: 'Ürün rengi.' },
+      { ad: 'Beden', anahtar: 'beden', tip: 'select', neYapar: 'Ürün bedeni.' },
+      { ad: 'Rota / Operasyon', anahtar: 'rotaOperasyonId', tip: 'select', neYapar: 'Hangi üretim aşamasında olduğunu belirler.', neredeKullanilir: 'Aşama bazlı üretim değeri ve maliyet' },
+      { ad: 'İşlem', anahtar: 'islemKod', tip: 'select', neYapar: 'Yapılan üretim işlemi (kesim, nakış, dikim gibi).' },
+      { ad: 'Yön', anahtar: 'yon', tip: 'select', neYapar: 'Gidiş (üretime verme) veya dönüş (üretimden alma).' },
+      { ad: 'Miktar', anahtar: 'miktar', tip: 'number', neYapar: 'Giden/gelen ürün adedi.' },
+      { ad: 'Kalite', anahtar: 'kalite', tip: 'select', neYapar: 'Sağlam, 2. kalite, defolu gibi kalite sonucu.' },
+      { ad: 'Birim Fiyat / Döviz / Kur', anahtar: 'birimFiyat', tip: 'number', neYapar: 'Fason veya iç üretim birim fiyatı; üretim değeri hesabında kullanılır.' },
+      { ad: 'Cari', anahtar: 'cariKod', tip: 'select', neYapar: 'Fason işi yapan cari hesap.' },
+      { ad: 'Tarih', anahtar: 'tarih', tip: 'date', neYapar: 'Hareket tarihi.' },
+      { ad: 'Barkod', anahtar: 'barkod', tip: 'input', neYapar: 'Ürün barkodu.' },
+    ],
+    butonlar: [
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Üretim hareketini kaydeder.' },
+      { ad: 'Sil', konum: 'form', neYapar: 'Seçili hareketi siler.' },
+      { ad: 'Yeni', konum: 'form', neYapar: 'Yeni hareket satırı açar.' },
+    ],
+  },
+  'stok/kalite-kontrol-giris': {
+    alanlar: [
+      { ad: 'Fiş No', anahtar: 'fisNo', tip: 'input', zorunlu: true, neYapar: 'Kalite kontrol fiş numarası.' },
+      { ad: 'Tarih', anahtar: 'fisTarihi', tip: 'date', zorunlu: true, neYapar: 'Kontrol tarihi.' },
+      { ad: 'Cari Hesap', anahtar: 'cariHesapId', tip: 'select', neYapar: 'Malın geldiği fasoncu/tedarikçi.' },
+      { ad: 'Depo', anahtar: 'depoId', tip: 'select', neYapar: 'Kontrolün yapıldığı depo.' },
+      { ad: 'Barkod', anahtar: 'barkod', tip: 'input', neYapar: 'Top barkodu; bir top = bir kalite kontrol satırı.' },
+      { ad: 'Top No', anahtar: 'topNo', tip: 'number', neYapar: 'Parti içindeki top sırası; etiketle eşleşir.' },
+      { ad: 'Net Kg / Net Mt / Adet', anahtar: 'netAgirlik', tip: 'number', neYapar: 'Topun net ölçüleri.' },
+      { ad: 'Hata Miktarı', anahtar: 'hataMiktar', tip: 'number', neYapar: 'Hatalı miktar; fire ve kalite sonucunu etkiler.' },
+      { ad: 'Hatalar', anahtar: 'hatalar', tip: 'grid-kolonu', neYapar: 'Hata tanımı ve miktarı.' },
+      { ad: 'İş Emri No', anahtar: 'isEmriNo', tip: 'input', neYapar: 'Topun bağlı olduğu iş emri.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni kalite kontrol fişi açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili fişi açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili fişi siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Fişi ve top kontrollerini kaydeder.' },
+      { ad: 'Kalite Bekleyen', konum: 'modal', neYapar: '11-Fasondan Giriş kalemlerinden kontrole alınacakları listeler; “Seçilenleri Satır Olarak Ekle” ile karta ekler.' },
+      { ad: '11 Aktarım', konum: 'grid', neYapar: 'Seçili KK barkod satırlarını 11-Fasondan Giriş kalemine aktarır.', hangiDurumda: 'Aktarılacak satır seçiliyken' },
+    ],
+  },
+  'muhasebe/muhasebe-fisleri': {
+    alanlar: [
+      { ad: 'Fiş Tipi', anahtar: 'fisTipi', tip: 'select', zorunlu: true, neYapar: 'Mahsup fişi türünü belirler.' },
+      { ad: 'Fiş No', anahtar: 'fisNo', tip: 'number', zorunlu: true, neYapar: 'Fiş numarası.' },
+      { ad: 'Tarih', anahtar: 'fisTarihi', tip: 'date', zorunlu: true, neYapar: 'Fiş tarihi.' },
+      { ad: 'Belge No', anahtar: 'belgeNo', tip: 'input', neYapar: 'Dayanak belge numarası.' },
+      { ad: 'Açıklama', anahtar: 'aciklama', tip: 'input', neYapar: 'Fiş açıklaması.' },
+      { ad: 'Masraf Yeri', anahtar: 'masrafYeriId', tip: 'select', neYapar: 'Masraf merkezi.' },
+      { ad: 'Satırlar', anahtar: 'satirlar', tip: 'grid-kolonu', neYapar: 'Hesap kodu, cari hesap, açıklama, vade, miktar, döviz/kur, borç ve alacak.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni muhasebe fişi açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili fişi açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili fişi siler.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Fişi ve satırlarını kaydeder.' },
+    ],
+  },
+  'pos/pos-satis': {
+    alanlar: [
+      { ad: 'Barkod Arama', anahtar: 'barkod', tip: 'input', neYapar: 'Ürünü barkodla sepete ekler.', neredeKullanilir: 'Satış ve iade' },
+      { ad: 'Sepet', anahtar: 'sepet', tip: 'grid-kolonu', neYapar: 'Satılacak ürün, miktar ve fiyat satırları.' },
+      { ad: 'Cari Hesap', anahtar: 'cariId', tip: 'select', neYapar: 'Perakende müşteri hesabı.' },
+      { ad: 'Ödeme Şekli', anahtar: 'odemeSekli', tip: 'select', neYapar: 'Nakit, kart, hediye çeki gibi tahsilat kanalı; muhasebe karşılığı ödeme şekli kartından gelir.' },
+      { ad: 'Kasa', anahtar: 'kasaKodu', tip: 'select', neYapar: 'Tahsilatın yazılacağı kasa.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni Satış', konum: 'form', neYapar: 'Sepeti temizleyip yeni satışa başlar.' },
+      { ad: 'İade', konum: 'form', neYapar: 'Geçmiş satıştan iade işlemi başlatır.' },
+      { ad: 'SATIŞ', konum: 'form', neYapar: 'Ödeme tamamlanınca satışı kaydeder (121 irsaliyesi üretir).', hangiDurumda: 'Sepet dolu ve kalan tutar 0 iken' },
+      { ad: 'Ödeme Ekle', konum: 'form', neYapar: 'Seçilen ödeme şekliyle tahsilat satırı ekler.' },
+      { ad: 'Değiştir', konum: 'form', neYapar: 'Satıştan ürün değişimi başlatır.' },
+      { ad: 'İptal', konum: 'form', neYapar: 'Mevcut satışı iptal eder.' },
+      { ad: 'Kapat', konum: 'modal', neYapar: 'Açık pencereyi/oturumu kapatır.' },
+    ],
+  },
+  'ayarlar/kullanici-tanimlari': {
+    alanlar: [
+      { ad: 'Kod', anahtar: 'kod', tip: 'input', zorunlu: true, neYapar: 'Kullanıcı kodu.' },
+      { ad: 'Ad', anahtar: 'ad', tip: 'input', zorunlu: true, neYapar: 'Kullanıcı adı.' },
+      { ad: 'Giriş Kodu', anahtar: 'girisKodu', tip: 'input', neYapar: 'Girişte kullanılan kod.' },
+      { ad: 'Şifre', anahtar: 'sifre', tip: 'input', neYapar: 'Giriş şifresi (hashlenerek saklanır).' },
+      { ad: 'Roller', anahtar: 'rolIdler', tip: 'select', neYapar: 'Kullanıcının yetkilerini belirleyen roller.', neredeKullanilir: 'Ekran ve işlem izinleri' },
+      { ad: 'Cari Hesap Kodu', anahtar: 'cariHesapKodu', tip: 'select', neYapar: 'Kullanıcıya bağlı cari hesap.' },
+      { ad: 'Kasa Kodu', anahtar: 'kasaKodu', tip: 'select', neYapar: 'Varsayılan kasa.' },
+      { ad: 'POS Terminali', anahtar: 'posTerminalId', tip: 'select', neYapar: 'Kullanıcının POS kasa noktası.' },
+      { ad: 'e-Belge Serileri', anahtar: 'seriler', tip: 'grid-kolonu', neYapar: 'e-Fatura/e-İrsaliye numara serileri.' },
+      { ad: 'e-İrsaliye Tasarımları', anahtar: 'tasarimlar', tip: 'grid-kolonu', neYapar: 'Fiş tipi ve fason alt tipi kapsamında XSLT tasarımları; varsayılan seçimi.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni kullanıcı kartı açar.' },
+      { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili kullanıcıyı açar.', hangiDurumda: 'Satır seçiliyken' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Kullanıcıyı, rolleri, serileri ve tasarımları kaydeder.' },
+      { ad: 'Sil', konum: 'form', neYapar: 'Kullanıcıyı siler.', hangiDurumda: 'Silme izniyle' },
+    ],
+  },
+  'stok/depo-bazli-stok': {
+    alanlar: [
+      { ad: 'Depo', anahtar: 'depoKod', tip: 'select', neYapar: 'Stokları depoya göre filtreler.' },
+      { ad: 'Arama', anahtar: 'arama', tip: 'input', neYapar: 'Malzeme kodu/adına göre filtreler.' },
+    ],
+    butonlar: [
+      { ad: 'Malzeme Ekstresi', konum: 'sag-tik', neYapar: 'Sağ tıklanan malzemenin (varsa seçili depo) stok ekstresini açar.' },
+    ],
+  },
+  'stok/barkod-stok-raporu': {
+    alanlar: [
+      { ad: 'Depo', anahtar: 'depoKod', tip: 'select', neYapar: 'Barkod stoklarını depoya göre filtreler.' },
+    ],
+    butonlar: [
+      { ad: 'Barkod Ekstresi', konum: 'sag-tik', neYapar: 'Sağ tıklanan barkodun hareket ekstresini açar.', hangiDurumda: 'Barkod seçiliyken' },
+      { ad: 'Malzeme Yönetimi', konum: 'sag-tik', neYapar: 'Seçili barkodları fiş tipine göre yeni malzeme yönetim fişine aktarır (alt fiş tipleri listelenir).' },
+      { ad: 'Satış / Dağıtım', konum: 'sag-tik', neYapar: 'Seçili barkodları satış irsaliyesi tipine göre açar; fason alt tiplerinde fason tipi seçilir.' },
+    ],
+  },
+}
+
+export const EKRAN_BILGILERI: Record<string, EkranBilgisi> = Object.fromEntries(
+  Object.entries(TEMEL_BILGILER).map(([anahtar, bilgi]) => [anahtar, { ...bilgi, ...DETAYLAR[anahtar] }]),
+)

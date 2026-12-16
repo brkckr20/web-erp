@@ -257,6 +257,10 @@ model KullaniciTasarim {
 
   ad           String    @db.NVarChar(100)
   xsltDosyaAdi String    @map("xslt_dosya_adi") @db.NVarChar(200)
+  // Tasarım kapsamı: boş irsaliyeTipi = tüm fiş tipleri, boş fasonTipiId = tüm alt tipler.
+  irsaliyeTipi String?   @map("irsaliye_tipi") @db.VarChar(10)
+  fasonTipiId  Int?      @map("fason_tipi_id")
+  fasonTipi    FasonTipi? @relation("KullaniciTasarimFasonTipi", fields: [fasonTipiId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   varsayilan   Boolean   @default(false)
   sira         Int       @default(0)
   aktif        Boolean   @default(true)
@@ -265,6 +269,8 @@ model KullaniciTasarim {
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   @@index([kullaniciId])
+  @@index([kullaniciId, irsaliyeTipi])
+  @@index([fasonTipiId])
   @@map("kullanici_tasarim")
 }
 
@@ -1766,6 +1772,7 @@ model FasonTipi {
   fasonFaturalar    Fatura[] @relation("FaturaFasonTipi")
   muhasebeEntegrasyonTanimlari MuhasebeEntegrasyonTanimi[] @relation("FasonTipiMuhasebeEntegrasyon")
   muhasebeFisler    MuhasebeFis[] @relation("FasonTipiMuhasebeFis")
+  kullaniciTasarimlari KullaniciTasarim[] @relation("KullaniciTasarimFasonTipi")
 
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")

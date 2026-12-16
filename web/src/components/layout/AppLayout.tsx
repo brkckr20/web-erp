@@ -149,6 +149,7 @@ const SatinalmaFiyatTeklifKarti = dinamikEkran(() => import('@/components/pages/
 const HizmetListesi = dinamikEkran(() => import('@/components/pages/HizmetListesi'))
 const HizmetKarti = dinamikEkran(() => import('@/components/pages/HizmetKarti'))
 const LogTakibi = dinamikEkran(() => import('@/components/pages/LogTakibi'))
+const EkranDokumani = dinamikEkran(() => import('@/components/pages/EkranDokumani'))
 
 const { Content } = Layout
 
@@ -1668,6 +1669,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'log-takibi') {
       return <LogTakibi />
+    }
+    if (tab.key === 'ekran-dokumani') {
+      return <EkranDokumani />
     }
     if (tab.key === 'kullanici-karti-yeni') {
       return <KullaniciKarti isNew onKirliChange={(b) => setKirli(tab.key, b)} />

@@ -77,6 +77,22 @@ export interface IrsaliyeKalem {
   kaynakKalemId?: number | null
   /** Hizmet satırının bağlandığı üretim hareketi (yalnızca tip=Hizmet). */
   uretimHareketId?: number | null
+  /** Hizmet satırının bağlandığı üretim hareketleri (model/beden/sipariş/rengi taşır). */
+  uretimHareketBelgeleri?: {
+    id: number
+    uretimHareketId: number
+    miktar: number
+    uretimHareket?: {
+      id: number
+      siparisNo: string
+      modelKod: string
+      modelAd: string | null
+      renkAd: string
+      beden: string
+    } | null
+  }[]
+  /** Sipariş kaleminin ilk rengi (kumaş grup renk sırasına göre). */
+  ilkRenk?: string | null
   /** Fason kumaş bilgileri: istenen gramaj (18,4), ebat, top sayısı. */
   istenenGram?: number | string | null
   ebat?: string | null

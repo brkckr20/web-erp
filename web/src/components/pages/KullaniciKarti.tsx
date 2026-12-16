@@ -9,6 +9,8 @@ import type { CreateKullanici, KullaniciSeri, KullaniciTasarim } from '@/lib/kul
 import { rolApi } from '@/lib/rol-api'
 import { posApi, type PosTerminal } from '@/lib/pos-api'
 import { masrafYeriApi, type MasrafYeri } from '@/lib/masraf-yeri-api'
+import { fasonTipiApi, type FasonTipi } from '@/lib/fason-tipi-api'
+import { irsaliyeFisTipiEtiketi } from '@/data/irsaliye-fis-tipleri'
 import { useKirli } from '@/lib/kirli'
 import { hataMetni } from '@/lib/hata'
 
@@ -18,7 +20,23 @@ const belgeTuruOptions = [
 ]
 
 const bosSeri: KullaniciSeri = { belgeTuru: 'E_IRSALIYE', seri: '', sonSira: 0, sonYil: null, aktif: true }
-const bosTasarim: KullaniciTasarim = { ad: '', xsltDosyaAdi: 'Default.xslt', varsayilan: false, sira: 0, aktif: true }
+const bosTasarim: KullaniciTasarim = {
+  ad: '',
+  xsltDosyaAdi: 'Default.xslt',
+  irsaliyeTipi: null,
+  fasonTipiId: null,
+  varsayilan: false,
+  sira: 0,
+  aktif: true,
+}
+
+// e-İrsaliye oluşturulabilen fiş tipleri (backend E_IRSALIYE_TIPLERI ile aynı küme).
+const eIrsaliyeTipiOptions = [
+  { value: '', label: 'Tümü (Genel)' },
+  ...['2', '3', '4', '8', '12', '23', '120', '121', '123', '125', '126', '134', '138', '192', '130', '131', '132', '135', '136', '137', '140', '99'].map(
+    (tip) => ({ value: tip, label: irsaliyeFisTipiEtiketi(tip) }),
+  ),
+]
 
 const emptyData: CreateKullanici = {
   kod: '',
@@ -68,9 +86,17 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
   const [id, setId] = useState<number | null>(null)
   const [rolSecenekleri, setRolSecenekleri] = useState<{ id: number; ad: string }[]>([])
   const [masrafYerleri, setMasrafYerleri] = useState<MasrafYeri[]>([])
+  const [fasonTipleri, setFasonTipleri] = useState<FasonTipi[]>([])
   const masrafYeriSecenekleri = useMemo(
     () => masrafYerleri.filter((m) => m.kullanimda).map((m) => ({ value: m.kod, label: `${m.kod} - ${m.ad}` })),
     [masrafYerleri],
+  )
+  const fasonTipiSecenekleri = useMemo(
+    () => [
+      { value: '', label: 'Tümü' },
+      ...fasonTipleri.filter((f) => f.kullanimda).map((f) => ({ value: String(f.id), label: f.ad })),
+    ],
+    [fasonTipleri],
   )
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -87,6 +113,7 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
       )
       .catch(() => setRolSecenekleri([]))
     masrafYeriApi.list().then(setMasrafYerleri).catch(() => setMasrafYerleri([]))
+    fasonTipiApi.list().then(setFasonTipleri).catch(() => setFasonTipleri([]))
   }, [])
 
   useEffect(() => {
@@ -222,6 +249,8 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
         .map((t, i) => ({
           ad: String(t.ad ?? '').trim(),
           xsltDosyaAdi: String(t.xsltDosyaAdi ?? '').trim(),
+          irsaliyeTipi: String(t.irsaliyeTipi ?? '').trim() || null,
+          fasonTipiId: t.fasonTipiId ?? null,
           varsayilan: t.varsayilan === true,
           sira: i,
           aktif: t.aktif !== false,
@@ -505,24 +534,40 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
                     <div className="!border !border-gray-200 !rounded-sm !p-3">
                       <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">e-İrsaliye Tasarımları</div>
                       <div className="!text-[10px] !text-[#6b7280] !mb-2">
-                        XSLT dosya adı serbest metindir; dosyalar web/public/xslt altında olmalıdır. Varsayılan tasarım fişte otomatik seçilir.
+                        XSLT dosya adı serbest metindir; dosyalar web/public/xslt altında olmalıdır. Fiş tipi / fiş alt tipi boş bırakılırsa tüm fişlerde geçerli olur; varsayılan tasarım fişte otomatik seçilir.
                       </div>
                       <div className="!space-y-1.5">
                         {tasarimlar.map((t, index) => (
-                          <div key={index} className="!flex !items-center !gap-2">
+                          <div key={index} className="!flex !flex-wrap !items-center !gap-2">
                             <Input
                               size="small"
                               value={t.ad}
                               placeholder="Tasarım adı"
                               onChange={(e) => setTasarim(index, { ad: e.target.value })}
-                              className="!w-48 !text-[11px]"
+                              className="!w-44 !text-[11px]"
                             />
                             <Input
                               size="small"
                               value={t.xsltDosyaAdi}
                               placeholder="Default.xslt"
                               onChange={(e) => setTasarim(index, { xsltDosyaAdi: e.target.value })}
-                              className="!w-56 !text-[11px]"
+                              className="!w-52 !text-[11px]"
+                            />
+                            <Select
+                              size="small"
+                              value={t.irsaliyeTipi ?? ''}
+                              options={eIrsaliyeTipiOptions}
+                              onChange={(v) => setTasarim(index, { irsaliyeTipi: v || null })}
+                              placeholder="Fiş tipi"
+                              className="!w-48 !text-[11px]"
+                            />
+                            <Select
+                              size="small"
+                              value={t.fasonTipiId != null ? String(t.fasonTipiId) : ''}
+                              options={fasonTipiSecenekleri}
+                              onChange={(v) => setTasarim(index, { fasonTipiId: v ? Number(v) : null })}
+                              placeholder="Fiş alt tipi"
+                              className="!w-36 !text-[11px]"
                             />
                             <Checkbox
                               checked={t.varsayilan === true}

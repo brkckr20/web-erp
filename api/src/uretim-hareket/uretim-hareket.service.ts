@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma, type UretimHareket } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreateUretimHareketDto, UpdateUretimHareketDto } from './dto/create-uretim-hareket.dto'
-import { hizmetIslemMap, kdvOraniCoz, normKod } from './hizmet-baglanti'
+import { hizmetIslemMap, kdvOraniCoz, normKod, siparisIlkRenkHaritasi } from './hizmet-baglanti'
 
 const PARAMETRE_GRUP = 'siparis'
 const PARAMETRE_ANAHTAR = 'uretimHareketLimitKontrol'
@@ -140,6 +140,9 @@ export class UretimHareketService {
     const adaylar = hareketler.filter((h) => islemMap.has(normKod(h.islemKod)))
     if (adaylar.length === 0) return []
 
+    // Sipariş kaleminin ilk rengi (siparisNo + modelKod eşleşmesiyle).
+    const ilkRenkMap = await siparisIlkRenkHaritasi(this.prisma, adaylar.map((h) => h.siparisNo))
+
     const ids = adaylar.map((h) => h.id)
     const baglilar = await this.prisma.uretimHareketBelge.groupBy({
       by: ['uretimHareketId'],
@@ -178,6 +181,7 @@ export class UretimHareketService {
         hizmetMalzemeAd: hm?.ad ?? null,
         kdv: kdvOraniCoz(hm?.kdvGenel),
         kdvDahil: hm?.kdvDahil ?? false,
+        ilkRenk: ilkRenkMap.get(`${h.siparisNo}||${h.modelKod}`) ?? '',
         oneriAciklama: `${h.siparisNo} / ${h.modelKod} / ${h.renkAd} / ${h.beden} — ${h.islemAd} (${h.kalite})`,
       })
     }

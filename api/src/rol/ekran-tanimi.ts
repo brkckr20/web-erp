@@ -161,6 +161,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'rol-yonetimi', ad: 'Rol Yönetimi' },
       { key: 'sirket-tanimlari', ad: 'Şirket Tanımları' },
       { key: 'log-takibi', ad: 'Log Takibi' },
+      { key: 'ekran-dokumani', ad: 'Ekran Dokümanı' },
       { key: 'logo-yonetimi', ad: 'Logo Yönetimi' },
       { key: 'rapor-tasarimi', ad: 'Rapor Tasarımı' },
       { key: 'renk-karti-transferi', ad: 'Renk Kartı Transferi' },

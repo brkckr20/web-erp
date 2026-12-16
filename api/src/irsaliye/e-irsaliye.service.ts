@@ -15,6 +15,56 @@ const DURUM_OLUSTURULDU = 'Dosya Oluşturuldu'
 const DURUM_GONDERILDI = 'Dosya Gönderildi'
 const DURUM_IPTAL = 'İptal'
 
+type TasarimKapsami = {
+  irsaliyeTipi: string | null
+  fasonTipiId: number | null
+}
+
+// Fiş tipi + fason alt tipi için yerleşik (kod içi) varsayılan tasarım eşlemesi.
+// Kullanıcı kartında eşleşen tasarım tanımlı değilse devreye girer.
+const YERLESIK_TASARIM_ESLEMESI: { irsaliyeTipi: string; fasonTipiAd: string; xsltDosyaAdi: string }[] = [
+  { irsaliyeTipi: '134', fasonTipiAd: 'işletme', xsltDosyaAdi: '134-isletme-default.xslt' },
+]
+
+function yerlesikTasarim(fis: {
+  irsaliyeTipi: string
+  fasonTipi?: { ad: string | null } | null
+}): string | null {
+  const altTip = String(fis.fasonTipi?.ad ?? '').trim().toLocaleLowerCase('tr-TR')
+  const kural = YERLESIK_TASARIM_ESLEMESI.find(
+    (k) => k.irsaliyeTipi === String(fis.irsaliyeTipi) && k.fasonTipiAd === altTip,
+  )
+  return kural?.xsltDosyaAdi ?? null
+}
+
+function tasarimKapsamSkoru(t: TasarimKapsami): number {
+  return (t.irsaliyeTipi ? 2 : 0) + (t.fasonTipiId != null ? 1 : 0)
+}
+
+function tasarimSirala<T extends TasarimKapsami & { varsayilan: boolean; sira: number; ad: string }>(liste: T[]): T[] {
+  return [...liste].sort(
+    (a, b) =>
+      tasarimKapsamSkoru(b) - tasarimKapsamSkoru(a) ||
+      Number(b.varsayilan) - Number(a.varsayilan) ||
+      a.sira - b.sira ||
+      a.ad.localeCompare(b.ad, 'tr'),
+  )
+}
+
+function tasarimKapsamFiltresi(
+  kullaniciId: number,
+  fis: { irsaliyeTipi: string; fasonTipiId: number | null },
+): Prisma.KullaniciTasarimWhereInput {
+  return {
+    kullaniciId,
+    aktif: true,
+    AND: [
+      { OR: [{ irsaliyeTipi: null }, { irsaliyeTipi: String(fis.irsaliyeTipi) }] },
+      { OR: [{ fasonTipiId: null }, ...(fis.fasonTipiId != null ? [{ fasonTipiId: fis.fasonTipiId }] : [])] },
+    ],
+  }
+}
+
 interface AktifKullanici {
   id: number
   kod: string
@@ -176,6 +226,16 @@ function xmlOlustur(params: {
     const renk = k.varyant1Renk
     const renkBilgi = renk ? `Renk: ${renk.kod}${renk.ad ? ' - ' + renk.ad : ''}` : ''
     const aciklama = [k.aciklama, renkBilgi].filter(Boolean).join(' | ')
+    // Hizmet (üretim işçilik) satırlarında model/varyant/beden bağlı üretim hareketinden gelir.
+    const hareketler = (Array.isArray(k.uretimHareketBelgeleri) ? k.uretimHareketBelgeleri : [])
+      .map((b: any) => b.uretimHareket)
+      .filter(Boolean)
+    const hareketDegeri = (alan: string): string | null => {
+      const degerler = [
+        ...new Set(hareketler.map((h: any) => String(h?.[alan] ?? '').trim()).filter(Boolean)),
+      ]
+      return degerler.length ? degerler.join(', ') : null
+    }
     satirlar.push(
       [
         '  <cac:DespatchLine>',
@@ -205,6 +265,10 @@ function xmlOlustur(params: {
           : null,
         ekKimlik('SIPARIS_NO', k.siparis?.siparisNo),
         ekKimlik('MUSTERI_SIPARIS_NO', k.siparis?.musteriOrderNo),
+        ekKimlik('MODEL', hareketDegeri('modelKod')),
+        ekKimlik('MODEL_AD', hareketDegeri('modelAd')),
+        ekKimlik('VARYANT', hareketDegeri('renkAd')),
+        ekKimlik('BEDEN', hareketDegeri('beden')),
         ekKimlik('BOYAHANE_RENK', k.boyahaneRenk?.kod),
         ekKimlik('BOYAHANE_RENK_AD', k.boyahaneRenk?.ad),
         ekKimlik('KG', ilkSayi(k.netAgirlik, k.brutAgirlik)),
@@ -335,13 +399,16 @@ export class EIrsaliyeService {
     return `${kullanici.kod} - ${kullanici.ad}`
   }
 
-  private async varsayilanXslt(kullaniciId: number): Promise<string> {
-    const tasarim = await this.prisma.kullaniciTasarim.findFirst({
-      where: { kullaniciId, aktif: true },
-      orderBy: [{ varsayilan: 'desc' }, { sira: 'asc' }, { ad: 'asc' }],
-      select: { xsltDosyaAdi: true },
+  private async varsayilanXslt(
+    kullaniciId: number,
+    fis: { irsaliyeTipi: string; fasonTipiId: number | null; fasonTipi?: { ad: string | null } | null },
+  ): Promise<string> {
+    const tasarimlar = await this.prisma.kullaniciTasarim.findMany({
+      where: tasarimKapsamFiltresi(kullaniciId, fis),
+      select: { irsaliyeTipi: true, fasonTipiId: true, varsayilan: true, sira: true, ad: true, xsltDosyaAdi: true },
     })
-    return tasarim?.xsltDosyaAdi || VARSAYILAN_XSLT
+    if (tasarimlar.length > 0) return tasarimSirala(tasarimlar)[0].xsltDosyaAdi
+    return yerlesikTasarim(fis) || VARSAYILAN_XSLT
   }
 
   // Numara: seri(3) + yıl(4) + 9 haneli sıra = 16 hane. Sayaç seri başına
@@ -368,8 +435,19 @@ export class EIrsaliyeService {
         cariHesap: { include: { adresler: { orderBy: [{ varsayilan: 'desc' }, { kod: 'asc' }] } } },
         depo: true,
         nakliyeci: true,
+        fasonTipi: { select: { ad: true } },
         kalemler: {
-          include: { malzeme: true, varyant1Renk: true, varyant2Renk: true, boyahaneRenk: true },
+          include: {
+            malzeme: true,
+            varyant1Renk: true,
+            varyant2Renk: true,
+            boyahaneRenk: true,
+            uretimHareketBelgeleri: {
+              include: {
+                uretimHareket: { select: { modelKod: true, modelAd: true, renkAd: true, beden: true } },
+              },
+            },
+          },
         },
       },
     })
@@ -486,10 +564,14 @@ export class EIrsaliyeService {
       )
     }
 
+    // Belge henüz oluşturulmadıysa fişte kalmış eski XSLT adı yerine kapsama
+    // uygun varsayılan tasarım kullanılır; oluşturulmuş belgede kayıtlı tasarım korunur.
+    const secilen = String(body?.xsltDosyaAdi ?? '').trim()
     const xslt =
-      String(body?.xsltDosyaAdi ?? '').trim() ||
+      secilen ||
+      (!fis.eIrsaliyeNo ? await this.varsayilanXslt(kullanici.id, fis) : '') ||
       fis.xsltDosyaAdi ||
-      (await this.varsayilanXslt(kullanici.id))
+      (await this.varsayilanXslt(kullanici.id, fis))
 
     const sirket = await this.prisma.sirket.findFirst({
       include: { adresler: { orderBy: [{ sira: 'asc' }, { id: 'asc' }], take: 1 } },
@@ -780,6 +862,8 @@ export class EIrsaliyeService {
         irsaliyeTarihi: true,
         cariHesap: { select: { kod: true, ad: true } },
         depo: { select: { kod: true, ad: true } },
+        fasonTipiId: true,
+        fasonTipi: { select: { ad: true } },
         nakliyeciUnvan: true,
         nakliyeciPlaka: true,
         eIrsaliyeDurum: true,
@@ -794,11 +878,31 @@ export class EIrsaliyeService {
 
     const tasarimlar = kullaniciId
       ? await this.prisma.kullaniciTasarim.findMany({
-          where: { kullaniciId, aktif: true },
-          orderBy: [{ varsayilan: 'desc' }, { sira: 'asc' }, { ad: 'asc' }],
-          select: { ad: true, xsltDosyaAdi: true, varsayilan: true },
+          where: tasarimKapsamFiltresi(kullaniciId, fis),
+          select: {
+            ad: true,
+            xsltDosyaAdi: true,
+            varsayilan: true,
+            irsaliyeTipi: true,
+            fasonTipiId: true,
+            sira: true,
+          },
         })
       : []
+
+    const tasarimListesi = tasarimSirala(tasarimlar).map((t) => ({
+      ad: t.ad,
+      xsltDosyaAdi: t.xsltDosyaAdi,
+      varsayilan: t.varsayilan,
+    }))
+    const yerlesik = yerlesikTasarim(fis)
+    if (yerlesik && !tasarimListesi.some((t) => t.xsltDosyaAdi === yerlesik)) {
+      tasarimListesi.push({
+        ad: `${fis.fasonTipi?.ad?.trim() || 'Yerleşik'} (Yerleşik)`,
+        xsltDosyaAdi: yerlesik,
+        varsayilan: tasarimListesi.length === 0,
+      })
+    }
 
     return {
       fis: {
@@ -815,12 +919,14 @@ export class EIrsaliyeService {
         durum: fis.eIrsaliyeDurum,
         ettnNo: fis.ettnNo,
         eIrsaliyeNo: fis.eIrsaliyeNo,
-        xsltDosyaAdi: override?.xsltDosyaAdi ?? fis.xsltDosyaAdi,
+        xsltDosyaAdi:
+          override?.xsltDosyaAdi ??
+          (fis.eIrsaliyeNo ? fis.xsltDosyaAdi : (tasarimListesi[0]?.xsltDosyaAdi ?? fis.xsltDosyaAdi)),
         xml: fis.eIrsaliyeXml,
       },
       loglar: fis.eIrsaliyeLoglari,
-      tasarimlar,
-      varsayilanXslt: tasarimlar.find((t) => t.varsayilan)?.xsltDosyaAdi ?? tasarimlar[0]?.xsltDosyaAdi ?? null,
+      tasarimlar: tasarimListesi,
+      varsayilanXslt: tasarimListesi[0]?.xsltDosyaAdi ?? null,
     }
   }
 }
