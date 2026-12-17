@@ -1,5 +1,6 @@
 export class UpdateKalemDto {
   malzemeId?: number
+  suslemeId?: number | null
   birimFiyat?: number
   dovizCinsi?: string
   aciklama?: string

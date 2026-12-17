@@ -18,6 +18,7 @@ export class ModelReceteService {
         kalemler: {
           include: {
             malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } },
+            susleme: { select: { id: true, kod: true, ad: true, birimFiyat: true, dovizCinsi: true, maliyetGrupKodu: true, maliyetGrup: { select: { kod: true, ad: true } } } },
             renkSecimleri: { include: { renk: true } },
             kullanimYerleri: { select: { islemKod: true } },
             olculer: {
@@ -32,7 +33,7 @@ export class ModelReceteService {
     if (!recete) {
       const created = await this.prisma.modelRecete.create({
         data: { malzemeId },
-        include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } } } },
+        include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, susleme: { select: { id: true, kod: true, ad: true, birimFiyat: true, dovizCinsi: true, maliyetGrupKodu: true, maliyetGrup: { select: { kod: true, ad: true } } } }, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } } } },
       })
       return created
     }
@@ -71,6 +72,7 @@ export class ModelReceteService {
         kalemler: {
           include: {
             malzeme: true,
+            susleme: { select: { id: true, kod: true, ad: true, birimFiyat: true, dovizCinsi: true, maliyetGrupKodu: true, maliyetGrup: { select: { kod: true, ad: true } } } },
             renkSecimleri: { include: { renk: true } },
             kullanimYerleri: { select: { islemKod: true } },
             olculer: {
@@ -100,6 +102,7 @@ export class ModelReceteService {
         sira: (maxSira?.sira ?? 0) + 1,
         tip: dto.tip ?? null,
         malzemeId: dto.malzemeId ?? null,
+        suslemeId: dto.suslemeId ?? null,
         birimFiyat: dto.birimFiyat ?? null,
         dovizCinsi: dto.dovizCinsi ?? null,
         aciklama: dto.aciklama ?? null,
@@ -114,7 +117,7 @@ export class ModelReceteService {
         ...(renkIds.length ? { renkSecimleri: { create: renkIds.map((renkId) => ({ renkId })) } } : {}),
         ...(kullanimKodlari.length ? { kullanimYerleri: { create: kullanimKodlari.map((islemKod) => ({ islemKod })) } } : {}),
       },
-      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } },
+      include: { malzeme: true, susleme: { select: { id: true, kod: true, ad: true, birimFiyat: true, dovizCinsi: true, maliyetGrupKodu: true, maliyetGrup: { select: { kod: true, ad: true } } } }, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } },
     })
   }
 
@@ -126,6 +129,7 @@ export class ModelReceteService {
       where: { id },
       data: {
         malzemeId: dto.malzemeId,
+        suslemeId: dto.suslemeId,
         birimFiyat: dto.birimFiyat,
         dovizCinsi: dto.dovizCinsi,
         aciklama: dto.aciklama,
@@ -145,7 +149,7 @@ export class ModelReceteService {
           ? { kullanimYerleri: { deleteMany: {}, ...(kullanimKodlari.length ? { create: kullanimKodlari.map((islemKod) => ({ islemKod })) } : {}) } }
           : {}),
       },
-      include: { malzeme: true, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } },
+      include: { malzeme: true, susleme: { select: { id: true, kod: true, ad: true, birimFiyat: true, dovizCinsi: true, maliyetGrupKodu: true, maliyetGrup: { select: { kod: true, ad: true } } } }, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } },
     })
   }
 

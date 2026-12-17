@@ -2,6 +2,7 @@ export class CreateKalemDto {
   receteId: number
   tip?: number
   malzemeId?: number
+  suslemeId?: number | null
   birimFiyat?: number
   dovizCinsi?: string
   aciklama?: string

@@ -19,6 +19,7 @@ import SearchableBedenSelect from '@/components/shared/SearchableBedenSelect'
 import { extractApiMessage } from '@/lib/error-message'
 import SearchableKumasGrupSelect from '@/components/shared/SearchableKumasGrupSelect'
 import SearchableIslemMultiSelect from '@/components/shared/SearchableIslemMultiSelect'
+import SearchableSuslemeSelect from '@/components/shared/SearchableSuslemeSelect'
 import SearchableRotaSelect from '@/components/shared/SearchableRotaSelect'
 import { malzemeApi } from '@/lib/malzeme-api'
 import { type Renk } from '@/lib/renk-api'
@@ -51,7 +52,7 @@ interface ModelKartiProps {
 }
 
 /** Kolon durumu saklanan grid'ler (reçete alt tabloları). */
-type KolonGrid = 'kumas' | 'iplik' | 'aksesuar'
+type KolonGrid = 'kumas' | 'iplik' | 'aksesuar' | 'nakis'
 
 const tabClass =
   '!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 ' +
@@ -149,6 +150,21 @@ interface AksesuarRow {
   renkAdlar: string[]
 }
 
+interface NakisRow {
+  key: string
+  backendId?: number
+  malzemeId?: number
+  suslemeId?: number
+  suslemeKodu: string
+  suslemeAdi: string
+  aciklama: string
+  islem: string
+  variant1: string
+  kullanimYeriKodlari: string[]
+  renkIds: number[]
+  renkAdlar: string[]
+}
+
 function createEmptyKumasKalem(): KumasRow {
   return {
     key: Math.random().toString(36).slice(2),
@@ -184,18 +200,20 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [kumasKalemler, setKumasKalemler] = useState<KumasRow[]>([])
   const [iplikKalemler, setIplikKalemler] = useState<IplikRow[]>([])
   const [aksesuarKalemler, setAksesuarKalemler] = useState<AksesuarRow[]>([])
+  const [nakisKalemler, setNakisKalemler] = useState<NakisRow[]>([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const kumasGridApiRef = useRef<GridApi | null>(null)
   const iplikGridApiRef = useRef<GridApi | null>(null)
   const aksesuarGridApiRef = useRef<GridApi | null>(null)
+  const nakisGridApiRef = useRef<GridApi | null>(null)
   const [bedenModalVisible, setBedenModalVisible] = useState(false)
   const [bedenModalRowKey, setBedenModalRowKey] = useState<string | null>(null)
   const [bedenModalValues, setBedenModalValues] = useState<Record<number, string>>({})
   const [bedenModalFor, setBedenModalFor] = useState<'kumas' | 'iplik' | 'aksesuar'>('kumas')
   const [renkModalVisible, setRenkModalVisible] = useState(false)
   const [renkModalRowKey, setRenkModalRowKey] = useState<string | null>(null)
-  const [renkModalTip, setRenkModalTip] = useState<'kumas' | 'iplik' | 'aksesuar'>('kumas')
+  const [renkModalTip, setRenkModalTip] = useState<'kumas' | 'iplik' | 'aksesuar' | 'nakis'>('kumas')
   const [renkModalSecili, setRenkModalSecili] = useState<number[]>([])
   const [renkModalOptions, setRenkModalOptions] = useState<Renk[]>([])
   const [renkModalLoading, setRenkModalLoading] = useState(false)
@@ -332,6 +350,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   useEffect(() => { iplikKalemlerRef.current = iplikKalemler }, [iplikKalemler])
   const aksesuarKalemlerRef = useRef(aksesuarKalemler)
   useEffect(() => { aksesuarKalemlerRef.current = aksesuarKalemler }, [aksesuarKalemler])
+  const nakisKalemlerRef = useRef(nakisKalemler)
+  useEffect(() => { nakisKalemlerRef.current = nakisKalemler }, [nakisKalemler])
 
   useEffect(() => {
     if (!model?.id) {
@@ -360,6 +380,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         const kRows: KumasRow[] = []
         const iRows: IplikRow[] = []
         const aRows: AksesuarRow[] = []
+        const nRows: NakisRow[] = []
         data.kalemler.forEach((k: ReceteKalem) => {
           const shared = {
             key: `recete-${k.id}`,
@@ -377,7 +398,9 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             renkIds: secimler.map((s) => s.renkId),
             renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))),
           }
-          if (k.tip === 4) {
+          if (k.tip === 5) {
+            nRows.push({ ...shared, ...renkAlanlari, suslemeId: k.suslemeId ?? undefined, suslemeKodu: k.susleme?.kod ?? '', suslemeAdi: k.susleme?.ad ?? '' })
+          } else if (k.tip === 4) {
             aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
           } else if (k.tip === 3) {
             iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
@@ -388,6 +411,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         setKumasKalemler(kRows)
         setIplikKalemler(iRows)
         setAksesuarKalemler(aRows)
+        setNakisKalemler(nRows)
       }
       setBedenler(bedenData)
       try {
@@ -434,6 +458,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setKumasKalemler([])
     setIplikKalemler([])
     setAksesuarKalemler([])
+    setNakisKalemler([])
     setDosyalar([])
     setEkList([])
     setSelectedDosya(null)
@@ -474,8 +499,9 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           ...kumasKalemler.map((k) => ({ tip: 2 as const, row: k })),
           ...iplikKalemler.map((k) => ({ tip: 3 as const, row: k })),
           ...aksesuarKalemler.map((k) => ({ tip: 4 as const, row: k })),
+          ...nakisKalemler.map((k) => ({ tip: 5 as const, row: k })),
         ]
-        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeriKodlari' in row && (row.kullanimYeriKodlari?.length ?? 0) > 0) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0))
+        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeriKodlari' in row && (row.kullanimYeriKodlari?.length ?? 0) > 0) || ('suslemeId' in row && row.suslemeId) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0))
 
         if (kaydedilecek.length > 0) {
           if (!aktifRecete) {
@@ -495,6 +521,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               if ('kesilecek' in row) payload.kesilecek = row.kesilecek === 'true'
               if ('tedarikHesaplanmayacak' in row) payload.tedarikHesaplanmayacak = row.tedarikHesaplanmayacak === 'true'
               if ('kullanimYeriKodlari' in row) payload.kullanimYeriKodlari = row.kullanimYeriKodlari ?? []
+              if ('suslemeId' in row) payload.suslemeId = row.suslemeId ?? null
               if ('miktarBolen' in row) payload.miktarBolen = row.miktarBolen === 'true'
               if ('renkIds' in row) payload.renkIds = row.renkIds ?? []
 
@@ -511,6 +538,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               const kRows: KumasRow[] = []
               const iRows: IplikRow[] = []
               const aRows: AksesuarRow[] = []
+              const nRows: NakisRow[] = []
               fresh.kalemler.forEach((k: ReceteKalem) => {
                 const shared = {
                   key: `recete-${k.id}`,
@@ -528,7 +556,9 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                   renkIds: secimler.map((s) => s.renkId),
                   renkAdlar: secimler.map((s) => (s.renk ? `${s.renk.kod} - ${s.renk.ad}` : String(s.renkId))),
                 }
-                if (k.tip === 4) {
+                if (k.tip === 5) {
+                  nRows.push({ ...shared, ...renkAlanlari, suslemeId: k.suslemeId ?? undefined, suslemeKodu: k.susleme?.kod ?? '', suslemeAdi: k.susleme?.ad ?? '' })
+                } else if (k.tip === 4) {
                   aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
                 } else if (k.tip === 3) {
                   iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
@@ -539,6 +569,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               setKumasKalemler(kRows)
               setIplikKalemler(iRows)
               setAksesuarKalemler(aRows)
+              setNakisKalemler(nRows)
             }
           }
         } else if (aktifRecete) {
@@ -704,6 +735,40 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setAksesuarKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
   }, [])
 
+  const addNakisKalem = () => {
+    setKalemKirli(true)
+    setNakisKalemler((prev) => [...prev, {
+      key: `nakis-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      suslemeKodu: '',
+      suslemeAdi: '',
+      aciklama: '',
+      islem: '',
+      variant1: '',
+      kullanimYeriKodlari: [],
+      renkIds: [],
+      renkAdlar: [],
+    }])
+  }
+
+  const removeNakisKalem = async (key: string) => {
+    const row = nakisKalemler.find((k) => k.key === key)
+    if (row?.backendId) {
+      try {
+        await modelReceteApi.deleteKalem(row.backendId)
+        setRecete((prev) => prev ? { ...prev, kalemler: prev.kalemler.filter((k) => k.id !== row.backendId) } : null)
+      } catch (err: unknown) {
+        message.error(err instanceof Error ? err.message : 'Kalem silinirken hata oluştu')
+        return
+      }
+    }
+    setNakisKalemler((prev) => prev.filter((k) => k.key !== key))
+  }
+
+  const updateNakisKalem = useCallback((key: string, patch: Partial<NakisRow>) => {
+    setKalemKirli(true)
+    setNakisKalemler((prev) => prev.map((k) => (k.key === key ? { ...k, ...patch } : k)))
+  }, [])
+
   const openBedenModal = useCallback((rowKey: string, tip: 'kumas' | 'iplik' | 'aksesuar') => {
     const kalemler = tip === 'kumas' ? kumasKalemlerRef.current : tip === 'iplik' ? iplikKalemlerRef.current : aksesuarKalemlerRef.current
     const row = kalemler.find((k) => k.key === rowKey) as KumasRow | IplikRow | AksesuarRow | undefined
@@ -723,8 +788,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setBedenModalVisible(true)
   }, [])
 
-  const openRenkModal = useCallback(async (rowKey: string, tip: 'kumas' | 'iplik' | 'aksesuar' = 'kumas') => {
-    const kalemler = tip === 'kumas' ? kumasKalemlerRef.current : tip === 'iplik' ? iplikKalemlerRef.current : aksesuarKalemlerRef.current
+  const openRenkModal = useCallback(async (rowKey: string, tip: 'kumas' | 'iplik' | 'aksesuar' | 'nakis' = 'kumas') => {
+    const kalemler = tip === 'kumas' ? kumasKalemlerRef.current : tip === 'iplik' ? iplikKalemlerRef.current : tip === 'aksesuar' ? aksesuarKalemlerRef.current : nakisKalemlerRef.current
     const row = kalemler.find((k) => k.key === rowKey)
     if (!row) return
     setRenkModalTip(tip)
@@ -755,7 +820,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     }
     if (renkModalTip === 'kumas') updateKumasKalem(renkModalRowKey, patch)
     else if (renkModalTip === 'iplik') updateIplikKalem(renkModalRowKey, patch)
-    else updateAksesuarKalem(renkModalRowKey, patch)
+    else if (renkModalTip === 'aksesuar') updateAksesuarKalem(renkModalRowKey, patch)
+    else updateNakisKalem(renkModalRowKey, patch)
     setRenkModalVisible(false)
     setRenkModalRowKey(null)
   }
@@ -1061,7 +1127,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const getGridApi = (grid: KolonGrid): GridApi | null => {
     if (grid === 'kumas') return kumasGridApiRef.current
     if (grid === 'iplik') return iplikGridApiRef.current
-    return aksesuarGridApiRef.current
+    if (grid === 'aksesuar') return aksesuarGridApiRef.current
+    return nakisGridApiRef.current
   }
 
   // Kayıtlı kolon durumunu (gizlilik/genişlik/sıra/sıralama) grid'e uygular.
@@ -1821,6 +1888,51 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     },
   ], [kumasGruplari, updateAksesuarKalem, openBedenModal, openRenkModal])
 
+  const nakisColDefs = useMemo<ColDef<NakisRow>[]>(() => [
+    {
+      headerName: '', field: 'key', width: 40,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <div className="!flex !items-center !justify-center" style={{ height: '100%' }}>
+            <DeleteOutlined
+              style={{ color: '#ff4d4f', cursor: 'pointer', fontSize: 13 }}
+              onClick={() => removeNakisKalem(p.data.key)}
+            />
+          </div>
+        ) : null,
+      sortable: false, resizable: false,
+    },
+    {
+      headerName: 'Süsleme Kodu', field: 'suslemeKodu', width: 220, cellClass: '!p-0',
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <SearchableSuslemeSelect
+            value={p.data.suslemeId}
+            widthClass="!w-full"
+            className="!w-full !h-full !text-[11px]"
+            onChange={(id, rec) => {
+              updateNakisKalem(p.data.key, { suslemeId: id ?? undefined, suslemeKodu: rec?.kod ?? '', suslemeAdi: rec?.ad ?? '' })
+            }}
+          />
+        ) : null,
+    },
+    { headerName: 'Süsleme Adı', field: 'suslemeAdi', width: 160 },
+    { headerName: 'Açıklama', field: 'aciklama', width: 150, editable: true, cellEditor: 'agTextCellEditor' },
+    {
+      headerName: 'Renk Seçimi', field: 'renkIds', width: 220,
+      cellRenderer: (p: any) =>
+        p.data ? (
+          <span
+            className="!text-[11px] !text-blue-600 !cursor-pointer !underline !underline-offset-2"
+            onClick={() => openRenkModal(p.data.key, 'nakis')}
+            title={(p.data.renkAdlar || []).join(', ')}
+          >
+            {(p.data.renkIds?.length ?? 0) > 0 ? `${p.data.renkIds.length} renk seçili` : 'Renk Seç'}
+          </span>
+        ) : null,
+    },
+  ], [updateNakisKalem, openRenkModal])
+
   const kumasContent = (
     <div className="!flex !flex-col !h-full">
       <style>{`.ag-cell-focus { border: none !important; outline: none !important; } .kumas-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .kumas-grid .ag-cell { display: flex; align-items: center; }`}</style>
@@ -1965,6 +2077,53 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     </div>
   )
 
+  const nakisContent = (
+    <div className="!flex !flex-col !h-full">
+      <style>{`.nakis-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .nakis-grid .ag-cell { display: flex; align-items: center; }`}</style>
+      <div className="!flex !items-center !justify-end !px-2 !py-1 !gap-1">
+        <Button size="small" icon={<DownloadOutlined />} onClick={() => exportCsv(nakisGridApiRef.current, 'Nakis')} className="!text-[11px] !h-7">Excel</Button>
+        <Popover
+          content={kolonContent(nakisGridApiRef.current, 'nakis')}
+          title={<span className="!text-[11px] !font-semibold">Kolonlar</span>}
+          trigger="click"
+        >
+          <Button size="small" icon={<SettingOutlined />} className="!h-7 !w-7" />
+        </Popover>
+        <Button size="small" type="dashed" icon={<PlusOutlined />} onClick={addNakisKalem} className="!text-[11px]">
+          Satır Ekle
+        </Button>
+      </div>
+      <div className="nakis-grid" style={{ height: 300, width: '100%' }}>
+        <Dropdown menu={{ items: contextMenuItems('nakis') }} trigger={['contextMenu']}>
+          <div style={{ height: '100%', width: '100%' }}>
+            <AgGridReact<NakisRow>
+              animateRows={true}
+              rowData={nakisKalemler}
+              columnDefs={nakisColDefs}
+              theme={antGridTheme}
+              headerHeight={28}
+              rowHeight={28}
+              getRowId={(p) => p.data.key}
+              localeText={agGridLocaleTR}
+              defaultColDef={{ resizable: true, sortable: true, cellClass: '!p-1' }}
+              onGridReady={(e) => {
+                nakisGridApiRef.current = e.api
+                e.api.sizeColumnsToFit()
+                loadKolonlar(e.api, 'nakis')
+                e.api.addEventListener('firstDataRendered', () => loadKolonlar(e.api, 'nakis'))
+              }}
+              onCellValueChanged={(e) => {
+                if (e.data && e.colDef.field) {
+                  updateNakisKalem(e.data.key, { [e.colDef.field]: e.newValue } as Partial<NakisRow>)
+                }
+              }}
+            />
+          </div>
+        </Dropdown>
+      </div>
+    </div>
+  )
+
   const receteContent = (
     <div className="!flex !flex-col !h-full">
       <div className="!flex !items-center !gap-2 !px-3 !py-2 !border-b !border-gray-200 !bg-gray-50">
@@ -1978,6 +2137,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           { key: 'kumas', label: 'Kumaş', children: kumasContent },
           { key: 'iplik', label: 'İplik', children: iplikContent },
           { key: 'aksesuar', label: 'Aksesuar', children: aksesuarContent },
+          { key: 'nakis', label: 'Nakış', children: nakisContent },
         ]}
       />
     </div>

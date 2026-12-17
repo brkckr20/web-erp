@@ -439,6 +439,7 @@ model MaliyetGrup {
   kullanimda        Boolean  @default(true)
 
   malzemeler        Malzeme[] @relation("MalzemeMaliyetGrup")
+  suslemeler        Susleme[] @relation("SuslemeMaliyetGrup")
 
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
@@ -574,6 +575,7 @@ model CariHesap {
   bankaFisHareketler BankaFisHareket[] @relation("BankaFisHareketler")
   muhasebeFisSatirlari MuhasebeFisSatir[] @relation("CariMuhasebeFisSatir")
   maliyetCalismalari ModelMaliyetCalisma[] @relation("CariMaliyetCalisma")
+  suslemeler        Susleme[] @relation("SuslemeMusteriCari")
 
   @@index([vergiNo])
   @@index([createdAt])
@@ -1630,6 +1632,7 @@ model ReceteKalem {
   sira              Int      @default(0)
   tip               Int?     @map("tip")
   malzemeId         Int?     @map("malzeme_id")
+  suslemeId         Int?     @map("susleme_id")
   birimFiyat        Decimal? @map("birim_fiyat") @db.Decimal(18, 4)
   dovizCinsi        String?  @map("doviz_cinsi") @db.VarChar(10)
   aciklama          String?  @db.VarChar(500)
@@ -1647,10 +1650,12 @@ model ReceteKalem {
 
   recete            ModelRecete? @relation("KalemRecete", fields: [receteId], references: [id], onDelete: Cascade)
   malzeme           Malzeme? @relation("KalemMalzemeRef", fields: [malzemeId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  susleme           Susleme? @relation("KalemSusleme", fields: [suslemeId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   renkSecimleri     ReceteKalemRenk[] @relation("ReceteKalemRenkSecim")
   kullanimYerleri   ReceteKalemKullanimYeri[]
   olculer           ReceteOlcu[] @relation("OlcuKalem")
 
+  @@index([suslemeId])
   @@map("recete_kalem")
 }
 
@@ -1663,6 +1668,46 @@ model ReceteKalemKullanimYeri {
 
   @@index([kalemId])
   @@map("recete_kalem_kullanim_yeri")
+}
+
+/// Süsleme (nakış/baskı) kartı. Reçete nakış satırları suslemeId ile bu karta bağlanır;
+/// vuruş/fiyat/aplika bilgileri raporlarda kart üzerinden çözülür.
+model Susleme {
+  id               Int      @id @default(autoincrement())
+  kod              String   @unique @db.NVarChar(50)
+  ad               String   @db.NVarChar(200)
+  musteriCariId    Int?     @map("musteri_cari_id")
+  maliyetGrupKodu  String?  @map("maliyet_grup_kodu") @db.NVarChar(50)
+  vurusSayisi4mm   Int?     @map("vurus_sayisi_4mm")
+  vurusSayisi      Int?     @map("vurus_sayisi")
+  hedefVurusSayisi Int?     @map("hedef_vurus_sayisi")
+  birimFiyat       Decimal? @map("birim_fiyat") @db.Decimal(18, 4)
+  dovizCinsi       String?  @map("doviz_cinsi") @db.VarChar(10)
+  kesimFiyat       Decimal? @map("kesim_fiyat") @db.Decimal(18, 4)
+  aplika1          String?  @map("aplika_1") @db.NVarChar(200)
+  aplika2          String?  @map("aplika_2") @db.NVarChar(200)
+  aplika3          String?  @map("aplika_3") @db.NVarChar(200)
+  aplika4          String?  @map("aplika_4") @db.NVarChar(200)
+  aplika5          String?  @map("aplika_5") @db.NVarChar(200)
+  aplika6          String?  @map("aplika_6") @db.NVarChar(200)
+  aplika7          String?  @map("aplika_7") @db.NVarChar(200)
+  aplika8          String?  @map("aplika_8") @db.NVarChar(200)
+  aplika9          String?  @map("aplika_9") @db.NVarChar(200)
+  aplika10         String?  @map("aplika_10") @db.NVarChar(200)
+  aciklama         String?  @db.NVarChar(1000)
+  kullanimda       Boolean  @default(true)
+
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  musteriCari CariHesap? @relation("SuslemeMusteriCari", fields: [musteriCariId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  maliyetGrup MaliyetGrup? @relation("SuslemeMaliyetGrup", fields: [maliyetGrupKodu], references: [kod], onUpdate: NoAction, onDelete: SetNull)
+  kalemler    ReceteKalem[] @relation("KalemSusleme")
+
+  @@index([ad])
+  @@index([musteriCariId])
+  @@index([maliyetGrupKodu])
+  @@map("susleme")
 }
 
 model ReceteKalemRenk {

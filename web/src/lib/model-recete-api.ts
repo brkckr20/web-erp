@@ -19,6 +19,7 @@ export interface ReceteKalem {
   sira: number
   tip: number | null
   malzemeId: number | null
+  suslemeId: number | null
   birimFiyat: number | null
   dovizCinsi: string | null
   aciklama: string | null
@@ -31,6 +32,7 @@ export interface ReceteKalem {
   tedarikHesaplanmayacak: boolean | null
   miktarBolen: boolean | null
   malzeme?: { id: number; kod: string; ad: string; tip: number; hesapBirimi?: string | null; maliyetGrupKodu?: string | null; maliyetGrup?: { kod: string; ad: string; tur: string } | null }
+  susleme?: { id: number; kod: string; ad: string; birimFiyat?: number | null; dovizCinsi?: string | null; maliyetGrupKodu?: string | null; maliyetGrup?: { kod: string; ad: string } | null } | null
   renkSecimleri?: { id: number; renkId: number; renk?: { id: number; kod: string; ad: string } | null }[]
   kullanimYerleri?: { islemKod: string }[]
   olculer: ReceteOlcu[]
@@ -61,6 +63,7 @@ export interface CreateKalem {
   receteId: number
   tip?: number
   malzemeId?: number
+  suslemeId?: number | null
   birimFiyat?: number
   dovizCinsi?: string
   aciklama?: string

@@ -1,12 +1,14 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { Input, Button, App } from 'antd'
-import { ReloadOutlined, SearchOutlined, DeleteOutlined } from '@ant-design/icons'
-import type { ColDef, CellDoubleClickedEvent, RowClickedEvent } from 'ag-grid-community'
+import { Input, Button, App, Dropdown } from 'antd'
+import type { MenuProps } from 'antd'
+import { ReloadOutlined, SearchOutlined, DeleteOutlined, PlusOutlined, EditOutlined } from '@ant-design/icons'
+import type { ColDef, CellDoubleClickedEvent, RowClickedEvent, CellContextMenuEvent } from 'ag-grid-community'
 import DataGrid from '@/components/shared/DataGrid'
 import { modelMaliyetCalismaApi, type ModelMaliyetCalisma } from '@/lib/model-maliyet-calisma-api'
-import YeniButonu from '@/components/shared/YeniButonu'
+import YeniButonu, { useYeniYetkisi } from '@/components/shared/YeniButonu'
+import { useSekmeYetkisi } from '@/context/SekmeYetkiContext'
 
 interface Row {
   key: string
@@ -33,6 +35,8 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n
 
 export default function ModelMaliyetCalismaListesi({ onSelect, onNew }: { onSelect: (id: number, no: string) => void; onNew: () => void }) {
   const { message, modal } = App.useApp()
+  const yeniIzinli = useYeniYetkisi().izinli
+  const silIzinli = useSekmeYetkisi()('sil')
   const [list, setList] = useState<ModelMaliyetCalisma[]>([])
   const [loading, setLoading] = useState(true)
   const [arama, setArama] = useState('')
@@ -90,7 +94,16 @@ export default function ModelMaliyetCalismaListesi({ onSelect, onNew }: { onSele
     })
   }
 
+  const contextMenuItems: MenuProps['items'] = [
+    { key: 'yeni', label: 'Yeni', icon: <PlusOutlined />, disabled: !yeniIzinli, onClick: onNew },
+    { key: 'duzenle', label: 'Düzenle', icon: <EditOutlined />, disabled: !secili, onClick: () => secili && onSelect(secili.id, secili.maliyetNo) },
+    { type: 'divider' },
+    { key: 'sil', label: 'Sil', icon: <DeleteOutlined />, danger: true, disabled: !secili || !silIzinli, onClick: handleSil },
+    { key: 'yenile', label: 'Yenile', icon: <ReloadOutlined />, onClick: yukle },
+  ]
+
   return (
+    <Dropdown menu={{ items: contextMenuItems }} trigger={['contextMenu']}>
     <div className="!p-3 !h-full !flex !flex-col">
       <div className="!flex !items-center !justify-between !mb-3 !flex-shrink-0">
         <div className="!text-[10px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider">Model Maliyet Çalışmaları</div>
@@ -111,9 +124,11 @@ export default function ModelMaliyetCalismaListesi({ onSelect, onNew }: { onSele
           storageKey="modelMaliyetCalisma"
           rowSelection="single"
           onRowClicked={(e: RowClickedEvent<Row>) => e.data && setSecili(e.data)}
+          onCellContextMenu={(e: CellContextMenuEvent<Row>) => { if (e.data) setSecili(e.data) }}
           onCellDoubleClicked={(e: CellDoubleClickedEvent<Row>) => e.data && onSelect(e.data.id, e.data.maliyetNo)}
         />
       </div>
     </div>
+    </Dropdown>
   )
 }

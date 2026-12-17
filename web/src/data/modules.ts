@@ -114,6 +114,7 @@ export const modules: Module[] = [
           { key: 'gtip-tanimlari', label: 'GTİP Tanımları', isForm: true },
           { key: 'islem-kartlari', label: 'İşlem Kartları', isForm: true },
           { key: 'rota-tanimlari', label: 'Rota Tanımları', isForm: true },
+          { key: 'susleme-kartlari', label: 'Süsleme Kartları', isForm: true },
         ],
       },
       {
@@ -336,6 +337,7 @@ export const modules: Module[] = [
         title: 'Transferler',
         items: [
           { key: 'renk-karti-transferi', label: 'Renk Kartı Transferi' },
+          { key: 'susleme-karti-transferi', label: 'Nakış Kartı Transferi' },
           { key: 'baski-desen-karti-transferi', label: 'Baskı Desen Kartı Transferi' },
           { key: 'cari-hesap-transferi', label: 'Cari Hesap Kartı Transferi' },
           { key: 'muhasebe-hesap-transferi', label: 'Muhasebe Hesap Kartı Transferi' },

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Input, Button, DatePicker, Select, App, InputNumber } from 'antd'
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColDef } from 'ag-grid-community'
@@ -15,6 +15,7 @@ import { modelMaliyetCalismaApi, type ModelMaliyetCalisma, type ModelMaliyetHamM
 import { modelReceteApi } from '@/lib/model-recete-api'
 import { maliyetGrupTurAdi } from '@/lib/maliyet-grup-api'
 import { dovizApi, getMerkezKurTipi, kurDegeri, type Doviz, type KurTipi } from '@/lib/doviz-api'
+import { parseSayi, parseSayiGirdi } from '@/lib/sayi'
 
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
 const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -56,6 +57,32 @@ type BedenOzeti = { bedenler: { bedenId: number; kod: string; ham: number }[]; i
 
 interface Props { id?: number; initialData?: ModelMaliyetCalisma; onClose: () => void; onKaydet?: (yeniId: number, kayit: ModelMaliyetCalisma) => void; onKirliChange?: (kirli: boolean) => void }
 
+function SayiHucre({ value, onCommit, className }: { value: number | string | null | undefined; onCommit: (v: number | null) => void; className?: string }) {
+  const ref = useRef<HTMLInputElement | null>(null)
+  const metin = (v: number | string | null | undefined) => (v == null ? '' : String(v))
+  const [text, setText] = useState(() => metin(value))
+  useEffect(() => {
+    if (document.activeElement !== ref.current) setText(metin(value))
+  }, [value])
+  const bitir = () => {
+    const t = text.trim()
+    onCommit(t === '' ? null : parseSayiGirdi(t))
+  }
+  return (
+    <input
+      ref={ref}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={bitir}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+        else if (e.key === 'Escape') { setText(metin(value)); e.currentTarget.blur() }
+      }}
+      className={`!w-full !h-full !border-0 !bg-transparent !text-[11px] !px-1 !text-right !outline-none ${className ?? ''}`}
+    />
+  )
+}
+
 export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onClose, onKaydet, onKirliChange }: Props) {
   const { message, modal } = App.useApp()
   const [id, setId] = useState<number | null>(propId ?? null)
@@ -80,6 +107,7 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
   const [genelGiderler, setGenelGiderler] = useState<GidSatir[]>([bosGid()])
   const [dovizler, setDovizler] = useState<Doviz[]>([])
   const [kurTipi, setKurTipi] = useState<KurTipi>('satis')
+  const kurCacheRef = useRef<Record<string, number>>({})
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [receteBedenleri, setReceteBedenleri] = useState<BedenBilgi[]>([])
@@ -90,6 +118,15 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
   const { kirli, temizle } = useKirli([maliyetNo, tarih, modelId, cariHesapId, dovizCinsi, dovizKuru, verilenFiyat, ozelKod, erisimKodu, aciklama, urunGrami, uretimSuresi, uretimMaliyeti, hamMaddeler, iscilikler, genelGiderler, bedenPaylari])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
   useEffect(() => { dovizApi.list().then((l) => setDovizler(l.filter((d) => d.kullanimda))).catch(() => {}); getMerkezKurTipi().then(setKurTipi).catch(() => {}) }, [])
+  // Son kurları önden yükle: döviz değişiminde satırlar ağ beklemeden güncellensin.
+  useEffect(() => {
+    dovizApi.getSonKurlar().then((liste) => {
+      for (const k of liste) {
+        const v = kurDegeri(k, kurTipi)
+        if (v != null) kurCacheRef.current[k.dovizKodu] = v
+      }
+    }).catch(() => {})
+  }, [kurTipi])
   const dovizOpts = useMemo(() => { const o = dovizler.map((d) => ({ value: d.kod, label: `${d.kod} - ${d.ad}` })); if (!o.some((x) => x.value === 'TRY')) o.unshift({ value: 'TRY', label: 'TRY - Türk Lirası' }); return o }, [dovizler])
 
   const kurGetir = useCallback(async (doviz: string, t: Dayjs) => {
@@ -99,6 +136,7 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
       const [gunluk, son] = await Promise.all([dovizApi.getKurlar(gun), dovizApi.getSonKurlar()])
       const k = kurDegeri(gunluk.find((x) => x.dovizKodu === doviz), kurTipi) ?? kurDegeri(son.find((x) => x.dovizKodu === doviz), kurTipi)
       if (k == null) { message.warning(`${doviz} için kur bulunamadı`); return null }
+      kurCacheRef.current[doviz] = k
       setDovizKuru(k); return k
     } catch { message.warning('Kur bilgisi alınamadı'); return null }
   }, [kurTipi, message])
@@ -271,6 +309,134 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
     }
   }, [hamMaddeler, receteBedenleri, kayitliOzet, bedenPaylari, tarih, dovizCinsi, kurTipi, message])
 
+  // Reçetedeki nakış satırlarını renk bazında toplayıp ortalama nakış maliyetini işçiliğe ekler.
+  const nakisGetir = useCallback(async () => {
+    if (!modelId) { message.warning('Model seçin'); return }
+    try {
+      const recete = await modelReceteApi.getByMalzeme(modelId)
+      const nakislar = (recete.kalemler ?? []).filter((k) => k.tip === 5 && k.susleme)
+      if (!nakislar.length) { message.info('Model reçetesinde nakış bulunamadı'); return }
+
+      const renkAd = new Map<number, string>()
+      const renkToplam = new Map<number, number>()
+      const renkDetay = new Map<number, string[]>()
+      const genel: string[] = []
+      let genelTutar = 0
+      const dovizSayac: Record<string, number> = {}
+      for (const k of nakislar) {
+        const s = k.susleme!
+        const fiyat = num(s.birimFiyat)
+        const etiket = `${s.kod} (${fmt4(fiyat)})`
+        if (s.dovizCinsi) dovizSayac[s.dovizCinsi] = (dovizSayac[s.dovizCinsi] ?? 0) + 1
+        const renkler = k.renkSecimleri ?? []
+        if (!renkler.length) { genel.push(etiket); genelTutar += fiyat; continue }
+        for (const r of renkler) {
+          renkAd.set(r.renkId, r.renk ? `${r.renk.kod} - ${r.renk.ad}` : String(r.renkId))
+          renkToplam.set(r.renkId, (renkToplam.get(r.renkId) ?? 0) + fiyat)
+          renkDetay.set(r.renkId, [...(renkDetay.get(r.renkId) ?? []), etiket])
+        }
+      }
+      if (genel.length) {
+        if (renkToplam.size) {
+          for (const rid of [...renkToplam.keys()]) {
+            renkToplam.set(rid, (renkToplam.get(rid) ?? 0) + genelTutar)
+            renkDetay.set(rid, [...(renkDetay.get(rid) ?? []), ...genel])
+          }
+        } else {
+          renkAd.set(0, 'Genel')
+          renkToplam.set(0, genelTutar)
+          renkDetay.set(0, genel)
+        }
+      }
+      const gruplar = [...renkToplam.entries()]
+      if (!gruplar.length) { message.info('Nakış maliyeti hesaplanamadı'); return }
+      const ortalama = r4(gruplar.reduce((a, [, t]) => a + t, 0) / gruplar.length)
+      const doviz = Object.entries(dovizSayac).sort((a, b) => b[1] - a[1])[0]?.[0] ?? dovizCinsi
+      let kur = doviz === dovizCinsi ? dovizKuru : doviz === 'TRY' ? 1 : (kurCacheRef.current[doviz] ?? 1)
+      let kurBulunamadi = false
+      if (doviz !== dovizCinsi && doviz !== 'TRY' && kurCacheRef.current[doviz] == null) {
+        try {
+          const gun = tarih.format('YYYY-MM-DD')
+          const [gunluk, son] = await Promise.all([dovizApi.getKurlar(gun), dovizApi.getSonKurlar()])
+          const k = kurDegeri(gunluk.find((x) => x.dovizKodu === doviz), kurTipi) ?? kurDegeri(son.find((x) => x.dovizKodu === doviz), kurTipi)
+          if (k == null) kurBulunamadi = true
+          else { kur = k; kurCacheRef.current[doviz] = k }
+        } catch {
+          kurBulunamadi = true
+        }
+      }
+      const karisikDoviz = Object.keys(dovizSayac).length > 1
+      const grupSayac: Record<string, { ad: string; n: number }> = {}
+      for (const k of nakislar) {
+        const gk = k.susleme?.maliyetGrupKodu
+        if (!gk) continue
+        const ga = k.susleme?.maliyetGrup?.ad ?? gk
+        grupSayac[gk] = { ad: ga, n: (grupSayac[gk]?.n ?? 0) + 1 }
+      }
+      const seciliGrup = Object.entries(grupSayac).sort((a, b) => b[1].n - a[1].n)[0]
+
+      modal.confirm({
+        title: 'Nakış Maliyeti (renk bazlı)',
+        width: 560,
+        okText: 'İşçiliğe Ekle',
+        cancelText: 'Vazgeç',
+        content: (
+          <div className="!text-[11px]">
+            <div className="!max-h-[280px] !overflow-auto !border !border-gray-200 !rounded-sm">
+              <table className="!w-full">
+                <thead className="!bg-gray-50">
+                  <tr>
+                    <th className="!text-left !px-2 !py-1">Renk</th>
+                    <th className="!text-left !px-2 !py-1">Nakışlar</th>
+                    <th className="!text-right !px-2 !py-1">Toplam</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gruplar.map(([rid, t]) => (
+                    <tr key={rid} className="!border-t !border-gray-100">
+                      <td className="!px-2 !py-1">{renkAd.get(rid) ?? rid}</td>
+                      <td className="!px-2 !py-1 !text-gray-500">{renkDetay.get(rid)?.join(', ')}</td>
+                      <td className="!px-2 !py-1 !text-right">{fmt4(t)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="!mt-2 !flex !justify-between">
+              <span>Ortalama (renk başına)</span>
+              <span className="!font-semibold">{fmt4(ortalama)} {doviz}</span>
+            </div>
+            {karisikDoviz || kurBulunamadi ? (
+              <div className="!mt-1 !text-[10px] !text-orange-500">
+                {kurBulunamadi
+                  ? `${doviz} kuru alınamadı; kur 1 kabul edildi.`
+                  : 'Nakışlarda farklı döviz cinsleri var; ortalama tek dövizde toplanıyor.'} Gerekirse işçilik satırında düzeltin.
+              </div>
+            ) : null}
+          </div>
+        ),
+        onOk: () => {
+          const yeni: IscSatir = {
+            ...bosIsc(doviz, kur),
+            grupKodu: seciliGrup?.[0] ?? '',
+            grupAdi: seciliGrup?.[1].ad ?? 'Nakış',
+            aciklama: gruplar.length > 1 ? `Nakış ortalaması (${gruplar.length} renk)` : 'Nakış',
+            adet: 1,
+            birimFiyat: ortalama,
+            suslemeKodu: nakislar.map((k) => k.susleme!.kod).join(',').slice(0, 50),
+          }
+          setIscilikler((prev) => {
+            const kalanlar = prev.filter((s) => s.aciklama || num(s.birimFiyat) || num(s.adet) !== 1)
+            return [...kalanlar, yeni]
+          })
+          message.success('Nakış maliyeti işçiliğe eklendi')
+        },
+      })
+    } catch (e: any) {
+      message.error(e?.message || 'Model reçetesi alınamadı')
+    }
+  }, [modelId, dovizCinsi, dovizKuru, kurTipi, tarih, message, modal])
+
   const handleSave = async () => {
     if (!modelId) { message.warning('Model seçin'); return }
     setSaving(true)
@@ -304,16 +470,56 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
     { save: { accent: kirli, disabled: saving || loading }, delete: { disabled: saving || loading } },
   )
 
-  const onCellChangeKur = useCallback((e: any) => {
-    if (e.colDef.field !== 'dovizCinsi') return
-    const d = e.newValue
-    if (d === 'TRY') { e.node.setDataValue('dovizKuru', 1); return }
+  // Grid hücresi değişince ilgili state satırını güncelle: toplamlar (kar/zarar) anlık yeniden hesaplansın.
+  const hucreDegisti = useCallback((tip: 'ham' | 'isc' | 'gid', e: any) => {
+    if (!e.data || !e.colDef.field) return
+    const { field, newValue } = e.colDef
+    const satiriYaz = (patch: Record<string, unknown>) => {
+      if (tip === 'ham') setHamMaddeler((p) => p.map((s) => (s.key === e.data.key ? { ...s, ...patch } : s)))
+      else if (tip === 'isc') setIscilikler((p) => p.map((s) => (s.key === e.data.key ? { ...s, ...patch } : s)))
+      else setGenelGiderler((p) => p.map((s) => (s.key === e.data.key ? { ...s, ...patch } : s)))
+    }
+    satiriYaz({ [field]: newValue })
+
+    if (field !== 'dovizCinsi') return
+    const api = e.api
+    // Kur ağdan gelince yazılır; bu sırada kullanıcı başka hücre düzenliyorsa
+    // rowData değişimi açık editörü sıfırlayacağı için düzenleme bitene kadar beklet.
+    const satiriYazGuvenli = (patch: Record<string, unknown>) => {
+      const odakta = () => {
+        const el = document.activeElement as HTMLElement | null
+        return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+      }
+      const dene = (n = 0) => {
+        if (((api?.getEditingCells?.().length ?? 0) > 0 || odakta()) && n < 50) { setTimeout(() => dene(n + 1), 200); return }
+        satiriYaz(patch)
+      }
+      dene()
+    }
+    const d = newValue as string
+    if (d === 'TRY') { kurCacheRef.current.TRY = 1; satiriYazGuvenli({ dovizKuru: 1 }); return }
+    const onbellek = kurCacheRef.current[d]
+    if (onbellek != null) satiriYazGuvenli({ dovizKuru: onbellek })
     const gun = tarih.format('YYYY-MM-DD')
     Promise.all([dovizApi.getKurlar(gun), dovizApi.getSonKurlar()]).then(([g, s]) => {
       const k = kurDegeri(g.find((x) => x.dovizKodu === d), kurTipi) ?? kurDegeri(s.find((x) => x.dovizKodu === d), kurTipi)
-      if (k != null) e.node.setDataValue('dovizKuru', k)
+      if (k != null) { kurCacheRef.current[d] = k; satiriYazGuvenli({ dovizKuru: k }) }
     }).catch(() => {})
   }, [tarih, kurTipi])
+
+  const baslikDovizDegistir = useCallback(async (v: string) => {
+    const eski = dovizCinsi
+    setDovizCinsi(v)
+    const uygula = (k: number) => {
+      setHamMaddeler((p) => p.map((s) => (s.dovizCinsi === eski || s.dovizCinsi === v) ? { ...s, dovizCinsi: v, dovizKuru: k } : s))
+      setIscilikler((p) => p.map((s) => (s.dovizCinsi === eski || s.dovizCinsi === v) ? { ...s, dovizCinsi: v, dovizKuru: k } : s))
+      setGenelGiderler((p) => p.map((s) => (s.dovizCinsi === eski || s.dovizCinsi === v) ? { ...s, dovizCinsi: v, dovizKuru: k } : s))
+    }
+    const onbellek = v === 'TRY' ? 1 : kurCacheRef.current[v]
+    if (onbellek != null) { setDovizKuru(onbellek); uygula(onbellek) }
+    const k = await kurGetir(v, tarih)
+    if (k != null) uygula(k)
+  }, [dovizCinsi, kurGetir, tarih])
 
   const hamCols = useMemo<ColDef<HamSatir>[]>(() => [
     {
@@ -348,13 +554,13 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
     },
     { headerName: 'Malzeme Adı', field: 'malzemeAdi', width: 160 },
     { headerName: 'Tür', field: 'tur', width: 90, valueFormatter: (p) => maliyetGrupTurAdi(p.value) },
-    { headerName: 'KG', field: 'kg', width: 80, editable: true, type: 'rightAligned', valueFormatter: (p) => p.value == null ? '' : fmt4(num(p.value)) },
-    { headerName: 'MT', field: 'mt', width: 80, editable: true, type: 'rightAligned', valueFormatter: (p) => p.value == null ? '' : fmt4(num(p.value)) },
-    { headerName: 'Adet', field: 'adet', width: 80, editable: true, type: 'rightAligned', valueFormatter: (p) => p.value == null ? '' : fmt4(num(p.value)) },
-    { headerName: 'Hesap Birimi', field: 'hesapBirimi', width: 100, editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: [null, 'KG', 'MT', 'ADET'] } },
-    { headerName: 'Birim Fiyat', field: 'birimFiyat', width: 100, editable: true, type: 'rightAligned', valueFormatter: (p) => fmt4(num(p.value)) },
+    { headerName: 'KG', field: 'kg', width: 80, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.kg} onCommit={(v) => updateHam(p.data.key, { kg: v })} /> : null },
+    { headerName: 'MT', field: 'mt', width: 80, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.mt} onCommit={(v) => updateHam(p.data.key, { mt: v })} /> : null },
+    { headerName: 'Adet', field: 'adet', width: 80, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.adet} onCommit={(v) => updateHam(p.data.key, { adet: v })} /> : null },
+    { headerName: 'Hesap Birimi', field: 'hesapBirimi', width: 100, cellRenderer: (p: any) => p.data ? <Select size="small" variant="borderless" allowClear value={p.data.hesapBirimi || undefined} className="!w-full !text-[11px]" options={[{ value: 'KG', label: 'KG' }, { value: 'MT', label: 'MT' }, { value: 'ADET', label: 'ADET' }]} onChange={(v) => updateHam(p.data.key, { hesapBirimi: v ?? null })} /> : null },
+    { headerName: 'Birim Fiyat', field: 'birimFiyat', width: 100, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.birimFiyat} onCommit={(v) => updateHam(p.data.key, { birimFiyat: v ?? 0 })} /> : null },
     { headerName: 'Döviz', field: 'dovizCinsi', width: 80, editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['TRY', ...dovizler.map((d) => d.kod)] } },
-    { headerName: 'Kur', field: 'dovizKuru', width: 90, editable: true, type: 'rightAligned', valueFormatter: (p) => Number(num(p.value)).toFixed(4) },
+    { headerName: 'Kur', field: 'dovizKuru', width: 90, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.dovizKuru} onCommit={(v) => updateHam(p.data.key, { dovizKuru: v ?? 1 })} /> : null },
     { headerName: 'Miktar Bölen', field: 'miktarBolenAktif', width: 95, cellRenderer: (p: any) => p.data ? <label className="!flex !h-full !items-center !justify-center"><input type="checkbox" checked={!!p.data.miktarBolenAktif} onChange={(e) => updateHam(p.data.key, { miktarBolenAktif: e.target.checked })} /></label> : null },
     { headerName: 'Satır Tutarı (TL)', field: 'satirTutari', width: 120, type: 'rightAligned', valueGetter: (p) => hesapHamTutar(p.data as HamSatir), valueFormatter: (p) => fmt(num(p.value)) },
   ], [dovizler, updateHam])
@@ -373,10 +579,10 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
     },
     { headerName: 'Grup Adı', field: 'grupAdi', width: 130 },
     { headerName: 'Açıklama', field: 'aciklama', flex: 1, minWidth: 160, editable: true },
-    { headerName: 'Adet', field: 'adet', width: 80, editable: true, type: 'rightAligned', valueFormatter: (p) => fmt4(num(p.value)) },
-    { headerName: 'Birim Fiyat', field: 'birimFiyat', width: 100, editable: true, type: 'rightAligned', valueFormatter: (p) => fmt4(num(p.value)) },
+    { headerName: 'Adet', field: 'adet', width: 80, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.adet} onCommit={(v) => updateIsc(p.data.key, { adet: v ?? 1 })} /> : null },
+    { headerName: 'Birim Fiyat', field: 'birimFiyat', width: 100, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.birimFiyat} onCommit={(v) => updateIsc(p.data.key, { birimFiyat: v ?? 0 })} /> : null },
     { headerName: 'Döviz', field: 'dovizCinsi', width: 80, editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['TRY', ...dovizler.map((d) => d.kod)] } },
-    { headerName: 'Kur', field: 'dovizKuru', width: 90, editable: true, type: 'rightAligned', valueFormatter: (p) => Number(num(p.value)).toFixed(4) },
+    { headerName: 'Kur', field: 'dovizKuru', width: 90, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.dovizKuru} onCommit={(v) => updateIsc(p.data.key, { dovizKuru: v ?? 1 })} /> : null },
     { headerName: 'Satır Tutarı (TL)', field: 'satirTutari', width: 120, type: 'rightAligned', valueGetter: (p) => hesapIscTutar(p.data as IscSatir), valueFormatter: (p) => fmt(num(p.value)) },
     { headerName: 'Süsleme Kodu', field: 'suslemeKodu', width: 110, editable: true },
   ], [dovizler, updateIsc])
@@ -395,10 +601,10 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
     },
     { headerName: 'Grup Adı', field: 'grupAdi', width: 130 },
     { headerName: 'Açıklama', field: 'aciklama', flex: 1, minWidth: 160, editable: true },
-    { headerName: 'Miktar', field: 'miktar', width: 90, editable: true, type: 'rightAligned', valueFormatter: (p) => fmt4(num(p.value)) },
-    { headerName: 'Birim Fiyat', field: 'birimFiyat', width: 100, editable: true, type: 'rightAligned', valueFormatter: (p) => fmt4(num(p.value)) },
+    { headerName: 'Miktar', field: 'miktar', width: 90, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.miktar} onCommit={(v) => updateGid(p.data.key, { miktar: v ?? 0 })} /> : null },
+    { headerName: 'Birim Fiyat', field: 'birimFiyat', width: 100, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.birimFiyat} onCommit={(v) => updateGid(p.data.key, { birimFiyat: v ?? 0 })} /> : null },
     { headerName: 'Döviz', field: 'dovizCinsi', width: 80, editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['TRY', ...dovizler.map((d) => d.kod)] } },
-    { headerName: 'Kur', field: 'dovizKuru', width: 90, editable: true, type: 'rightAligned', valueFormatter: (p) => Number(num(p.value)).toFixed(4) },
+    { headerName: 'Kur', field: 'dovizKuru', width: 90, type: 'rightAligned', cellRenderer: (p: any) => p.data ? <SayiHucre value={p.data.dovizKuru} onCommit={(v) => updateGid(p.data.key, { dovizKuru: v ?? 1 })} /> : null },
     { headerName: 'Satır Tutarı (TL)', field: 'satirTutari', width: 120, type: 'rightAligned', valueGetter: (p) => hesapGidTutar(p.data as GidSatir), valueFormatter: (p) => fmt(num(p.value)) },
   ], [dovizler, updateGid])
 
@@ -421,17 +627,17 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
                 <div className={alan}><div className={etiket}>Model</div><div className="!w-48"><SearchableMalzemeSelect tip={5} value={modelKod || undefined} onChange={(kod, rec: any) => { const yeniModelId = rec?.id ?? null; setModelKod(kod); setModelId(yeniModelId); setModelAd(rec?.ad ?? ''); if (rec?.ureticiFirmaKodu) setCariKod(rec.ureticiFirmaKodu); if (yeniModelId && yeniModelId !== modelId && hamMaddeler.every(bosHamSatir)) void receteGetir(yeniModelId, true) }} className="!w-full" widthClass="!w-full" /></div></div>
                 <div className={alan}><div className={etiket}>Model Adı</div><Input size="small" value={modelAd} readOnly className={`${input} !bg-gray-50`} /></div>
                 <div className={alan}><div className={etiket}>Cari Hesap</div><div className="!w-48"><SearchableCariSelect value={cariKod || undefined} onChange={(kod, rec: any) => { setCariKod(kod); setCariHesapId(rec?.id ?? null) }} className="!w-full" widthClass="!w-full" /></div></div>
-                <div className={alan}><div className={etiket}>Döviz</div><Select size="small" value={dovizCinsi} onChange={async (v) => { setDovizCinsi(v); const k = await kurGetir(v, tarih); if (k != null) { setHamMaddeler((p) => p.map((s) => s.dovizCinsi === dovizCinsi ? { ...s, dovizCinsi: v, dovizKuru: k } : s)); setIscilikler((p) => p.map((s) => s.dovizCinsi === dovizCinsi ? { ...s, dovizCinsi: v, dovizKuru: k } : s)); setGenelGiderler((p) => p.map((s) => s.dovizCinsi === dovizCinsi ? { ...s, dovizCinsi: v, dovizKuru: k } : s)) } }} options={dovizOpts} className={input} /></div>
-                <div className={alan}><div className={etiket}>Döviz Kuru</div><InputNumber size="small" value={dovizKuru} onChange={(v) => setDovizKuru(num(v) || 1)} min={0} step={0.0001} className={input} /></div>
-                <div className={alan}><div className={etiket}>Verilen Fiyat</div><InputNumber size="small" value={verilenFiyat} onChange={(v) => setVerilenFiyat(num(v))} min={0} className={input} /></div>
+                <div className={alan}><div className={etiket}>Döviz</div><Select size="small" value={dovizCinsi} onChange={baslikDovizDegistir} options={dovizOpts} className={input} /></div>
+                <div className={alan}><div className={etiket}>Döviz Kuru</div><InputNumber size="small" value={dovizKuru} onChange={(v) => setDovizKuru(parseSayi(v as string | number | null) || 1)} min={0} step={0.0001} className={input} /></div>
+                <div className={alan}><div className={etiket}>Verilen Fiyat</div><InputNumber size="small" value={verilenFiyat} onChange={(v) => setVerilenFiyat(parseSayi(v as string | number | null))} min={0} className={input} /></div>
                 <div className={alan}><div className={etiket}>Verilen Fiyat (TL)</div><Input size="small" value={fmt(verilenFiyatTL)} readOnly className={`${input} !bg-gray-50 !text-right`} /></div>
               </div>
               <div className="!space-y-0.5">
                 <div className={alan}><div className={etiket}>Özel Kod</div><Input size="small" value={ozelKod} onChange={(e) => setOzelKod(e.target.value)} className={input} /></div>
                 <div className={alan}><div className={etiket}>Erişim Kodu</div><Input size="small" value={erisimKodu} onChange={(e) => setErisimKodu(e.target.value)} className={input} /></div>
-                <div className={alan}><div className={etiket}>Ürün Gramı</div><InputNumber size="small" value={urunGrami} onChange={(v) => setUrunGrami(v == null ? null : num(v))} className={input} /></div>
-                <div className={alan}><div className={etiket}>Üretim Süresi</div><InputNumber size="small" value={uretimSuresi} onChange={(v) => setUretimSuresi(v == null ? null : num(v))} className={input} /></div>
-                <div className={alan}><div className={etiket}>Üretim Maliyeti</div><InputNumber size="small" value={uretimMaliyeti} onChange={(v) => setUretimMaliyeti(v == null ? null : num(v))} className={input} /></div>
+                <div className={alan}><div className={etiket}>Ürün Gramı</div><InputNumber size="small" value={urunGrami} onChange={(v) => setUrunGrami(v == null ? null : parseSayi(v as string | number))} className={input} /></div>
+                <div className={alan}><div className={etiket}>Üretim Süresi</div><InputNumber size="small" value={uretimSuresi} onChange={(v) => setUretimSuresi(v == null ? null : parseSayi(v as string | number))} className={input} /></div>
+                <div className={alan}><div className={etiket}>Üretim Maliyeti</div><InputNumber size="small" value={uretimMaliyeti} onChange={(v) => setUretimMaliyeti(v == null ? null : parseSayi(v as string | number))} className={input} /></div>
                 <div className={alan}><div className={etiket}>Açıklama</div><Input size="small" value={aciklama} onChange={(e) => setAciklama(e.target.value)} className={input} /></div>
               </div>
             </div>
@@ -448,7 +654,7 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
                     <div key={b.id} className="!flex !items-center !gap-1.5">
                       <span className="!w-10 !text-[#6b7280]">{b.kod}</span>
                       <span className="!flex-1 !text-right">{fmt(b.birim)}</span>
-                      <InputNumber size="small" min={0} max={100} value={bedenPaylari[b.id] ?? null} onChange={(v) => setBedenPaylari((p) => ({ ...p, [b.id]: num(v) }))} className="!w-16" />
+                      <InputNumber size="small" min={0} max={100} value={bedenPaylari[b.id] ?? null} onChange={(v) => setBedenPaylari((p) => ({ ...p, [b.id]: parseSayi(v as string | number | null) }))} className="!w-16" />
                       <span className="!w-16 !text-right">{b.pay > 0 ? fmt(b.agirlikli) : '-'}</span>
                     </div>
                   ))}
@@ -482,15 +688,15 @@ export default function ModelMaliyetCalismaKarti({ id: propId, initialData, onCl
               <Button size="small" type="dashed" icon={<PlusOutlined />} onClick={() => setHamMaddeler((p) => [...p, bosHam(dovizCinsi, dovizKuru)])} className="!text-[12px]">Satır Ekle</Button>
             </div>
           </div>
-          <div style={{ height: 220 }}><DataGrid rowData={hamMaddeler} columnDefs={hamCols} domLayout="normal" storageKey="maliyetHamMadde" getRowId={(p: any) => p.data.key} onCellValueChanged={onCellChangeKur} /></div>
+          <div style={{ height: 220 }}><DataGrid rowData={hamMaddeler} columnDefs={hamCols} domLayout="normal" storageKey="maliyetHamMadde" getRowId={(p: any) => p.data.key} onCellValueChanged={(e: any) => hucreDegisti('ham', e)} /></div>
         </div>
         <div className="!border !border-gray-200 !rounded-sm !p-2">
-          <div className="!flex !items-center !justify-between !mb-1"><div className={bolumBaslik}>İşçilik Maliyeti</div><Button size="small" type="dashed" icon={<PlusOutlined />} onClick={() => setIscilikler((p) => [...p, bosIsc(dovizCinsi, dovizKuru)])} className="!text-[12px]">Satır Ekle</Button></div>
-          <div style={{ height: 180 }}><DataGrid rowData={iscilikler} columnDefs={iscCols} domLayout="normal" storageKey="maliyetIscilik" getRowId={(p: any) => p.data.key} onCellValueChanged={onCellChangeKur} /></div>
+          <div className="!flex !items-center !justify-between !mb-1"><div className={bolumBaslik}>İşçilik Maliyeti</div><div className="!flex !gap-1"><Button size="small" type="dashed" icon={<DownloadOutlined />} onClick={nakisGetir} className="!text-[12px]">Nakışları Getir</Button><Button size="small" type="dashed" icon={<PlusOutlined />} onClick={() => setIscilikler((p) => [...p, bosIsc(dovizCinsi, dovizKuru)])} className="!text-[12px]">Satır Ekle</Button></div></div>
+          <div style={{ height: 180 }}><DataGrid rowData={iscilikler} columnDefs={iscCols} domLayout="normal" storageKey="maliyetIscilik" getRowId={(p: any) => p.data.key} onCellValueChanged={(e: any) => hucreDegisti('isc', e)} /></div>
         </div>
         <div className="!border !border-gray-200 !rounded-sm !p-2">
           <div className="!flex !items-center !justify-between !mb-1"><div className={bolumBaslik}>Genel Giderler</div><Button size="small" type="dashed" icon={<PlusOutlined />} onClick={() => setGenelGiderler((p) => [...p, bosGid(dovizCinsi, dovizKuru)])} className="!text-[12px]">Satır Ekle</Button></div>
-          <div style={{ height: 180 }}><DataGrid rowData={genelGiderler} columnDefs={gidCols} domLayout="normal" storageKey="maliyetGenelGider" getRowId={(p: any) => p.data.key} onCellValueChanged={onCellChangeKur} /></div>
+          <div style={{ height: 180 }}><DataGrid rowData={genelGiderler} columnDefs={gidCols} domLayout="normal" storageKey="maliyetGenelGider" getRowId={(p: any) => p.data.key} onCellValueChanged={(e: any) => hucreDegisti('gid', e)} /></div>
         </div>
       </div>
     </div>
