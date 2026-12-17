@@ -1100,18 +1100,19 @@ export class TedarikService {
       const birim = r.birim || 'adet'
       const malzemeId = r.malzemeId ?? null
       const gereken = Number(r.gerekenMiktar) || 0
+      const renkId = r.varyant1RenkId ?? null
       let freeStok = 0
       if (malzemeId != null) {
-        const fk = `${malzemeId}|${birim}`
-        if (!freeCache.has(fk)) freeCache.set(fk, await this.serbestMalzeme(malzemeId, birim))
+        const fk = `${malzemeId}|${birim}|${renkId ?? 0}`
+        if (!freeCache.has(fk)) freeCache.set(fk, await this.serbestMalzeme(malzemeId, birim, renkId))
         freeStok = freeCache.get(fk) ?? 0
       }
       let tahsisEdilen = 0
       const sk = r.siparisKalemId ?? null
       if (malzemeId != null && sk != null) {
-        const tk = `${sk}|${malzemeId}|${birim}`
+        const tk = `${sk}|${malzemeId}|${birim}|${renkId ?? 0}`
         if (!tahsisCache.has(tk))
-          tahsisCache.set(tk, await this.siparisKalemTahsisli(sk, malzemeId, birim))
+          tahsisCache.set(tk, await this.siparisKalemTahsisli(sk, malzemeId, birim, renkId))
         tahsisEdilen = tahsisCache.get(tk) ?? 0
       }
       const acikMiktar = this.yuvarla(Math.max(0, gereken - tahsisEdilen))
@@ -1739,11 +1740,15 @@ export class TedarikService {
   }
 
   // Aksesuar için: malzemenin serbest (hiçbir siparişe bağlı olmayan) stoğu.
-  // Renk gözetilmez — kullanıcı kararı: aksesuarda renk varyantı tahsis/stok hesabında etkili değil
-  // (RULES.md #4: miktar Decimal(18,4) üzerinden okunur). Bu erişim `serbestHam`'dan farklı olarak
-  // `varyant1_renk_id IS NULL` filtresi UYGULAMAZ.
-  private async serbestMalzeme(malzemeId: number, birim: string) {
+  // Renk bazlıdır: satırın rengi + renksiz (NULL) ortak havuz sayılır; başka renklerin
+  // stoğu bu satıra sayılmaz (miktar Decimal(18,4) üzerinden, RULES.md #4).
+  // Tahsis de aynı renk (+ NULL) ile süzülür.
+  private async serbestMalzeme(malzemeId: number, birim: string, renkId: number | null) {
     const qty = this.stokMiktarIfadesi(birim, 'ik2')
+    const renkFiltresi =
+      renkId != null
+        ? `(ik2.varyant1_renk_id = ${Number(renkId)} OR ik2.varyant1_renk_id IS NULL)`
+        : `ik2.varyant1_renk_id IS NULL`
     const rows = await this.prisma.$queryRawUnsafe<{ toplam: unknown; bagli: unknown }[]>(`
       SELECT
         SUM(CASE WHEN i2.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI} THEN ${qty}
@@ -1755,9 +1760,13 @@ export class TedarikService {
       WHERE i2.tamamlandi = 1
         AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
         AND ik2.malzeme_id = ${malzemeId}
+        AND ${renkFiltresi}
     `)
     const tahsis = await this.prisma.stokTahsis.aggregate({
-      where: { malzemeId },
+      where: {
+        malzemeId,
+        ...(renkId != null ? { OR: [{ renkId }, { renkId: null }] } : { renkId: null }),
+      },
       _sum: { miktar: true },
     })
     const toplam = Number(rows[0]?.toplam) || 0
@@ -1769,8 +1778,8 @@ export class TedarikService {
   // Aksesuar için: bir sipariş kaleminin bu malzemeden bağlı miktarı.
   // İki kaynak toplanır: tamamlanmış siparişe bağlı giriş satırları (siparis_kalem_id = X)
   // ve StokTahsis üzerinden bu sipariş kalemine elle tahsis edilen miktarlar.
-  // Renk gözetilmez (aksesuar kararı).
-  private async siparisKalemTahsisli(siparisKalemId: number, malzemeId: number, birim: string) {
+  // Tahsis, satırın rengi (+ NULL) ile süzülür.
+  private async siparisKalemTahsisli(siparisKalemId: number, malzemeId: number, birim: string, renkId: number | null) {
     const qty = this.stokMiktarIfadesi(birim, 'ik3')
     const rows = await this.prisma.$queryRawUnsafe<{ bagli: unknown }[]>(`
       SELECT ISNULL(SUM(${qty}), 0) AS bagli
@@ -1782,7 +1791,11 @@ export class TedarikService {
         AND ik3.siparis_kalem_id = ${siparisKalemId}
     `)
     const tahsis = await this.prisma.stokTahsis.aggregate({
-      where: { siparisKalemId, malzemeId },
+      where: {
+        siparisKalemId,
+        malzemeId,
+        ...(renkId != null ? { OR: [{ renkId }, { renkId: null }] } : { renkId: null }),
+      },
       _sum: { miktar: true },
     })
     return this.yuvarla((Number(rows[0]?.bagli) || 0) + Number(tahsis._sum.miktar ?? 0))

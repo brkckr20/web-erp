@@ -147,6 +147,8 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
     if (turData?.ad?.trim()) parts.push(turData.ad.trim())
     if (form.grm2 != null) parts.push(`${form.grm2} gr/m2`)
     if (form.ebat?.trim()) parts.push(form.ebat.trim())
+    if (form.en != null) parts.push(`En ${form.en}`)
+    if (form.boy != null) parts.push(`Boy ${form.boy}`)
     if (form.iplikBoyali) parts.push('İpliği Boyalı')
     if (form.organik) parts.push('Organik')
     return parts.join(' ').replace(/\s+/g, ' ').trim()
@@ -156,7 +158,7 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
     if (adManuelRef.current) return
     const yeni = kumasAdiUret()
     setForm((prev) => (prev.ad === yeni ? prev : { ...prev, ad: yeni }))
-  }, [seciliNumarator?.ad, turData?.ad, form.grm2, form.ebat, form.iplikBoyali, form.organik])
+  }, [seciliNumarator?.ad, turData?.ad, form.grm2, form.ebat, form.en, form.boy, form.iplikBoyali, form.organik])
 
   useEffect(() => {
     if (kod) {

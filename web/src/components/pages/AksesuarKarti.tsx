@@ -48,6 +48,37 @@ const emptyData: AksesuarFormData = {
   model: null,
 }
 
+const TIP_ALANLARI: Record<string, string[]> = {
+  'Ara Karton': ['cinsi', 'ebat', 'marka'],
+  'Askı': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1'],
+  'Çıt Çıt': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'ozellik1', 'ozellik2', 'marka'],
+  'Dantel': ['cinsi', 'desenKodu', 'ebat'],
+  'Ekstrafor': ['cinsi', 'renk', 'ozellik1', 'ebat'],
+  'Fermuar': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'ozellik1', 'ozellik2', 'ozellik3'],
+  'Genel': ['cinsi', 'ebat', 'renk', 'ozellik1'],
+  'Grogren': ['cinsi', 'renk', 'ebat', 'ozellik1'],
+  'Kordon': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ozellik3'],
+  'Kursör': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ureticiKodu'],
+  'Etiket': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'derece', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
+  'Paket Kartı': ['cinsi', 'renk', 'ureticiKodu', 'ebat', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
+  'Kapaklı Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'kapak', 'micron', 'adetAgirlik', 'ozellik1', 'ozellik2'],
+  'Koli': ['ebat', 'ozellik1'],
+  'Kutu': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
+  'Lastik': ['cinsi', 'ebat', 'renk', 'ozellik1'],
+  'Ponpon': ['cinsi', 'ebat'],
+  'Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'renk', 'ozellik1', 'ozellik2', 'micron', 'adetAgirlik'],
+  'Püskül': ['cinsi', 'ebat'],
+  'Pvc Çanta': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'micron'],
+  'Saçak': ['cinsi', 'ebat', 'model'],
+  'Saten Kurdela': ['cinsi', 'ebat', 'renk', 'ozellik1'],
+  'Sticker': ['cinsi', 'ebat', 'renk', 'marka', 'ozellik1', 'ozellik2', 'ozellik3'],
+}
+const VARSAYILAN_TIP_ALANLARI = ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1']
+const normalizeTipAd = (ad: string) => ad.trim().toLocaleLowerCase('tr')
+const TIP_ALANLARI_NORMALIZE = Object.fromEntries(
+  Object.entries(TIP_ALANLARI).map(([ad, alanlar]) => [normalizeTipAd(ad), alanlar]),
+)
+
 const tabClass =
   '!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 ' +
   '[&_.ant-tabs-body-holder]:!flex [&_.ant-tabs-body-holder]:!flex-col [&_.ant-tabs-body-holder]:!flex-1 [&_.ant-tabs-body-holder]:!min-h-0 ' +
@@ -192,14 +223,39 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
     }
   }, [selectedTipId, tipList, numaratorlar])
 
-  useEffect(() => {
-    if (!id && (form.cinsi || form.renk || form.ebat || form.desenKodu || form.ureticiUrunKodu || markaAd || form.ozellik1 || form.ozellik2 || form.ozellik3 || form.ozellik4 || form.derece || form.enOlcu || form.boyOlcu || form.kapak || form.micron || form.model)) {
-      const parts = [tipAd, form.cinsi, form.desenKodu, form.renk, form.ebat, form.ureticiUrunKodu, markaAd, form.ozellik1, form.ozellik2, form.ozellik3, form.ozellik4, form.derece, form.enOlcu, form.boyOlcu, form.kapak, form.micron, form.model].filter(Boolean)
-      if (parts.length > 1) {
-        set('ad', parts.join(' '))
-      }
+  const tipAd = tipList.find((t) => t.id === (selectedTipId ?? form.aksesuarTipiId))?.ad ?? ''
+  const fields = useMemo(
+    () => TIP_ALANLARI_NORMALIZE[normalizeTipAd(tipAd)] ?? VARSAYILAN_TIP_ALANLARI,
+    [tipAd],
+  )
+
+  const adParcalari = useMemo(() => {
+    const degerler: Record<string, string | number | null | undefined> = {
+      cinsi: form.cinsi,
+      renk: form.renk,
+      ebat: form.ebat,
+      desenKodu: form.desenKodu,
+      ureticiKodu: form.ureticiUrunKodu,
+      marka: markaAd,
+      ozellik1: form.ozellik1,
+      ozellik2: form.ozellik2,
+      ozellik3: form.ozellik3,
+      ozellik4: form.ozellik4,
+      derece: form.derece,
+      enOlcu: form.enOlcu,
+      boyOlcu: form.boyOlcu,
+      kapak: form.kapak,
+      micron: form.micron,
+      adetAgirlik: form.adetAgirlik,
+      model: form.model,
     }
-  }, [form.cinsi, form.desenKodu, form.renk, form.ebat, form.ureticiUrunKodu, markaAd, form.ozellik1, form.ozellik2, form.ozellik3, form.ozellik4, form.derece, form.enOlcu, form.boyOlcu, form.kapak, form.micron, form.model])
+    return [tipAd, ...fields.map((f) => degerler[f])].filter(Boolean) as string[]
+  }, [tipAd, fields, form.cinsi, form.renk, form.ebat, form.desenKodu, form.ureticiUrunKodu, markaAd, form.ozellik1, form.ozellik2, form.ozellik3, form.ozellik4, form.derece, form.enOlcu, form.boyOlcu, form.kapak, form.micron, form.adetAgirlik, form.model])
+
+  useEffect(() => {
+    if (id) return
+    if (adParcalari.length > 1) set('ad', adParcalari.join(' '))
+  }, [adParcalari, id])
 
   const loadByKod = useCallback(async (k: string) => {
     setLoading(true)
@@ -422,39 +478,6 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
     onNext: handleNext,
     onDelete: handleSil,
   })
-
-  const tipAd = tipList.find((t) => t.id === (selectedTipId ?? form.aksesuarTipiId))?.ad ?? ''
-
-  const tipFields: Record<string, string[]> = {
-    'Ara Karton': ['cinsi', 'ebat', 'marka'],
-    'Askı': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1'],
-    'Çıt Çıt': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'ozellik1', 'ozellik2', 'marka'],
-    'Dantel': ['cinsi', 'desenKodu', 'ebat'],
-    'Ekstrafor': ['cinsi', 'renk', 'ozellik1', 'ebat'],
-    'Fermuar': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'ozellik1', 'ozellik2', 'ozellik3'],
-    'Genel': ['cinsi', 'ebat', 'renk', 'ozellik1'],
-    'Grogren': ['cinsi', 'renk', 'ebat', 'ozellik1'],
-    'Kordon': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ozellik3'],
-    'Kursör': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ureticiKodu'],
-    'Etiket': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'derece', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
-    'Paket Kartı': ['cinsi', 'renk', 'ureticiKodu', 'ebat', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
-    'Kapaklı Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'kapak', 'micron', 'adetAgirlik', 'ozellik1', 'ozellik2'],
-    'Koli': ['ebat', 'ozellik1'],
-    'Kutu': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
-    'Lastik': ['cinsi', 'ebat', 'renk', 'ozellik1'],
-    'Ponpon': ['cinsi', 'ebat'],
-    'Poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'renk', 'ozellik1', 'ozellik2', 'micron', 'adetAgirlik'],
-    'Püskül': ['cinsi', 'ebat'],
-    'Pvc Çanta': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'micron'],
-    'Saçak': ['cinsi', 'ebat', 'model'],
-    'Saten Kurdela': ['cinsi', 'ebat', 'renk', 'ozellik1'],
-    'Sticker': ['cinsi', 'ebat', 'renk', 'marka', 'ozellik1', 'ozellik2', 'ozellik3'],
-  }
-  const normalizeTipAd = (ad: string) => ad.trim().toLocaleLowerCase('tr')
-  const tipFieldsNormalize = Object.fromEntries(
-    Object.entries(tipFields).map(([ad, alanlar]) => [normalizeTipAd(ad), alanlar]),
-  )
-  const fields = tipFieldsNormalize[normalizeTipAd(tipAd)] ?? ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1']
 
   // Poşet birim ağırlığı: EN × BOY × MİKRON / 1000 (canlı önizleme; kayıttan sonra ekrana düşer).
   const birimAgirlik = useMemo(() => {

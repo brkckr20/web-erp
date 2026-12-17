@@ -39,9 +39,9 @@ export const MODUL_ACIKLAMALARI: Record<string, string> = {
 }
 
 const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
-  'stok/kumas-kartlari': { aciklama: 'Kumaş malzeme kartları; kumaş grup, özellik, beden ve fiyat bilgileri.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir.' },
+  'stok/kumas-kartlari': { aciklama: 'Kumaş malzeme kartları; kumaş grup, özellik, beden ve fiyat bilgileri.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir. Kumaş adı seçilen özelliklerden sırayla üretilir (numaratör adı, tür, gr/m2, ebat, en, boy, ipliği boyalı, organik); maliyet grubu ve hesap birimi isimde yer almaz.' },
   'stok/iplik-kartlari': { aciklama: 'İplik malzeme kartları; özellik ve tedarik bilgileri.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir.' },
-  'stok/aksesuar-kartlari': { aciklama: 'Aksesuar malzeme kartları.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir.' },
+  'stok/aksesuar-kartlari': { aciklama: 'Aksesuar malzeme kartları.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir. Aksesuar adı tip adı + tipin alan sırasına göre üretilir (ör. Çıt Çıt: cinsi, renk, ebat, üretici kodu, özellikler, marka); hesap birimi ve maliyet grubu isimde yer almaz.' },
   'stok/aksesuar-tipi-kartlari': { aciklama: 'Aksesuar tiplerinin tanımlandığı ekran.' },
   'stok/malzeme-kartlari': { aciklama: 'Genel malzeme kartları; birim, beden ve özellik kodlaması.' },
   'stok/mamul-kartlari': { aciklama: 'Mamul kartları ve renk/beden varyantları (barkod üretimi dahil).' },
@@ -80,7 +80,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'siparis/aksesuar-tedarik': { aciklama: 'Aksesuar tedarik ihtiyaç ve karşılama ekranı.' },
   'siparis/kumas-planlama': { aciklama: 'Kumaş tedarik planlama.' },
   'siparis/iplik-planlama': { aciklama: 'İplik tedarik planlama.' },
-  'siparis/aksesuar-planlama': { aciklama: 'Aksesuar tedarik planlama.' },
+  'siparis/aksesuar-planlama': { aciklama: 'Aksesuar tedarik planlama.', detay: 'Free Stok ve Tahsisli renk bazlı hesaplanır: satırın rengi + renksiz (NULL) ortak stok havuzu; diğer renklerin stoğu sayılmaz.' },
   'siparis/kesim-emri': { aciklama: 'Kesim kartı; pastal, beden planı, kumaş tüketimi ve fire.', detay: 'Sipariş renk/beden planından kesim yapılır; kumaş tüketimi ve fire oranı hesaplanır, kesim sonucu üretime aktarılır.' },
   'siparis/iade-talepleri': { aciklama: 'İade talepleri ve onay durumları.' },
   'siparis/uretim-hareket': { aciklama: 'Üretim hareket fişleri; rota operasyonlarına göre giden/gelen adet.', detay: 'Her operasyon için giden/gelen miktar, kalite ve birim fiyat kaydedilir; hizmet sevki irsaliye kalemine bağlanır. Hareket listesi tarih aralığına göre filtrelenebilir ve kolon başlıkları sürüklenerek genişletilebilir.' },
