@@ -22,6 +22,8 @@ export class CreateDepoDto {
   ulke?: string
   sehir?: string
   ilce?: string
+  ilId?: number | null
+  ilceId?: number | null
   telefon?: string
   faks?: string
   eposta?: string

@@ -6,6 +6,8 @@ export class CreateCariHesapAdresDto {
   ulke?: string
   sehir?: string
   ilce?: string
+  ilId?: number | null
+  ilceId?: number | null
   mahalle?: string
   ozelKod?: string
   telefon?: string

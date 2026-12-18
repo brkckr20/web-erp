@@ -470,6 +470,18 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
 
   const handleKaydet = async () => {
     if (!model) return
+    const eksikVaryantliAksesuarlar = aksesuarKalemler.filter(
+      (k) => (k.renkIds?.length ?? 0) > 0 && !String(k.variant1 ?? '').trim(),
+    )
+    if (eksikVaryantliAksesuarlar.length > 0) {
+      const etiketler = eksikVaryantliAksesuarlar
+        .map((k) => [k.aksesuarKodu, k.aksesuarAdi].filter(Boolean).join(' - ') || 'Aksesuar satırı')
+        .join(', ')
+      message.warning(
+        `Renk seçimi yapılan aksesuar satırlarında Varyant-1 (kumaş grubu) seçimi zorunludur: ${etiketler}. Lütfen Varyant-1 seçin veya renk seçimini kaldırın.`,
+      )
+      return
+    }
     setSaving(true)
     try {
       let currentId = model.id

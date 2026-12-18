@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
-import { CreateSirketDto, UpdateSirketDto } from './dto/create-sirket.dto'
+import { CreateSirketDto, SirketAdresDto, UpdateSirketDto } from './dto/create-sirket.dto'
+import { ilIlceAdlari } from '../il/adres-il-ilce.util'
 
 const include = {
   adresler: { orderBy: { sira: 'asc' as const } },
@@ -22,12 +23,29 @@ export class SirketService {
     return item
   }
 
-  create(dto: CreateSirketDto) {
+  // FK seçilmişse il/ilçe adlarını metin kolonlarına da yazar (geriye dönük uyumluluk).
+  private async adresleriCoz(adresler?: SirketAdresDto[]) {
+    if (!adresler?.length) return adresler
+    const sonuc: SirketAdresDto[] = []
+    for (const a of adresler) {
+      const { ilId, ilceId, ...rest } = a
+      const adlar = await ilIlceAdlari(this.prisma, ilId, ilceId)
+      sonuc.push({
+        ...rest,
+        ...(ilId !== undefined ? { ilId, il: adlar.ilAd } : {}),
+        ...(ilceId !== undefined ? { ilceId, ilce: adlar.ilceAd } : {}),
+      })
+    }
+    return sonuc
+  }
+
+  async create(dto: CreateSirketDto) {
     const { adresler, webler, ibanlar, ...sirket } = dto
+    const cozulenAdresler = await this.adresleriCoz(adresler)
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.sirket.create({ data: sirket })
-      if (adresler?.length) {
-        for (const [i, a] of adresler.entries()) {
+      if (cozulenAdresler?.length) {
+        for (const [i, a] of cozulenAdresler.entries()) {
           const { id: _id, ...rest } = a
           await tx.sirketAdres.create({ data: { ...rest, sira: rest.sira ?? i, sirketId: created.id } })
         }
@@ -51,11 +69,12 @@ export class SirketService {
   async update(id: number, dto: UpdateSirketDto) {
     await this.findOne(id)
     const { adresler, webler, ibanlar, ...sirket } = dto
+    const cozulenAdresler = Array.isArray(adresler) ? await this.adresleriCoz(adresler) : adresler
     return this.prisma.$transaction(async (tx) => {
       await tx.sirket.update({ where: { id }, data: sirket })
-      if (Array.isArray(adresler)) {
+      if (Array.isArray(cozulenAdresler)) {
         await tx.sirketAdres.deleteMany({ where: { sirketId: id } })
-        for (const [i, a] of adresler.entries()) {
+        for (const [i, a] of cozulenAdresler.entries()) {
           const { id: _id, ...rest } = a
           await tx.sirketAdres.create({ data: { ...rest, sira: rest.sira ?? i, sirketId: id } })
         }

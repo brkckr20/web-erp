@@ -25,6 +25,8 @@ export interface Depo {
   ulke: string | null
   sehir: string | null
   ilce: string | null
+  ilId: number | null
+  ilceId: number | null
   telefon: string | null
   faks: string | null
   eposta: string | null

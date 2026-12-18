@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Button, Table, Modal, Input, Select, Switch, Tag, Space, App } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons'
 import { cariHesapApi, type CariHesapAdres, type CariHesapAdresFormData } from '@/lib/cari-hesap-api'
+import { ilApi, ilceApi, type Il, type Ilce } from '@/lib/il-api'
 
 const adresTipiOptions = [
   { value: 'İş Adresi', label: 'İş Adresi' },
@@ -19,6 +20,8 @@ const emptyAdres: CariHesapAdresFormData = {
   ulke: 'Türkiye',
   sehir: '',
   ilce: '',
+  ilId: null,
+  ilceId: null,
   mahalle: '',
   ozelKod: '',
   telefon: '',
@@ -37,6 +40,8 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
   const [editing, setEditing] = useState<CariHesapAdres | null>(null)
   const [form, setForm] = useState<CariHesapAdresFormData>(emptyAdres)
   const [saving, setSaving] = useState(false)
+  const [iller, setIller] = useState<Il[]>([])
+  const [ilceler, setIlceler] = useState<Ilce[]>([])
 
   const yukle = useCallback(async () => {
     if (!cariId) {
@@ -57,6 +62,29 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
     yukle()
   }, [yukle])
 
+  useEffect(() => {
+    ilApi.list().then(setIller).catch(() => setIller([]))
+  }, [])
+
+  useEffect(() => {
+    if (!modalOpen || form.ilId == null) {
+      setIlceler([])
+      return
+    }
+    let iptal = false
+    ilceApi
+      .list(form.ilId)
+      .then((list) => {
+        if (!iptal) setIlceler(list)
+      })
+      .catch(() => {
+        if (!iptal) setIlceler([])
+      })
+    return () => {
+      iptal = true
+    }
+  }, [form.ilId, modalOpen])
+
   const set = <K extends keyof CariHesapAdresFormData>(key: K, value: CariHesapAdresFormData[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }))
 
@@ -76,6 +104,8 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
       ulke: kayit.ulke ?? '',
       sehir: kayit.sehir ?? '',
       ilce: kayit.ilce ?? '',
+      ilId: kayit.ilId ?? null,
+      ilceId: kayit.ilceId ?? null,
       mahalle: kayit.mahalle ?? '',
       ozelKod: kayit.ozelKod ?? '',
       telefon: kayit.telefon ?? '',
@@ -222,10 +252,43 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
             <Input size="small" value={form.ulke ?? ''} onChange={(e) => set('ulke', e.target.value)} className="!text-[11px]" />
           </AdresField>
           <AdresField label="Şehir">
-            <Input size="small" value={form.sehir ?? ''} onChange={(e) => set('sehir', e.target.value)} className="!text-[11px]" />
+            <Select
+              size="small"
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={form.sehir || 'Şehir seçiniz'}
+              value={form.ilId ?? undefined}
+              options={iller.map((i) => ({ value: i.id, label: i.ad }))}
+              onChange={(v) => {
+                const il = iller.find((i) => i.id === v)
+                setForm((prev) => ({
+                  ...prev,
+                  ilId: v ?? null,
+                  sehir: il?.ad ?? '',
+                  ilceId: null,
+                  ilce: '',
+                }))
+              }}
+              className="!w-full !text-[11px]"
+            />
           </AdresField>
           <AdresField label="İlçe">
-            <Input size="small" value={form.ilce ?? ''} onChange={(e) => set('ilce', e.target.value)} className="!text-[11px]" />
+            <Select
+              size="small"
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={form.ilce || 'İlçe seçiniz'}
+              value={form.ilceId ?? undefined}
+              disabled={!form.ilId}
+              options={ilceler.map((i) => ({ value: i.id, label: i.ad }))}
+              onChange={(v) => {
+                const ilce = ilceler.find((i) => i.id === v)
+                setForm((prev) => ({ ...prev, ilceId: v ?? null, ilce: ilce?.ad ?? '' }))
+              }}
+              className="!w-full !text-[11px]"
+            />
           </AdresField>
           <AdresField label="Mahalle">
             <Input size="small" value={form.mahalle ?? ''} onChange={(e) => set('mahalle', e.target.value)} className="!text-[11px]" />

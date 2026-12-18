@@ -7,6 +7,7 @@ import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolb
 import { useKirli } from '@/lib/kirli'
 import { depoApi } from '@/lib/depo-api'
 import type { Depo, CreateDepo } from '@/lib/depo-api'
+import { ilApi, ilceApi, type Il, type Ilce } from '@/lib/il-api'
 
 const emptyData: CreateDepo = {
   kod: '',
@@ -32,6 +33,8 @@ const emptyData: CreateDepo = {
   ulke: '',
   sehir: '',
   ilce: '',
+  ilId: null,
+  ilceId: null,
   telefon: '',
   faks: '',
   eposta: '',
@@ -52,8 +55,33 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
   const [id, setId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [iller, setIller] = useState<Il[]>([])
+  const [ilceler, setIlceler] = useState<Ilce[]>([])
   const { kirli, temizle } = useKirli([form])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
+
+  useEffect(() => {
+    ilApi.list().then(setIller).catch(() => setIller([]))
+  }, [])
+
+  useEffect(() => {
+    if (form.ilId == null) {
+      setIlceler([])
+      return
+    }
+    let iptal = false
+    ilceApi
+      .list(form.ilId)
+      .then((list) => {
+        if (!iptal) setIlceler(list)
+      })
+      .catch(() => {
+        if (!iptal) setIlceler([])
+      })
+    return () => {
+      iptal = true
+    }
+  }, [form.ilId])
 
   useEffect(() => {
     if (kod) {
@@ -93,6 +121,8 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
         ulke: data.ulke ?? '',
         sehir: data.sehir ?? '',
         ilce: data.ilce ?? '',
+        ilId: data.ilId ?? null,
+        ilceId: data.ilceId ?? null,
         telefon: data.telefon ?? '',
         faks: data.faks ?? '',
         eposta: data.eposta ?? '',
@@ -340,10 +370,43 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
                             <Input size="small" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />} value={form.ulke} onChange={(e) => set('ulke', e.target.value)} className="!text-[11px]" />
                           </FormField>
                           <FormField label="Şehir">
-                            <Input size="small" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />} value={form.sehir} onChange={(e) => set('sehir', e.target.value)} className="!text-[11px]" />
+                            <Select
+                              size="small"
+                              showSearch
+                              allowClear
+                              optionFilterProp="label"
+                              placeholder={form.sehir || 'Şehir seçiniz'}
+                              value={form.ilId ?? undefined}
+                              options={iller.map((i) => ({ value: i.id, label: i.ad }))}
+                              onChange={(v) => {
+                                const il = iller.find((i) => i.id === v)
+                                setForm((prev) => ({
+                                  ...prev,
+                                  ilId: v ?? null,
+                                  sehir: il?.ad ?? '',
+                                  ilceId: null,
+                                  ilce: '',
+                                }))
+                              }}
+                              className="!w-full !text-[11px]"
+                            />
                           </FormField>
                           <FormField label="İlçe">
-                            <Input size="small" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />} value={form.ilce} onChange={(e) => set('ilce', e.target.value)} className="!text-[11px]" />
+                            <Select
+                              size="small"
+                              showSearch
+                              allowClear
+                              optionFilterProp="label"
+                              placeholder={form.ilce || 'İlçe seçiniz'}
+                              value={form.ilceId ?? undefined}
+                              disabled={!form.ilId}
+                              options={ilceler.map((i) => ({ value: i.id, label: i.ad }))}
+                              onChange={(v) => {
+                                const ilce = ilceler.find((i) => i.id === v)
+                                setForm((prev) => ({ ...prev, ilceId: v ?? null, ilce: ilce?.ad ?? '' }))
+                              }}
+                              className="!w-full !text-[11px]"
+                            />
                           </FormField>
                         </div>
                       </div>

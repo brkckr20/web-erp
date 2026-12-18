@@ -322,6 +322,13 @@ export const modules: Module[] = [
     icon: '⚙️',
     categories: [
       {
+        title: 'Tanımlar',
+        items: [
+          { key: 'il-tanimlari', label: 'İl Tanımları' },
+          { key: 'ilce-tanimlari', label: 'İlçe Tanımları' },
+        ],
+      },
+      {
         title: 'Sistem',
         items: [
           { key: 'kullanici-tanimlari', label: 'Kullanıcı Tanımları', isForm: true },

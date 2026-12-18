@@ -5,6 +5,7 @@ import { CreateCariHesapDto } from './dto/create-cari-hesap.dto'
 import { UpdateCariHesapDto } from './dto/update-cari-hesap.dto'
 import { CreateCariHesapAdresDto } from './dto/create-cari-hesap-adres.dto'
 import { UpdateCariHesapAdresDto } from './dto/update-cari-hesap-adres.dto'
+import { ilIlceAdlari } from '../il/adres-il-ilce.util'
 
 @Injectable()
 export class CariHesapService {
@@ -265,31 +266,44 @@ export class CariHesapService {
     return String(max + 1).padStart(3, '0')
   }
 
+  // FK seçilmişse il/ilçe adlarını metin kolonlarına da yazar (geriye dönük uyumluluk).
+  private async adresVerisi(dto: CreateCariHesapAdresDto | UpdateCariHesapAdresDto) {
+    const { ilId, ilceId, ...rest } = dto
+    const adlar = await ilIlceAdlari(this.prisma, ilId, ilceId)
+    return {
+      ...rest,
+      ...(ilId !== undefined ? { ilId, sehir: adlar.ilAd } : {}),
+      ...(ilceId !== undefined ? { ilceId, ilce: adlar.ilceAd } : {}),
+    }
+  }
+
   async adresEkle(cariHesapId: number, dto: CreateCariHesapAdresDto) {
     await this.findOne(cariHesapId)
+    const veri = await this.adresVerisi(dto)
     const kod = await this.sonrakiAdresKodu(cariHesapId)
     return this.prisma.$transaction(async (tx) => {
       const sayi = await tx.cariHesapAdres.count({ where: { cariHesapId } })
       // Carinin ilk adresi otomatik varsayılan olur.
-      const varsayilan = sayi === 0 ? true : (dto.varsayilan ?? false)
+      const varsayilan = sayi === 0 ? true : (veri.varsayilan ?? false)
       if (varsayilan) {
         await tx.cariHesapAdres.updateMany({ where: { cariHesapId }, data: { varsayilan: false } })
       }
-      return tx.cariHesapAdres.create({ data: { ...dto, kod, varsayilan, cariHesapId } })
+      return tx.cariHesapAdres.create({ data: { ...veri, kod, varsayilan, cariHesapId } })
     })
   }
 
   async adresGuncelle(adresId: number, dto: UpdateCariHesapAdresDto) {
     const mevcut = await this.prisma.cariHesapAdres.findUnique({ where: { id: adresId } })
     if (!mevcut) throw new NotFoundException('Adres bulunamadı')
+    const veri = await this.adresVerisi(dto)
     return this.prisma.$transaction(async (tx) => {
-      if (dto.varsayilan) {
+      if (veri.varsayilan) {
         await tx.cariHesapAdres.updateMany({
           where: { cariHesapId: mevcut.cariHesapId, id: { not: adresId } },
           data: { varsayilan: false },
         })
       }
-      return tx.cariHesapAdres.update({ where: { id: adresId }, data: dto })
+      return tx.cariHesapAdres.update({ where: { id: adresId }, data: veri })
     })
   }
 

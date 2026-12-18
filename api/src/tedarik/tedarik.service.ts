@@ -266,6 +266,15 @@ export class TedarikService {
     const kalemId = params.kalemId ? Number(params.kalemId) : null
     const tip = params.tip ?? 'aksesuar'
     const receteTip = tip === 'iplik' ? 3 : 4
+    // Aksesuarda model kartındaki renk seçimleri (recete_kalem_renk) esas alınır:
+    // seçim varsa yalnızca siparişin o kumaş grubundaki rengi seçimlerden biriyse hesaplanır.
+    const aksesuarRenkFiltresi =
+      tip === 'aksesuar'
+        ? Prisma.sql`AND (
+            NOT EXISTS (SELECT 1 FROM recete_kalem_renk rr WHERE rr.recete_kalem_id = rk.id)
+            OR EXISTS (SELECT 1 FROM recete_kalem_renk rr WHERE rr.recete_kalem_id = rk.id AND rr.renk_id = g.renk_id)
+          )`
+        : Prisma.sql``
 
     const rows = await this.prisma.$queryRaw<TedarikHesaplaSatir[]>`
       WITH detay AS (
@@ -329,6 +338,7 @@ export class TedarikService {
           -- Kumaş grubu olan kalemlerde eşleme yoksa satır üretilmez; grupsuz
           -- (varyantsız) erişim kalemleri bugünkü gibi renksiz hesaplanır.
           AND (kg.id IS NULL OR g.id IS NOT NULL)
+          ${aksesuarRenkFiltresi}
         GROUP BY
           m.id, m.kod, m.ad, m.hesap_birimi, gr.hesap_birimi, rk.tip, rk.miktar_bolen, m.adet_agirlik,
           CASE
@@ -366,21 +376,23 @@ export class TedarikService {
         CASE WHEN d.agirlik <> 1.0
              THEN CAST(ROUND(d.brut * d.agirlik, 3) AS FLOAT)
              ELSE CAST(d.brut AS FLOAT) END AS brutMiktar,
-        -- Miktar Bölen: kesim fazlası uygulanmaz, kürat yukarı yuvarlanır.
+        -- Miktar Bölen (aksesuar): kesim fazlası uygulanır, kürat yukarı yuvarlanır.
         -- kg çevriminde üst sınır 0,001 kg'a yukarı yuvarlanır.
         CASE WHEN d.agirlik <> 1.0
              THEN CASE WHEN d.miktar_bolen = 1
-                       THEN ROUND(CEILING(d.brut * d.agirlik * 1000.0) / 1000.0, 3)
+                       THEN ROUND(CEILING(d.brut * CASE WHEN d.recete_tip = 4 THEN (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0) ELSE 1.0 END * d.agirlik * 1000.0) / 1000.0, 3)
                        ELSE ROUND(CEILING(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0) * d.agirlik * 1000.0) / 1000.0, 3) END
              WHEN d.miktar_bolen = 1
-             THEN CAST(CEILING(d.brut) AS FLOAT)
+             THEN CASE WHEN d.recete_tip = 4
+                       THEN CAST(CEILING(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) AS FLOAT)
+                       ELSE CAST(CEILING(d.brut) AS FLOAT) END
              WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'ADET'
              THEN CAST(CEILING(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) AS FLOAT)
              ELSE CAST(ROUND(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0), 6) AS FLOAT) END AS netMiktar,
         CASE WHEN d.agirlik <> 1.0
              THEN ROUND(CEILING(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id) * d.agirlik * 1000.0) / 1000.0, 3)
              WHEN d.miktar_bolen = 1
-             THEN CAST(CEILING(SUM(d.brut) OVER (PARTITION BY d.malzeme_id)) AS FLOAT)
+             THEN CAST(CEILING(SUM(d.brut * CASE WHEN d.recete_tip = 4 THEN (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0) ELSE 1.0 END) OVER (PARTITION BY d.malzeme_id)) AS FLOAT)
              WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'ADET'
              THEN CAST(CEILING(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id)) AS FLOAT)
              ELSE CAST(ROUND(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(d.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id), 6) AS FLOAT) END AS kumasNetToplam

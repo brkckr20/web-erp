@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreateDepoDto } from './dto/create-depo.dto'
 import { UpdateDepoDto } from './dto/update-depo.dto'
+import { ilIlceAdlari } from '../il/adres-il-ilce.util'
 
 @Injectable()
 export class DepoService {
@@ -23,13 +24,26 @@ export class DepoService {
     return depo
   }
 
-  create(dto: CreateDepoDto) {
-    return this.prisma.depo.create({ data: dto })
+  // FK seçilmişse il/ilçe adlarını metin kolonlarına da yazar (geriye dönük uyumluluk).
+  private async depoVerisi<T extends { ilId?: number | null; ilceId?: number | null; sehir?: string | null; ilce?: string | null }>(dto: T) {
+    const { ilId, ilceId, ...rest } = dto
+    const adlar = await ilIlceAdlari(this.prisma, ilId, ilceId)
+    return {
+      ...rest,
+      ...(ilId !== undefined ? { ilId, sehir: adlar.ilAd } : {}),
+      ...(ilceId !== undefined ? { ilceId, ilce: adlar.ilceAd } : {}),
+    }
+  }
+
+  async create(dto: CreateDepoDto) {
+    const data = await this.depoVerisi(dto)
+    return this.prisma.depo.create({ data })
   }
 
   async update(id: number, dto: UpdateDepoDto) {
     await this.findOne(id)
-    return this.prisma.depo.update({ where: { id }, data: dto })
+    const data = await this.depoVerisi(dto)
+    return this.prisma.depo.update({ where: { id }, data })
   }
 
   async remove(id: number) {

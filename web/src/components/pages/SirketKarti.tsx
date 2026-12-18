@@ -1,12 +1,13 @@
 'use client'
 
-import { Input, Button, Table, Tabs, Spin, App } from 'antd'
+import { Input, Button, Table, Tabs, Spin, App, Select } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons'
 import { useState, useEffect, useCallback } from 'react'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import RaporSecimModal from '@/components/shared/RaporSecimModal'
 import { sirketApi, type SirketAdres, type SirketWeb, type SirketIban } from '@/lib/sirket-api'
+import { ilApi, ilceApi, type Il, type Ilce } from '@/lib/il-api'
 import { useKirli } from '@/lib/kirli'
 
 const bosAdres = (): SirketAdres & { key: string } => ({
@@ -15,6 +16,8 @@ const bosAdres = (): SirketAdres & { key: string } => ({
   adres: '',
   ilce: '',
   il: '',
+  ilId: null,
+  ilceId: null,
   postaKodu: '',
 })
 const bosWeb = (): SirketWeb & { key: string } => ({ key: Math.random().toString(36).slice(2), site: '' })
@@ -49,10 +52,25 @@ export default function SirketKarti({ id: propId, onKirliChange }: SirketKartiPr
   const [adresler, setAdresler] = useState<(SirketAdres & { key: string })[]>([])
   const [webler, setWebler] = useState<(SirketWeb & { key: string })[]>([])
   const [ibanlar, setIbanlar] = useState<(SirketIban & { key: string })[]>([])
+  const [iller, setIller] = useState<Il[]>([])
+  const [ilceMap, setIlceMap] = useState<Record<number, Ilce[]>>({})
   const { kirli, temizle: temizleKirli } = useKirli([
     ad, telefon, fax, eposta, vergiDairesi, vergiNo, mersisNo, eFaturaEtiketi, eIrsaliyeEtiketi, adresler, webler, ibanlar,
   ])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
+
+  useEffect(() => {
+    ilApi.list().then(setIller).catch(() => setIller([]))
+  }, [])
+
+  const ilceleriYukle = useCallback(async (ilId: number) => {
+    try {
+      const list = await ilceApi.list(ilId)
+      setIlceMap((prev) => ({ ...prev, [ilId]: list }))
+    } catch {
+      setIlceMap((prev) => ({ ...prev, [ilId]: [] }))
+    }
+  }, [])
 
   const doldur = useCallback((s: {
     id: number
@@ -82,7 +100,11 @@ export default function SirketKarti({ id: propId, onKirliChange }: SirketKartiPr
     setAdresler((s.adresler ?? []).map((a) => ({ ...a, key: Math.random().toString(36).slice(2) })))
     setWebler((s.webler ?? []).map((w) => ({ ...w, key: Math.random().toString(36).slice(2) })))
     setIbanlar((s.ibanlar ?? []).map((b) => ({ ...b, key: Math.random().toString(36).slice(2) })))
-  }, [])
+    const ilIdSet = new Set(
+      (s.adresler ?? []).map((a) => a.ilId).filter((v): v is number => v != null),
+    )
+    ilIdSet.forEach((v) => ilceleriYukle(v))
+  }, [ilceleriYukle])
 
   const temizle = useCallback(() => {
     setId(null)
@@ -134,7 +156,9 @@ export default function SirketKarti({ id: propId, onKirliChange }: SirketKartiPr
         mersisNo: mersisNo || null,
         eFaturaEtiketi: eFaturaEtiketi || null,
         eIrsaliyeEtiketi: eIrsaliyeEtiketi || null,
-        adresler: adresler.filter((a) => a.adres || a.baslik || a.il || a.ilce).map(({ key: _k, ...rest }) => rest),
+        adresler: adresler
+          .filter((a) => a.adres || a.baslik || a.il || a.ilce || a.ilId || a.ilceId)
+          .map(({ key: _k, ...rest }) => rest),
         webler: webler.filter((w) => w.site?.trim()).map(({ key: _k, ...rest }) => ({ ...rest, site: rest.site.trim() })),
         ibanlar: ibanlar.filter((b) => b.iban?.trim()).map(({ key: _k, ...rest }) => ({ ...rest, iban: rest.iban.trim() })),
       }
@@ -213,8 +237,61 @@ export default function SirketKarti({ id: propId, onKirliChange }: SirketKartiPr
   const adresKolonlari: ColumnsType<SirketAdres & { key: string }> = [
     { title: 'Başlık', dataIndex: 'baslik', key: 'baslik', width: 130, render: (_, r) => <Input size="small" value={r.baslik ?? ''} onChange={(e) => setAdresler((p) => p.map((x) => (x.key === r.key ? { ...x, baslik: e.target.value } : x)))} /> },
     { title: 'Adres', dataIndex: 'adres', key: 'adres', render: (_, r) => <Input size="small" value={r.adres ?? ''} onChange={(e) => setAdresler((p) => p.map((x) => (x.key === r.key ? { ...x, adres: e.target.value } : x)))} /> },
-    { title: 'İlçe', dataIndex: 'ilce', key: 'ilce', width: 120, render: (_, r) => <Input size="small" value={r.ilce ?? ''} onChange={(e) => setAdresler((p) => p.map((x) => (x.key === r.key ? { ...x, ilce: e.target.value } : x)))} /> },
-    { title: 'İl', dataIndex: 'il', key: 'il', width: 120, render: (_, r) => <Input size="small" value={r.il ?? ''} onChange={(e) => setAdresler((p) => p.map((x) => (x.key === r.key ? { ...x, il: e.target.value } : x)))} /> },
+    {
+      title: 'İl',
+      dataIndex: 'il',
+      key: 'il',
+      width: 150,
+      render: (_, r) => (
+        <Select
+          size="small"
+          showSearch
+          allowClear
+          optionFilterProp="label"
+          placeholder={r.il || 'İl'}
+          value={r.ilId ?? undefined}
+          options={iller.map((i) => ({ value: i.id, label: i.ad }))}
+          onChange={(v) => {
+            const il = iller.find((i) => i.id === v)
+            setAdresler((p) =>
+              p.map((x) =>
+                x.key === r.key ? { ...x, ilId: v ?? null, il: il?.ad ?? '', ilceId: null, ilce: '' } : x,
+              ),
+            )
+            if (v) ilceleriYukle(v)
+          }}
+          className="!w-full !text-[11px]"
+        />
+      ),
+    },
+    {
+      title: 'İlçe',
+      dataIndex: 'ilce',
+      key: 'ilce',
+      width: 150,
+      render: (_, r) => {
+        const secenekler = r.ilId ? ilceMap[r.ilId] ?? [] : []
+        return (
+          <Select
+            size="small"
+            showSearch
+            allowClear
+            optionFilterProp="label"
+            placeholder={r.ilce || 'İlçe'}
+            value={r.ilceId ?? undefined}
+            disabled={!r.ilId}
+            options={secenekler.map((i) => ({ value: i.id, label: i.ad }))}
+            onChange={(v) => {
+              const ilce = secenekler.find((i) => i.id === v)
+              setAdresler((p) =>
+                p.map((x) => (x.key === r.key ? { ...x, ilceId: v ?? null, ilce: ilce?.ad ?? '' } : x)),
+              )
+            }}
+            className="!w-full !text-[11px]"
+          />
+        )
+      },
+    },
     { title: 'Posta Kodu', dataIndex: 'postaKodu', key: 'postaKodu', width: 110, render: (_, r) => <Input size="small" value={r.postaKodu ?? ''} onChange={(e) => setAdresler((p) => p.map((x) => (x.key === r.key ? { ...x, postaKodu: e.target.value } : x)))} /> },
     { title: '', key: 'sil', width: 40, render: (_, r) => <Button type="text" danger size="small" icon={<DeleteOutlined />} onClick={() => setAdresler((p) => p.filter((x) => x.key !== r.key))} /> },
   ]

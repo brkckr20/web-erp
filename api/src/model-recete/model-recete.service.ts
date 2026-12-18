@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreateReceteDto } from './dto/create-recete.dto'
 import { UpdateReceteDto } from './dto/update-recete.dto'
@@ -6,6 +6,9 @@ import { CreateKalemDto } from './dto/create-kalem.dto'
 import { UpdateKalemDto } from './dto/update-kalem.dto'
 import { CreateOlcuDto } from './dto/create-olcu.dto'
 import { UpdateOlcuDto } from './dto/update-olcu.dto'
+
+const AKSESUAR_RENK_VARYANT_MESAJI =
+  'Aksesuar reçete satırında renk seçimi yapıldığı için Varyant-1 (kumaş grubu) seçimi zorunludur. Lütfen Varyant-1 alanını seçin veya renk seçimini kaldırın.'
 
 @Injectable()
 export class ModelReceteService {
@@ -95,6 +98,9 @@ export class ModelReceteService {
       select: { sira: true },
     })
     const renkIds = [...new Set((dto.renkIds ?? []).filter((id) => Number.isFinite(id)))]
+    if (dto.tip === 4 && renkIds.length > 0 && !String(dto.variant1 ?? '').trim()) {
+      throw new BadRequestException(AKSESUAR_RENK_VARYANT_MESAJI)
+    }
     const kullanimKodlari = [...new Set((dto.kullanimYeriKodlari ?? []).map((k) => k.trim()).filter(Boolean))]
     return this.prisma.receteKalem.create({
       data: {
@@ -122,8 +128,17 @@ export class ModelReceteService {
   }
 
   async updateKalem(id: number, dto: UpdateKalemDto) {
-    await this.prisma.receteKalem.findUnique({ where: { id } })
+    const mevcut = await this.prisma.receteKalem.findUnique({
+      where: { id },
+      select: { tip: true, variant1: true, renkSecimleri: { select: { renkId: true } } },
+    })
+    if (!mevcut) throw new NotFoundException('Reçete kalemi bulunamadı')
     const renkIds = dto.renkIds === undefined ? undefined : [...new Set((dto.renkIds ?? []).filter((v) => Number.isFinite(v)))]
+    const etkinRenkIds = renkIds ?? mevcut.renkSecimleri.map((r) => r.renkId)
+    const etkinVariant1 = dto.variant1 !== undefined ? dto.variant1 : mevcut.variant1
+    if (mevcut.tip === 4 && etkinRenkIds.length > 0 && !String(etkinVariant1 ?? '').trim()) {
+      throw new BadRequestException(AKSESUAR_RENK_VARYANT_MESAJI)
+    }
     const kullanimKodlari = dto.kullanimYeriKodlari === undefined ? undefined : [...new Set(dto.kullanimYeriKodlari.map((k) => k.trim()).filter(Boolean))]
     return this.prisma.receteKalem.update({
       where: { id },

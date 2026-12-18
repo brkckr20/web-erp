@@ -46,7 +46,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'stok/malzeme-kartlari': { aciklama: 'Genel malzeme kartları; birim, beden ve özellik kodlaması.' },
   'stok/mamul-kartlari': { aciklama: 'Mamul kartları ve renk/beden varyantları (barkod üretimi dahil).' },
   'stok/proses-tanimlari': { aciklama: 'Üretim proses/işlem tanımları.' },
-  'stok/depo-tanimlari': { aciklama: 'Depo kartları; çok depo, sanal/antrepo/showroom gibi depo tipleri.' },
+  'stok/depo-tanimlari': { aciklama: 'Depo kartları; çok depo, sanal/antrepo/showroom gibi depo tipleri.', detay: 'Adres bölümündeki Şehir ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; il seçilmeden ilçe seçilemez.' },
   'stok/raf-tanimlari': { aciklama: 'Depo raf tanımları; kat, raf tipi ve kapasite.' },
   'stok/makina-kartlari': { aciklama: 'Makine envanteri; kapasite, bakım periyodu ve lokasyon.' },
   'stok/hata-tanimlari': { aciklama: 'Kalite kontrol hata kodları ve tanımları.' },
@@ -100,7 +100,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'satinalma/satinalma-aksesuar-faturalari': { aciklama: 'Aksesuar alım faturaları.' },
   'satinalma/satinalma-faturalari': { aciklama: 'Genel satın alma faturaları.' },
 
-  'satis/cari-hesap-karti': { aciklama: 'Cari hesap kartı; adres, iletişim, risk limiti ve ödeme planı.' },
+  'satis/cari-hesap-karti': { aciklama: 'Cari hesap kartı; adres, iletişim, risk limiti ve ödeme planı.', detay: 'Adres satırlarındaki Şehir ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; il seçilmeden ilçe seçilemez.' },
   'satis/kumas-irsaliyeleri': { aciklama: 'Kumaş satış irsaliyeleri.' },
   'satis/iplik-irsaliyeleri': { aciklama: 'İplik satış irsaliyeleri.' },
   'satis/aksesuar-irsaliyeleri': { aciklama: 'Aksesuar satış irsaliyeleri.' },
@@ -134,9 +134,11 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
 
   'hizmet-talep/hizmet-talepleri': { aciklama: 'Hizmet talepleri; notlar ve dosya ekleri.' },
 
+  'ayarlar/il-tanimlari': { aciklama: 'İl tanımları; plaka kodu ve il adı (81 il).', detay: 'Plaka kodu aynı zamanda il kaydının kimliğidir. Adres formlarındaki Şehir/İl seçimleri bu listeden gelir. Bir il, bağlı ilçeler veya adres kayıtları varken silinemez.' },
+  'ayarlar/ilce-tanimlari': { aciklama: 'İlçe tanımları; ile bağlı ilçe listesi ve il filtresi.', detay: 'İlçe seçimleri ile göre filtrelenir; adres formlarında il seçildikten sonra o ile bağlı ilçeler listelenir. Aynı ilde aynı ilçe adı tekrar edemez; adres kayıtlarında kullanılan ilçe silinemez.' },
   'ayarlar/kullanici-tanimlari': { aciklama: 'Kullanıcı kartları; rol, e-Belge serileri ve e-İrsaliye tasarımları.', detay: 'Kullanıcıya seri, rol ve fiş tipi + fason alt tipi kapsamında e-İrsaliye tasarımları atanır.' },
   'ayarlar/rol-yonetimi': { aciklama: 'Rol ve ekran izinleri.' },
-  'ayarlar/sirket-tanimlari': { aciklama: 'Şirket bilgileri; ünvan, adres, IBAN ve web.' },
+  'ayarlar/sirket-tanimlari': { aciklama: 'Şirket bilgileri; ünvan, adres, IBAN ve web.', detay: 'Adres satırlarındaki İl ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; il seçilmeden ilçe seçilemez.' },
   'ayarlar/log-takibi': { aciklama: 'Audit log görüntüleme; tablo, tarih ve kullanıcı filtreleri.' },
   'ayarlar/logo-yonetimi': { aciklama: 'Şirket logo ve görsellerinin yönetimi.' },
   'ayarlar/rapor-tasarimi': { aciklama: 'Rapor şablonları ve sorgu tasarımı.' },
@@ -381,6 +383,31 @@ const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
       { ad: 'Değiştir', konum: 'form', neYapar: 'Satıştan ürün değişimi başlatır.' },
       { ad: 'İptal', konum: 'form', neYapar: 'Mevcut satışı iptal eder.' },
       { ad: 'Kapat', konum: 'modal', neYapar: 'Açık pencereyi/oturumu kapatır.' },
+    ],
+  },
+  'ayarlar/il-tanimlari': {
+    alanlar: [
+      { ad: 'Plaka Kodu', anahtar: 'id', tip: 'input', zorunlu: true, neYapar: 'İl kaydının kimliği ve plaka kodu.', neredeKullanilir: 'İl ve ilçe eşleştirmeleri' },
+      { ad: 'İl Adı', anahtar: 'ad', tip: 'input', zorunlu: true, neYapar: 'İl adı (tekil).', neredeKullanilir: 'Adres formlarındaki il seçimi' },
+      { ad: 'Kullanımda', anahtar: 'kullanimda', tip: 'checkbox', neYapar: 'İlin tanımda aktif olup olmadığını belirler.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni İl Tanımı Ekle', konum: 'toolbar', neYapar: 'Yeni il kaydı için pencere açar.' },
+      { ad: 'Kaydet / Güncelle', konum: 'modal', neYapar: 'İl tanımını kaydeder.' },
+      { ad: 'Sil', konum: 'grid', neYapar: 'İli siler.', hangiDurumda: 'Bağlı ilçe veya adres kaydı yokken' },
+    ],
+  },
+  'ayarlar/ilce-tanimlari': {
+    alanlar: [
+      { ad: 'İl', anahtar: 'ilId', tip: 'select', zorunlu: true, neYapar: 'İlçenin bağlı olduğu il.', neredeKullanilir: 'Adres formlarındaki ilçe seçimi' },
+      { ad: 'İlçe Adı', anahtar: 'ad', tip: 'input', zorunlu: true, neYapar: 'İlçe adı (aynı ilde tekil).', neredeKullanilir: 'Adres formlarındaki ilçe seçimi' },
+      { ad: 'Kullanımda', anahtar: 'kullanimda', tip: 'checkbox', neYapar: 'İlçenin tanımda aktif olup olmadığını belirler.' },
+      { ad: 'İl Filtresi', anahtar: 'filtreIlId', tip: 'select', neYapar: 'Listeyi seçilen ile göre daraltır.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni İlçe Tanımı Ekle', konum: 'toolbar', neYapar: 'Yeni ilçe kaydı için pencere açar.' },
+      { ad: 'Kaydet / Güncelle', konum: 'modal', neYapar: 'İlçe tanımını kaydeder.' },
+      { ad: 'Sil', konum: 'grid', neYapar: 'İlçeyi siler.', hangiDurumda: 'Adres kayıtlarında kullanılmıyorken' },
     ],
   },
   'ayarlar/kullanici-tanimlari': {

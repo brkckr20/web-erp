@@ -51,6 +51,8 @@ export interface CariHesapAdres {
   ulke: string | null
   sehir: string | null
   ilce: string | null
+  ilId: number | null
+  ilceId: number | null
   mahalle: string | null
   ozelKod: string | null
   telefon: string | null

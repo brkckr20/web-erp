@@ -1,10 +1,12 @@
 export class SirketAdresDto {
   id?: number
-  baslik?: string
-  adres?: string
-  ilce?: string
-  il?: string
-  postaKodu?: string
+  baslik?: string | null
+  adres?: string | null
+  ilce?: string | null
+  il?: string | null
+  ilId?: number | null
+  ilceId?: number | null
+  postaKodu?: string | null
   sira?: number
 }
 

@@ -8,6 +8,8 @@ export interface SirketAdres {
   adres?: string | null
   ilce?: string | null
   il?: string | null
+  ilId?: number | null
+  ilceId?: number | null
   postaKodu?: string | null
   sira?: number | null
 }

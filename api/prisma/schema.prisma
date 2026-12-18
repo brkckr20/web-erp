@@ -48,9 +48,15 @@ model SirketAdres {
   adres     String?  @db.NVarChar(1000)
   ilce      String?  @db.NVarChar(100)
   il        String?  @db.NVarChar(100)
+  ilId      Int?     @map("il_id")
+  ilRef     Il?      @relation(fields: [ilId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  ilceId    Int?     @map("ilce_id")
+  ilceRef   Ilce?    @relation(fields: [ilceId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   postaKodu String?  @map("posta_kodu") @db.NVarChar(20)
   sira      Int?     @default(0)
 
+  @@index([ilId])
+  @@index([ilceId])
   @@map("sirket_adres")
 }
 
@@ -118,6 +124,10 @@ model Depo {
   ulke               String? @db.VarChar(100)
   sehir              String? @db.VarChar(100)
   ilce               String? @db.VarChar(100)
+  ilId               Int?    @map("il_id")
+  ilRef              Il?     @relation(fields: [ilId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  ilceId             Int?    @map("ilce_id")
+  ilceRef            Ilce?   @relation(fields: [ilceId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   telefon            String? @db.VarChar(30)
   faks               String? @db.VarChar(30)
   eposta             String? @db.VarChar(150)
@@ -137,6 +147,8 @@ model Depo {
   posTerminaller    PosTerminal[] @relation("PosTerminalDepo")
   muhasebeEntegrasyonTanimlari MuhasebeEntegrasyonTanimi[] @relation("DepoMuhasebeEntegrasyon")
 
+  @@index([ilId])
+  @@index([ilceId])
   @@map("depo")
 }
 
@@ -889,6 +901,10 @@ model CariHesapAdres {
   ulke         String?   @db.VarChar(100)
   sehir        String?   @db.VarChar(100)
   ilce         String?   @db.VarChar(100)
+  ilId         Int?      @map("il_id")
+  ilRef        Il?       @relation(fields: [ilId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  ilceId       Int?      @map("ilce_id")
+  ilceRef      Ilce?     @relation(fields: [ilceId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   mahalle      String?   @db.VarChar(100)
   ozelKod      String?   @map("ozel_kod") @db.VarChar(50)
   telefon      String?   @db.VarChar(30)
@@ -903,6 +919,8 @@ model CariHesapAdres {
 
   @@unique([cariHesapId, kod])
   @@index([cariHesapId])
+  @@index([ilId])
+  @@index([ilceId])
   @@map("cari_hesap_adres")
 }
 
@@ -2549,4 +2567,39 @@ model OdemeSekli {
   @@index([kod])
   @@index([createdAt])
   @@map("odeme_sekli")
+}
+
+/// İl tanımı: id = plaka kodu (1-81). Adres tabloları bu tabloya FK ile bağlanır.
+model Il {
+  id         Int      @id
+  ad         String   @unique @db.NVarChar(100)
+  kullanimda Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  ilceler           Ilce[]
+  cariHesapAdresler CariHesapAdres[]
+  depolar           Depo[]
+  sirketAdresler    SirketAdres[]
+
+  @@map("il")
+}
+
+/// İlçe tanımı: il_id ile ile bağlıdır; aynı ilde ad tekil olur.
+model Ilce {
+  id         Int      @id @default(autoincrement())
+  ilId       Int      @map("il_id")
+  il         Il       @relation(fields: [ilId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ad         String   @db.NVarChar(100)
+  kullanimda Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  cariHesapAdresler CariHesapAdres[]
+  depolar           Depo[]
+  sirketAdresler    SirketAdres[]
+
+  @@unique([ilId, ad])
+  @@index([ilId])
+  @@map("ilce")
 }
