@@ -1965,6 +1965,7 @@ model SiparisKalem {
   malzeme           Malzeme? @relation("SiparisKalemMalzeme", fields: [malzemeId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   aciklama          String?  @db.NVarChar(1000)
   ozelKod           String?  @map("ozel_kod") @db.VarChar(50)
+  musteriSiparisNo  String?  @map("musteri_siparis_no") @db.VarChar(50)
   dovizCinsi        String?  @map("doviz_cinsi") @db.VarChar(10)
   dovizFiyati       Decimal? @map("doviz_fiyati") @db.Decimal(18, 4)
   dovizKuru         Decimal? @map("doviz_kuru") @db.Decimal(18, 6)

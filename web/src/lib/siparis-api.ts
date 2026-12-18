@@ -53,6 +53,7 @@ export interface SiparisKalem {
   malzeme?: { id: number; kod: string; ad: string } | null
   aciklama?: string | null
   ozelKod?: string | null
+  musteriSiparisNo?: string | null
   dovizCinsi?: string | null
   dovizFiyati?: number | null
   dovizKuru?: number | null

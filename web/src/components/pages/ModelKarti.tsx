@@ -1301,6 +1301,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               { value: 'Erkek', label: 'Erkek' },
               { value: 'Kadın', label: 'Kadın' },
               { value: 'Unisex', label: 'Unisex' },
+              { value: 'Erkek Çocuk', label: 'Erkek Çocuk' },
+              { value: 'Kız Çocuk', label: 'Kız Çocuk' },
             ]}
           />
         </FormField>

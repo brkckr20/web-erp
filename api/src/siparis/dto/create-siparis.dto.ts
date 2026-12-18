@@ -44,6 +44,7 @@ export class SiparisKalemDto {
   malzemeId?: number | null;
   aciklama?: string;
   ozelKod?: string;
+  musteriSiparisNo?: string;
   dovizCinsi?: string;
   dovizFiyati?: number;
   dovizKuru?: number;

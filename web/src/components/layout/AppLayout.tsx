@@ -161,11 +161,13 @@ const { Content } = Layout
 // Fatura kartından açılan irsaliyenin rapor ekranı, irsaliyenin kendi menüsüne göre seçilir.
 const satinalmaIrsaliyeTipleri = new Set(['1', '5', '6', '7', '9', '11', '22', '92', '122', '124', '133', '139'])
 const irsaliyeEkranAdi = (irsaliyeTipi: string) =>
-  irsaliyeTipi === '201' || irsaliyeTipi === '202'
+  irsaliyeTipi === '201'
     ? 'satinalma-siparis'
-    : satinalmaIrsaliyeTipleri.has(irsaliyeTipi)
-      ? 'satinalma-irsaliyeleri'
-      : 'satis-irsaliyeleri'
+    : irsaliyeTipi === '202'
+      ? 'fason-hareket'
+      : satinalmaIrsaliyeTipleri.has(irsaliyeTipi)
+        ? 'satinalma-irsaliyeleri'
+        : 'satis-irsaliyeleri'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { token, loading, kullanici } = useAuth()
@@ -595,17 +597,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       }
       // Yeni ekranda da rapor şablonları bulunsun diye listedeki ekranAdi aynen taşınır.
       // Çağıran liste parametreyle ekranAdi verebilir; verilmezse fiş tipine göre düşülür.
-      // Tip 1 (Mal Alım) satın alma irsaliyeleri; 201/202 sipariş; 134 ise satış
-      // irsaliyeleri listesinde görünür (Boya Talimatı / Çıkış Formu şablonları oradadır).
+      // Tip 1 (Mal Alım) satın alma irsaliyeleri; 201 satın alma siparişi; 202 fason
+      // talimatı (fason-hareket ekranı); 134 ise satış irsaliyeleri listesinde görünür
+      // (Boya Talimatı / Çıkış Formu şablonları oradadır).
       const ekranAdi =
         ekranAdiParam ??
         (irsaliyeTipi === '1'
           ? 'satinalma-irsaliyeleri'
           : irsaliyeTipi === '134'
             ? 'satis-irsaliyeleri'
-            : irsaliyeTipi === '201' || irsaliyeTipi === '202'
+            : irsaliyeTipi === '201'
               ? 'satinalma-siparis'
-              : undefined)
+              : irsaliyeTipi === '202'
+                ? 'fason-hareket'
+                : undefined)
       setTabs((prev) => {
         const tab: Tab = { key, label: tabLabel, moduleKey: 'satis', isForm: true, ekranAdi, baslangicIrsaliyeKalemleri: baslangicKalemler }
         const exists = prev.find((t) => t.key === key)
@@ -2202,7 +2207,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           onHareketDetayAc={(irsaliyeId, fisTipi, fisNo) => {
             const tip = String(fisTipi)
             const no = fisNo || String(irsaliyeId)
-            if (tip === '201' || tip === '202') return openIrsaliyeKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no, ekranAdi: 'satinalma-siparis' })
+            if (tip === '201') return openIrsaliyeKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no, ekranAdi: 'satinalma-siparis' })
+            if (tip === '202') return openIrsaliyeKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no, ekranAdi: 'fason-hareket' })
             if (fisTipiLabelMap[tip]) return openMalzemeYonetimFisiKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no })
             return openIrsaliyeKarti({ id: irsaliyeId, irsaliyeTipi: tip, irsaliyeNo: no, ekranAdi: irsaliyeEkranAdi(tip) })
           }}

@@ -33,6 +33,7 @@ interface ModelRow {
   modelAd: string
   aciklama: string
   ozelKod: string
+  musteriSiparisNo: string
   dovizCinsi: string
   dovizFiyat: string
   dovizKuru: string
@@ -307,7 +308,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
     { value: 'OCS', label: 'OCS' },
   ]
 
-  const emptyRow = (key: string): ModelRow => ({ key, malzemeId: undefined, modelKod: '', modelAd: '', aciklama: '', ozelKod: '', dovizCinsi: '', dovizFiyat: '', dovizKuru: '', fiyat: '', miktar: '', tutar: '' })
+  const emptyRow = (key: string): ModelRow => ({ key, malzemeId: undefined, modelKod: '', modelAd: '', aciklama: '', ozelKod: '', musteriSiparisNo: '', dovizCinsi: '', dovizFiyat: '', dovizKuru: '', fiyat: '', miktar: '', tutar: '' })
 
   const emptyRenkBedenRow = (gruplar: ModelKumasGrup[], bedenler: ModelBeden[]): RenkBedenRow => {
     const renkler: Record<number, RenkBedenVaryant> = {}
@@ -397,6 +398,10 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
     }
     return map
   }, [rows, renkBedenCache])
+  // Kolon tanımları row/cache değişiminde yeniden üretilirse AG Grid hücreleri remount eder;
+  // açık Select kapanır. Güncel özetlere ref üzerinden erişip kolon kimliğini sabit tutuyoruz.
+  const fiyatOzetleriRef = useRef(fiyatOzetleri)
+  fiyatOzetleriRef.current = fiyatOzetleri
 
   useEffect(() => {
     let toplam = 0
@@ -480,6 +485,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
         modelAd: k.malzeme?.ad ?? '',
         aciklama: k.aciklama ?? '',
         ozelKod: k.ozelKod ?? '',
+        musteriSiparisNo: k.musteriSiparisNo ?? '',
         dovizCinsi: k.dovizCinsi ?? '',
         dovizFiyat: k.dovizFiyati?.toString() ?? '',
         dovizKuru: k.dovizKuru?.toString() ?? '',
@@ -621,7 +627,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
         prev.map((row) => {
           if (row.key !== rowKey || row.dovizCinsi !== dovizCinsi) return row
           // Kırılım varsa birim fiyat kırılımdan türetilir; tek fiyat alanları ezilmez.
-          if (fiyatOzetleri.get(row.key)?.kirilim) return { ...row, dovizKuru: String(kur) }
+          if (fiyatOzetleriRef.current.get(row.key)?.kirilim) return { ...row, dovizKuru: String(kur) }
           const f = parseSayi(row.dovizFiyat)
           const m = parseSayi(row.miktar)
           if (f <= 0) return { ...row, dovizKuru: String(kur) }
@@ -635,7 +641,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
         }),
       )
     })
-  }, [kurGetir, message, fiyatOzetleri])
+  }, [kurGetir, message])
 
   const modelColumns = useMemo<ColDef<ModelRow>[]>(
     () => [
@@ -703,6 +709,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
       { headerName: 'Model Adı', field: 'modelAd', flex: 1, minWidth: 120, editable: false },
       { headerName: 'Açıklama', field: 'aciklama', flex: 1, minWidth: 100, editable: true },
       { headerName: 'Özel Kod', field: 'ozelKod', width: 100, editable: true, minWidth: 80 },
+      { headerName: 'Müşteri Sipariş No', field: 'musteriSiparisNo', width: 140, editable: true, minWidth: 110 },
       { headerName: 'Döviz Cinsi', field: 'dovizCinsi', width: 110, cellClass: '!p-0',
         cellRenderer: (p: { data: ModelRow }) => (
           <Select
@@ -728,9 +735,9 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
       },
       { headerName: 'Döviz Fiyat', field: 'dovizFiyat', width: 100, minWidth: 80, cellDataType: 'numeric',
         // Kırılım varsa döviz fiyatı renk/beden fiyatlarının ağırlıklı ortalamasıdır.
-        editable: (p) => !fiyatOzetleri.get(p.data?.key ?? '')?.kirilim,
+        editable: (p) => !fiyatOzetleriRef.current.get(p.data?.key ?? '')?.kirilim,
         valueGetter: (p) => {
-          const ozet = fiyatOzetleri.get(p.data?.key ?? '')
+          const ozet = fiyatOzetleriRef.current.get(p.data?.key ?? '')
           return ozet?.kirilim ? ozet.dovizFiyat : p.data?.dovizFiyat ?? ''
         },
         valueSetter: (p) => {
@@ -738,7 +745,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
           return true
         },
         valueFormatter: (p) => formatFiyat4(p.value),
-        cellStyle: (p) => (fiyatOzetleri.get(p.data?.key ?? '')?.kirilim ? { backgroundColor: '#f5f5f5', color: '#666' } : undefined),
+        cellStyle: (p) => (fiyatOzetleriRef.current.get(p.data?.key ?? '')?.kirilim ? { backgroundColor: '#f5f5f5', color: '#666' } : undefined),
       },
       { headerName: 'Döviz Kuru', field: 'dovizKuru', width: 100, editable: true, minWidth: 80, cellDataType: 'numeric' },
       { headerName: 'Döviz Tutar', colId: 'dovizTutar', width: 110, minWidth: 90, sortable: false, filter: false, cellClass: '!text-right !font-medium',
@@ -746,7 +753,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
           const kod = (p.data?.dovizCinsi ?? '').trim()
           if (!kod || kod === 'TL' || kod === 'TRY') return ''
           const kur = parseSayi(p.data?.dovizKuru)
-          const ozet = fiyatOzetleri.get(p.data?.key ?? '')
+          const ozet = fiyatOzetleriRef.current.get(p.data?.key ?? '')
           if (ozet?.kirilim) {
             return parseSayi(ozet.dovizTutar) > 0 ? `${ozet.dovizTutar} ${kod}` : ''
           }
@@ -758,9 +765,9 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
         },
       },
       { headerName: 'Fiyat (TL)', field: 'fiyat', colId: 'fiyatTl', width: 100, minWidth: 80, cellDataType: 'numeric',
-        editable: (p) => !fiyatOzetleri.get(p.data?.key ?? '')?.kirilim,
+        editable: (p) => !fiyatOzetleriRef.current.get(p.data?.key ?? '')?.kirilim,
         valueGetter: (p) => {
-          const ozet = fiyatOzetleri.get(p.data?.key ?? '')
+          const ozet = fiyatOzetleriRef.current.get(p.data?.key ?? '')
           return ozet?.kirilim ? ozet.fiyat : p.data?.fiyat ?? ''
         },
         valueSetter: (p) => {
@@ -768,16 +775,16 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
           return true
         },
         valueFormatter: (p) => formatFiyat4(p.value),
-        cellStyle: (p) => (fiyatOzetleri.get(p.data?.key ?? '')?.kirilim ? { backgroundColor: '#f5f5f5', color: '#666' } : undefined),
+        cellStyle: (p) => (fiyatOzetleriRef.current.get(p.data?.key ?? '')?.kirilim ? { backgroundColor: '#f5f5f5', color: '#666' } : undefined),
       },
       { headerName: 'Miktar', field: 'miktar', width: 100, minWidth: 80, cellClass: '!text-right !font-medium', cellRenderer: (p: { data: ModelRow }) => (
         <span className="!text-[12px] !text-[#f57c00]">{p.data.miktar || ''}</span>
       )},
       { headerName: 'Tutar', colId: 'tutarHesap', width: 110, minWidth: 90, cellClass: '!text-right !font-medium',
-        valueGetter: (p) => fiyatOzetleri.get(p.data?.key ?? '')?.tutar ?? '',
+        valueGetter: (p) => fiyatOzetleriRef.current.get(p.data?.key ?? '')?.tutar ?? '',
       },
     ],
-    [dovizOptions, dovizKuruUygula, fiyatOzetleri],
+    [dovizOptions, dovizKuruUygula],
   )
 
   /**
@@ -1113,11 +1120,12 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   const buildKalemler = (): SiparisKalem[] =>
     rows.map((row, i) => {
       const renkRows = renkBedenCache[row.key] ?? []
-      const ozet = fiyatOzetleri.get(row.key) ?? fiyatOzeti(row, renkRows)
+          const ozet = fiyatOzetleriRef.current.get(row.key) ?? fiyatOzeti(row, renkRows)
       return {
         malzemeId: row.malzemeId ?? null,
         aciklama: row.aciklama || null,
         ozelKod: row.ozelKod || null,
+        musteriSiparisNo: row.musteriSiparisNo || null,
         dovizCinsi: row.dovizCinsi || null,
         dovizFiyati: numOrNull(ozet.kirilim ? ozet.dovizFiyat : row.dovizFiyat),
         dovizKuru: numOrNull(row.dovizKuru),
