@@ -153,6 +153,8 @@ const SatinalmaFiyatTeklifListesi = dinamikEkran(() => import('@/components/page
 const SatinalmaFiyatTeklifKarti = dinamikEkran(() => import('@/components/pages/SatinalmaFiyatTeklifKarti'))
 const HizmetListesi = dinamikEkran(() => import('@/components/pages/HizmetListesi'))
 const HizmetKarti = dinamikEkran(() => import('@/components/pages/HizmetKarti'))
+const VerilenHizmetListesi = dinamikEkran(() => import('@/components/pages/VerilenHizmetListesi'))
+const VerilenHizmetKarti = dinamikEkran(() => import('@/components/pages/VerilenHizmetKarti'))
 const LogTakibi = dinamikEkran(() => import('@/components/pages/LogTakibi'))
 const EkranDokumani = dinamikEkran(() => import('@/components/pages/EkranDokumani'))
 
@@ -689,11 +691,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [irsaliyeTipiLabelMap])
 
   const openYeniFatura = useCallback(
-    (faturaTipi: string, fasonTipiId?: number | null, irsaliyeIds?: number[]) => {
+    (faturaTipi: string, fasonTipiId?: number | null, irsaliyeIds?: number[], kaynakFaturaId?: number) => {
       const label = faturaTipiLabelMap[faturaTipi] || faturaTipi
-      const key = `fatura-yeni-${faturaTipi}${fasonTipiId ? `-ft${fasonTipiId}` : ''}${irsaliyeIds?.length ? `-irs${irsaliyeIds.join('_')}` : ''}`
+      const key = `fatura-yeni-${faturaTipi}${fasonTipiId ? `-ft${fasonTipiId}` : ''}${irsaliyeIds?.length ? `-irs${irsaliyeIds.join('_')}` : ''}${kaynakFaturaId ? `-kaynak${kaynakFaturaId}` : ''}`
       setTabs((prev) => {
-        const tab: Tab = { key, label: 'Yeni ' + label, moduleKey: 'satis', isForm: true, baslangicIrsaliyeIds: irsaliyeIds }
+        const tab: Tab = { key, label: 'Yeni ' + label, moduleKey: 'satis', isForm: true, baslangicIrsaliyeIds: irsaliyeIds, baslangicKaynakFaturaId: kaynakFaturaId }
         const exists = prev.find((t) => t.key === key)
         if (!exists) return [...prev, tab]
         return prev
@@ -721,6 +723,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const handleCreateFatura = useCallback(
     (info: { faturaTipi: string; irsaliyeIds: number[]; fasonTipiId?: number | null }) => {
       openYeniFatura(info.faturaTipi, info.fasonTipiId ?? null, info.irsaliyeIds)
+    },
+    [openYeniFatura],
+  )
+
+  const handleKurFarkiOlustur = useCallback(
+    (info: { faturaTipi: string; kaynakFaturaId: number }) => {
+      openYeniFatura(info.faturaTipi, null, undefined, info.kaynakFaturaId)
     },
     [openYeniFatura],
   )
@@ -869,6 +878,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const key = 'hizmet-karti-yeni'
     setTabs((prev) => {
       const tab: Tab = { key, label: 'Yeni Hizmet Kartı', moduleKey: 'satinalma', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openVerilenHizmetKarti = useCallback((id: number) => {
+    const key = 'verilen-hizmet-karti-' + id
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Verilen Hizmet - ' + id, moduleKey: 'satis', isForm: true }
+      const exists = prev.find((t) => t.key === key)
+      if (!exists) return [...prev, tab]
+      return prev
+    })
+    setActiveTab(key)
+  }, [])
+
+  const openYeniVerilenHizmet = useCallback(() => {
+    const key = 'verilen-hizmet-karti-yeni'
+    setTabs((prev) => {
+      const tab: Tab = { key, label: 'Yeni Verilen Hizmet', moduleKey: 'satis', isForm: true }
       const exists = prev.find((t) => t.key === key)
       if (!exists) return [...prev, tab]
       return prev
@@ -1902,6 +1933,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (tab.key === 'hizmet-kartlari') {
       return <HizmetListesi onSelect={openHizmetKarti} onNew={openYeniHizmet} />
     }
+    if (tab.key === 'verilen-hizmet-kartlari') {
+      return <VerilenHizmetListesi onSelect={openVerilenHizmetKarti} onNew={openYeniVerilenHizmet} />
+    }
+    if (tab.key === 'verilen-hizmet-karti-yeni') {
+      return <VerilenHizmetKarti onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key.startsWith('verilen-hizmet-karti-')) {
+      const verilenHizmetId = Number(tab.key.replace('verilen-hizmet-karti-', ''))
+      if (!isNaN(verilenHizmetId)) return <VerilenHizmetKarti id={verilenHizmetId} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
     if (tab.key === 'hizmet-karti-yeni') {
       return <HizmetKarti isNew onKirliChange={(b) => setKirli(tab.key, b)} />
     }
@@ -2378,7 +2419,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       return <FaturaListesi mod={mod} kategori={kategori} onNew={openYeniFatura} onSelect={openFaturaKarti} />
     }
     if (tab.key.startsWith('fatura-yeni-')) {
-      const match = tab.key.match(/^fatura-yeni-(\d+)(?:-ft(\d+))?(?:-irs[\d_]*)?$/)
+      const match = tab.key.match(/^fatura-yeni-(\d+)(?:-ft(\d+))?(?:-irs[\d_]*)?(?:-kaynak(\d+))?$/)
       const faturaTipi = match?.[1] ?? tab.key.replace('fatura-yeni-', '')
       const fasonTipiId = match?.[2] ? Number(match[2]) : null
       return (
@@ -2388,6 +2429,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           fasonTipiId={fasonTipiId}
           ekranAdi={tab.ekranAdi}
           baslangicIrsaliyeIds={tab.baslangicIrsaliyeIds}
+          baslangicKaynakFaturaId={tab.baslangicKaynakFaturaId}
+          onKurFarkiOlustur={handleKurFarkiOlustur}
           onDeleted={() => handleTabClose(tab.key, true)}
           onOpenIrsaliye={openIrsaliyeFromFatura}
           onOpenCariHesapFis={openMuhasebeFisKarti}
@@ -2397,7 +2440,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key.startsWith('fatura-karti-')) {
       const faturaId = Number(tab.key.replace('fatura-karti-', ''))
-      return <FaturaKarti id={faturaId} faturaTipi={tab.faturaTipi} ekranAdi={tab.ekranAdi} onDeleted={() => handleTabClose(tab.key, true)} onKirliChange={(b) => setKirli(tab.key, b)} onOpenIrsaliye={openIrsaliyeFromFatura} onOpenCariHesapFis={openMuhasebeFisKarti} />
+      return <FaturaKarti id={faturaId} faturaTipi={tab.faturaTipi} ekranAdi={tab.ekranAdi} onKurFarkiOlustur={handleKurFarkiOlustur} onDeleted={() => handleTabClose(tab.key, true)} onKirliChange={(b) => setKirli(tab.key, b)} onOpenIrsaliye={openIrsaliyeFromFatura} onOpenCariHesapFis={openMuhasebeFisKarti} />
     }
     return (
       <div className="!p-3">

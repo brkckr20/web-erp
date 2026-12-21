@@ -100,6 +100,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'satinalma/satinalma-aksesuar-faturalari': { aciklama: 'Aksesuar alım faturaları.' },
   'satinalma/satinalma-faturalari': { aciklama: 'Genel satın alma faturaları.' },
 
+  'satis/verilen-hizmet-kartlari': { aciklama: 'Verilen hizmet kartları; verilen kur farkı faturası kalemlerinde kullanılır.' },
   'satis/cari-hesap-karti': { aciklama: 'Cari hesap kartı; adres, iletişim, risk limiti ve ödeme planı.', detay: 'Adres satırlarındaki Şehir ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; il seçilmeden ilçe seçilemez.' },
   'satis/kumas-irsaliyeleri': { aciklama: 'Kumaş satış irsaliyeleri.' },
   'satis/iplik-irsaliyeleri': { aciklama: 'İplik satış irsaliyeleri.' },
@@ -108,7 +109,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'satis/satis-kumas-faturalari': { aciklama: 'Kumaş satış faturaları.' },
   'satis/satis-iplik-faturalari': { aciklama: 'İplik satış faturaları.' },
   'satis/satis-aksesuar-faturalari': { aciklama: 'Aksesuar satış faturaları.' },
-  'satis/satis-faturalari': { aciklama: 'Genel satış faturaları.' },
+  'satis/satis-faturalari': { aciklama: 'Genel satış faturaları.', detay: 'Dövizli faturada döviz cinsi ve kur girilir. 127-Verilen Kur Farkı Faturası dövizli satış faturasından seçilerek kesilir; kaynak kur, yeni kur ve KDV kaynaktan alınır, tek hizmet satırı otomatik oluşur. Alınan kur farkı faturası 107 tipiyle satın alma faturalarında kesilir; entegrasyonda KUR_FARKI hesap tipi (yoksa 646/656) kullanılır.' },
 
   'pos/pos-satis': { aciklama: 'POS satış ekranı; barkod okutma, sepet, iade, değişim ve iptal.', detay: 'Terminal/kasa bağlamı kullanıcıdan gelir; satış 121 irsaliyesi üretir. İade ve değişim kaynak satış kalemine bağlanır.' },
   'pos/pos-terminaller': { aciklama: 'POS terminali tanımları; bağlı depo ve kasa.' },

@@ -7,7 +7,7 @@ import { AgGridReact } from 'ag-grid-react'
 import { ModuleRegistry, AllCommunityModule, themeQuartz } from 'ag-grid-community'
 import type { ColDef, GridApi, CellFocusedEvent } from 'ag-grid-community'
 import dayjs from 'dayjs'
-import { PlusOutlined, DeleteOutlined, SettingOutlined, SearchOutlined, LinkOutlined } from '@ant-design/icons'
+import { PlusOutlined, DeleteOutlined, SettingOutlined, SearchOutlined, LinkOutlined, SwapOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
 import SearchableDepoSelect from '@/components/shared/SearchableDepoSelect'
@@ -22,6 +22,8 @@ import { uretimHareketApi, type HizmetAdayi } from '@/lib/uretim-hareket-api'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
 import { cariHesapApi } from '@/lib/cari-hesap-api'
 import { depoApi } from '@/lib/depo-api'
+import { dovizApi, kurDegeri, getMerkezKurTipi, type Doviz, type KurTipi } from '@/lib/doviz-api'
+import { verilenHizmetApi, type VerilenHizmet } from '@/lib/verilen-hizmet-api'
 import { agGridLocaleTR } from '@/lib/ag-grid-locale'
 import { kolonSecimiApi, type KolonKaydi } from '@/lib/kolon-secimi-api'
 import { applyKolonDurumu } from '@/lib/kolon-durumu'
@@ -60,6 +62,8 @@ interface FaturaKartiProps {
   id?: number
   ekranAdi?: string
   baslangicIrsaliyeIds?: number[]
+  baslangicKaynakFaturaId?: number
+  onKurFarkiOlustur?: (info: { faturaTipi: string; kaynakFaturaId: number }) => void
   onDeleted?: (faturaTipi: string) => void
   onOpenIrsaliye?: (info: { id: number; irsaliyeTipi: string; irsaliyeNo: string }) => void
   onOpenCariHesapFis?: (fisId: number) => void
@@ -77,6 +81,7 @@ interface KalemRow {
   tip: string
   malzemeKod: string
   malzemeAd: string
+  verilenHizmetId: number | null
   barkod: string
   brutKg: number
   kg: number
@@ -110,6 +115,7 @@ const emptyKalem = (tip: KalemRow['tip'] = 'Malzeme'): KalemRow => ({
   tip,
   malzemeKod: '',
   malzemeAd: '',
+  verilenHizmetId: null,
   barkod: '',
   brutKg: 0,
   kg: 0,
@@ -135,7 +141,32 @@ const emptyKalem = (tip: KalemRow['tip'] = 'Malzeme'): KalemRow => ({
 
 // Fason fişleri: miktarlar brüt/net ayrı girilir (irsaliye ile aynı kolon seti).
 const fasonFisTipleri = ['6', '11', '12', '125', '133', '134']
-const SATINALMA_FATURA_TIPLERI = new Set(['1','5','6','7','9','11','22','92','122','124','133','139'])
+const SATINALMA_FATURA_TIPLERI = new Set(['1','5','6','7','9','11','22','92','107','122','124','133','139'])
+const KUR_FARKI_TIPLERI = new Set(['107', '127'])
+const TL_KODLARI = new Set(['', 'TL', 'TRY'])
+const ALINAN_KAYNAK_TIPLERI = new Set(['1', '5', '6', '7', '9', '11', '22', '92', '122', '124', '133', '139'])
+const VERILEN_KAYNAK_TIPLERI = new Set(['2', '3', '4', '8', '12', '23', '120', '121', '123', '125', '126', '134', '138', '192'])
+
+const kaynakMatrahVeKdv = (kalemler?: FaturaKalem[]) => {
+  let matrah = 0
+  let kdv = 0
+  for (const k of kalemler ?? []) {
+    const tutar = Number(k.satirTutari) || 0
+    if (tutar <= 0) continue
+    const oran = Number(k.kdv) || 0
+    if (k.kdvDahil === true && oran > 0) {
+      const m = tutar / (1 + oran / 100)
+      matrah += m
+      kdv += tutar - m
+    } else {
+      matrah += tutar
+      kdv += tutar * oran / 100
+    }
+  }
+  matrah = Math.round(matrah * 100) / 100
+  const kdvOrani = matrah > 0 ? Math.round((kdv / matrah) * 100 * 100) / 100 : 0
+  return { matrahDoviz: matrah, kdvOrani }
+}
 const uretimKolonlari = ['tip', 'barkod', 'brutKg', 'kg', 'brutMt', 'mt', 'adet', 'hesapBirimi']
 const defaultHiddenColsFor = (): Set<string> => new Set<string>()
 
@@ -211,12 +242,14 @@ function CellTextInput({ value, onCommit, onEnter, className }: { value: string;
   )
 }
 
-export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propId, ekranAdi, baslangicIrsaliyeIds, onDeleted, onOpenIrsaliye, onOpenCariHesapFis, onKirliChange }: FaturaKartiProps) {
+export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propId, ekranAdi, baslangicIrsaliyeIds, baslangicKaynakFaturaId, onKurFarkiOlustur, onDeleted, onOpenIrsaliye, onOpenCariHesapFis, onKirliChange }: FaturaKartiProps) {
   const { message, modal } = App.useApp()
   const { kullanici } = useAuth()
   const kayitYapan = kullanici ? `${kullanici.kod} - ${kullanici.ad}` : null
   const faturaTipiLabel = faturaTipiLabelMap[faturaTipi] || faturaTipi
   const satinalmaFaturasi = SATINALMA_FATURA_TIPLERI.has(faturaTipi)
+  const kurFarkiFaturasi = KUR_FARKI_TIPLERI.has(faturaTipi)
+  const alinanKurFarki = faturaTipi === '107'
   const [localId, setLocalId] = useState<number | undefined>(propId)
   const id = localId
 
@@ -236,6 +269,14 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   const [muhasebeModal, setMuhasebeModal] = useState<Fatura['muhasebeFis'] | null>(null)
   const [aciklama, setAciklama] = useState('')
   const [yetkili, setYetkili] = useState('')
+  const [dovizCinsi, setDovizCinsi] = useState('TL')
+  const [dovizKuru, setDovizKuru] = useState(0)
+  const [kurTarihi, setKurTarihi] = useState<dayjs.Dayjs | null>(null)
+  const [dovizler, setDovizler] = useState<Doviz[]>([])
+  const [verilenHizmetler, setVerilenHizmetler] = useState<VerilenHizmet[]>([])
+  const [kaynakFaturaId, setKaynakFaturaId] = useState<number | null>(null)
+  const [kaynakFatura, setKaynakFatura] = useState<Fatura | null>(null)
+  const [kaynakAdaylar, setKaynakAdaylar] = useState<Fatura[]>([])
   const [masrafYeri, setMasrafYeri] = useState('')
   const [masrafYerleri, setMasrafYerleri] = useState<{ id: number; kod: string; ad: string; kullanimda: boolean }[]>([])
   const [kalemler, setKalemler] = useState<KalemRow[]>([])
@@ -260,6 +301,10 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     fasonTipiKayit,
     bagliIrsaliyeler,
     kalemler,
+    dovizCinsi,
+    dovizKuru,
+    kurTarihi,
+    kaynakFaturaId,
   ])
 
   useEffect(() => {
@@ -284,6 +329,16 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           setAciklama(f.aciklama ?? '')
           setYetkili(f.yetkili ?? '')
           setMasrafYeri(f.masrafYeri ?? '')
+          setDovizCinsi(f.dovizCinsi || 'TL')
+          setDovizKuru(Number(f.dovizKuru) || 0)
+          setKurTarihi(f.kurTarihi ? dayjs(f.kurTarihi) : null)
+          setKaynakFaturaId(f.kaynakFaturaId ?? null)
+          if (f.kaynakFaturaId) {
+            setKaynakFatura(f.kaynakFatura ? ({ ...(f.kaynakFatura as any) } as Fatura) : null)
+            faturaApi.get(f.kaynakFaturaId).then((k) => { if (!cancelled) setKaynakFatura(k) }).catch(() => {})
+          } else {
+            setKaynakFatura(null)
+          }
           setFasonTipiKayit(f.fasonTipiId ?? null)
           setFasonTipiAd(f.fasonTipi?.ad ?? '')
           setCariKod(f.cariHesap?.kod ?? '')
@@ -296,8 +351,9 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
             irsaliyeNo: '',
             uretimHareketId: k.uretimHareketId ?? null,
             tip: k.tip ?? 'Malzeme',
-            malzemeKod: k.malzeme?.kod ?? '',
-            malzemeAd: k.malzeme?.ad ?? '',
+            malzemeKod: k.verilenHizmet?.kod ?? k.malzeme?.kod ?? '',
+            malzemeAd: k.verilenHizmet?.ad ?? k.malzeme?.ad ?? '',
+            verilenHizmetId: k.verilenHizmetId ?? k.verilenHizmet?.id ?? null,
             barkod: k.takipNo ?? '',
             brutKg: Number(k.brutAgirlik) || 0,
             kg: Number(k.netAgirlik) || 0,
@@ -344,13 +400,47 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     [masrafYerleri],
   )
 
+  const kaynakOptions = useMemo(() => {
+    const list = [...kaynakAdaylar]
+    if (kaynakFatura && !list.some((f) => f.id === kaynakFatura.id)) list.unshift(kaynakFatura)
+    return list.map((f) => ({
+      value: f.id,
+      label: `${f.faturaNo} - ${f.cariHesap?.ad ?? ''} (${f.dovizCinsi ?? ''} ${Number(f.dovizKuru ?? 0).toFixed(4)})`,
+    }))
+  }, [kaynakAdaylar, kaynakFatura])
+
+  const dovizliFatura = !TL_KODLARI.has((dovizCinsi || '').toUpperCase())
+
   useEffect(() => {
     fasonTipiApi
       .list()
       .then((list) => setFasonTipleri(list.filter((f) => f.kullanimda).map((f) => ({ id: f.id, ad: f.ad }))))
       .catch(() => setFasonTipleri([]))
     masrafYeriApi.list().then(setMasrafYerleri).catch(() => setMasrafYerleri([]))
+    dovizApi.list().then((list) => setDovizler(list.filter((d) => d.kullanimda))).catch(() => setDovizler([]))
+    verilenHizmetApi.list().then((list) => setVerilenHizmetler(list.filter((v) => v.kullanimda))).catch(() => setVerilenHizmetler([]))
   }, [])
+
+  useEffect(() => {
+    if (!kurFarkiFaturasi) return
+    faturaApi
+      .list()
+      .then((all) => {
+        const kullanilan = new Set(all.map((f) => f.kaynakFaturaId).filter((x): x is number => x != null))
+        const adaylar = all.filter((f) => {
+          if (id && f.id === id) return false
+          if (KUR_FARKI_TIPLERI.has(f.faturaTipi)) return false
+          const yon = alinanKurFarki ? ALINAN_KAYNAK_TIPLERI.has(f.faturaTipi) : VERILEN_KAYNAK_TIPLERI.has(f.faturaTipi)
+          if (!yon) return false
+          const cinsi = (f.dovizCinsi ?? '').toUpperCase()
+          if (!cinsi || TL_KODLARI.has(cinsi) || !(Number(f.dovizKuru) > 0)) return false
+          if (kullanilan.has(f.id)) return false
+          return true
+        })
+        setKaynakAdaylar(adaylar)
+      })
+      .catch(() => setKaynakAdaylar([]))
+  }, [kurFarkiFaturasi, alinanKurFarki, id])
 
   useEffect(() => {
     if (!id && fasonTipiId) {
@@ -413,14 +503,120 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   }
 
   // 22-Alınan Hizmet Faturası: yeni satırlar Hizmet tipli açılır, kod listesi hizmet kartlarından gelir.
-  const varsayilanKalemTip: KalemRow['tip'] = faturaTipi === '22' ? 'Hizmet' : 'Malzeme'
+  const varsayilanKalemTip: KalemRow['tip'] = faturaTipi === '22' || kurFarkiFaturasi ? 'Hizmet' : 'Malzeme'
 
-  const addKalem = () => setKalemler((prev) => [...prev, emptyKalem(varsayilanKalemTip)])
-  const removeKalem = (key: string) =>
+  const addKalem = () => {
+    if (kurFarkiFaturasi) {
+      message.warning('Kur farkı faturasında tek hizmet satırı otomatik oluşturulur')
+      return
+    }
+    setKalemler((prev) => [...prev, emptyKalem(varsayilanKalemTip)])
+  }
+  const removeKalem = (key: string) => {
+    if (kurFarkiFaturasi) return
     setKalemler((prev) => {
       if (prev.length > 1) return prev.filter((k) => k.key !== key)
       return prev.map((k) => (k.key === key ? { ...emptyKalem(varsayilanKalemTip), key: k.key } : k))
     })
+  }
+
+  const kurGetir = async (cinsi: string, tarih: dayjs.Dayjs | null, tipZorunlu?: KurTipi) => {
+    const kod = (cinsi || '').trim().toUpperCase()
+    if (!kod || TL_KODLARI.has(kod)) return null
+    try {
+      const tarihStr = (tarih ?? dayjs()).format('YYYY-MM-DD')
+      const kurlar = await dovizApi.getKurlar(tarihStr)
+      const satir = kurlar.find((k) => k.dovizKodu === kod)
+      if (!satir) return null
+      const tip = tipZorunlu ?? await getMerkezKurTipi()
+      let deger = kurDegeri(satir, tip)
+      if (!(Number(deger) > 0)) deger = kurDegeri(satir, tip === 'alis' ? 'satis' : 'alis')
+      if (!(Number(deger) > 0)) deger = kurDegeri(satir, 'efektifSatis') ?? kurDegeri(satir, 'efektifAlis')
+      return deger != null && Number(deger) > 0 ? Number(deger) : null
+    } catch {
+      return null
+    }
+  }
+
+  const kurFarkiRowOlustur = (kaynak: Fatura, yeniKur: number, sablon?: KalemRow): KalemRow => {
+    const { matrahDoviz, kdvOrani } = kaynakMatrahVeKdv(kaynak.kalemler)
+    const farkMatrah = matrahDoviz * (yeniKur - (Number(kaynak.dovizKuru) || 0))
+    const kdvTutar = farkMatrah * kdvOrani / 100
+    const brut = Math.round((farkMatrah + kdvTutar) * 100) / 100
+    const bos = emptyKalem('Hizmet')
+    return {
+      ...bos,
+      key: sablon?.key ?? bos.key,
+      malzemeKod: sablon?.malzemeKod ?? '',
+      malzemeAd: sablon?.malzemeAd ?? '',
+      verilenHizmetId: sablon?.verilenHizmetId ?? null,
+      adet: 1,
+      hesapBirimi: 'adet',
+      birimFiyat: brut,
+      kdv: kdvOrani,
+      kdvDahil: true,
+      iskontoOrani: 0,
+      iskontoTutari: 0,
+      satirTutari: brut,
+      doviz: 'TL',
+      aciklama: sablon?.aciklama ?? '',
+    }
+  }
+
+  const kaynakSec = async (faturaId: number | null) => {
+    setKaynakFaturaId(faturaId)
+    if (!faturaId) {
+      setKaynakFatura(null)
+      return
+    }
+    const kaynak = kaynakAdaylar.find((f) => f.id === faturaId) ?? (kaynakFatura?.id === faturaId ? kaynakFatura : null)
+      ?? await faturaApi.get(faturaId).catch(() => null)
+    if (!kaynak) return
+    let tam = kaynak
+    if (!kaynak.kalemler) {
+      tam = await faturaApi.get(faturaId).catch(() => kaynak)
+    }
+    setKaynakFatura(tam)
+    setCariKod(tam.cariHesap?.kod ?? '')
+    setDovizCinsi(tam.dovizCinsi ?? 'TL')
+    setKurTarihi(tam.faturaTarihi ? dayjs(tam.faturaTarihi) : faturaTarihi)
+    const kur = await kurGetir(tam.dovizCinsi ?? '', tam.faturaTarihi ? dayjs(tam.faturaTarihi) : faturaTarihi, alinanKurFarki ? 'satis' : 'alis')
+    setDovizKuru(kur ?? 0)
+  }
+
+  const baslangicKaynakRef = useRef(false)
+  useEffect(() => {
+    if (baslangicKaynakRef.current || propId || !kurFarkiFaturasi || !baslangicKaynakFaturaId) return
+    baslangicKaynakRef.current = true
+    void kaynakSec(baslangicKaynakFaturaId)
+  }, [baslangicKaynakFaturaId, propId, kurFarkiFaturasi, kaynakSec])
+
+  const kurFarkiOzet = useMemo(() => {
+    if (!kurFarkiFaturasi || !kaynakFatura) return null
+    const { matrahDoviz, kdvOrani } = kaynakMatrahVeKdv(kaynakFatura.kalemler)
+    const farkMatrah = matrahDoviz * ((Number(dovizKuru) || 0) - (Number(kaynakFatura.dovizKuru) || 0))
+    const kdv = farkMatrah * kdvOrani / 100
+    return { matrahDoviz, kdvOrani, farkMatrah, kdv, brut: farkMatrah + kdv }
+  }, [kurFarkiFaturasi, kaynakFatura, dovizKuru])
+
+  useEffect(() => {
+    if (!kurFarkiFaturasi || !kaynakFatura) return
+    if (!(Number(dovizKuru) > 0)) return
+    setKalemler((prev) => {
+      const mevcut = prev[0]
+      const yeni = kurFarkiRowOlustur(kaynakFatura, Number(dovizKuru), mevcut)
+      if (
+        mevcut
+        && Math.abs((mevcut.satirTutari || 0) - (yeni.satirTutari || 0)) < 0.005
+        && mevcut.kdv === yeni.kdv
+        && mevcut.birimFiyat === yeni.birimFiyat
+        && mevcut.malzemeKod === yeni.malzemeKod
+        && mevcut.verilenHizmetId === yeni.verilenHizmetId
+        && prev.length === 1
+      ) return prev
+      return [yeni]
+    })
+  }, [kurFarkiFaturasi, kaynakFatura, dovizKuru])
 
   const focusCellEditor = (colId: string, rowIndex: number) => {
     const tryFocus = (attempt = 0) => {
@@ -578,6 +774,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           tip: k.tip ?? 'Malzeme',
           malzemeKod: k.malzeme?.kod ?? '',
           malzemeAd: k.malzeme?.ad ?? '',
+          verilenHizmetId: null,
           barkod: k.takipNo ?? '',
           brutKg: Number(k.brutAgirlik) || 0,
           kg: Number(k.netAgirlik) || 0,
@@ -647,28 +844,57 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   }
 
   const handleKaydet = async () => {
-    if (!cariKod) {
+    if (!cariKod && !kurFarkiFaturasi) {
       message.warning('Cari hesap zorunludur')
+      return
+    }
+    if (kurFarkiFaturasi) {
+      if (!kaynakFaturaId || !kaynakFatura) {
+        message.warning('Kaynak fatura seçilmelidir')
+        return
+      }
+      if (!(Number(dovizKuru) > 0)) {
+        message.warning('Yeni kur girilmelidir')
+        return
+      }
+      if (kurFarkiOzet && kurFarkiOzet.farkMatrah <= 0) {
+        message.warning('Kur farkı negatif veya sıfır. Bu durum için iade faturası kullanılmalıdır.')
+        return
+      }
+    } else if (!TL_KODLARI.has((dovizCinsi || '').toUpperCase()) && !(Number(dovizKuru) > 0)) {
+      message.warning('Dövizli fatura için kur girilmelidir')
       return
     }
     const gecerliKalemler = kalemler.filter((k) => k.malzemeKod)
     if (gecerliKalemler.length === 0) {
-      message.warning('En az bir malzeme kalemi girilmelidir')
+      message.warning(kurFarkiFaturasi ? 'Hizmet kartı seçilmelidir' : 'En az bir malzeme kalemi girilmelidir')
       return
     }
     setLoading(true)
     try {
-      const [cariHesapRecord, depoRecord, malzemeList] = await Promise.all([
+      const [cariHesapRecord, depoRecord, malzemeList, verilenHizmetList] = await Promise.all([
         cariKod ? cariHesapApi.getByKod(cariKod) : Promise.resolve(null),
         depoKod ? depoApi.getByKod(depoKod) : Promise.resolve(null),
         malzemeApi.list(),
+        kurFarkiFaturasi && !alinanKurFarki ? verilenHizmetApi.list() : Promise.resolve([]),
       ])
-      const cariHesapId = cariHesapRecord?.id ?? null
+      const cariHesapId = kaynakFatura?.cariHesapId ?? cariHesapRecord?.id ?? null
       const depoId = depoRecord?.id ?? null
+      const dovizBaslik = {
+        dovizCinsi: kurFarkiFaturasi ? (kaynakFatura?.dovizCinsi ?? dovizCinsi) : (dovizCinsi || null),
+        dovizKuru: kurFarkiFaturasi
+          ? dovizKuru
+          : (TL_KODLARI.has((dovizCinsi || '').toUpperCase()) ? null : (dovizKuru || null)),
+        kurTarihi: kurFarkiFaturasi
+          ? (kurTarihi ? kurTarihi.format('YYYY-MM-DD') : null)
+          : (TL_KODLARI.has((dovizCinsi || '').toUpperCase()) ? null : (kurTarihi ? kurTarihi.format('YYYY-MM-DD') : null)),
+        kaynakFaturaId: kurFarkiFaturasi ? kaynakFaturaId : null,
+      }
       const kalemPayload = gecerliKalemler.map((k) => ({
         irsaliyeKalemId: k.irsaliyeKalemId,
         uretimHareketId: k.irsaliyeKalemId != null ? null : (k.uretimHareketId ?? null),
-        malzemeId: malzemeList.find((m) => m.kod === k.malzemeKod)?.id ?? null,
+        malzemeId: k.verilenHizmetId ? null : (malzemeList.find((m) => m.kod === k.malzemeKod)?.id ?? null),
+        verilenHizmetId: k.verilenHizmetId ?? (verilenHizmetList.find((v) => v.kod === k.malzemeKod)?.id ?? null),
         tip: k.tip || null,
         takipNo: k.barkod || null,
         brutAgirlik: k.brutKg,
@@ -702,6 +928,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           fasonTipiId: fasonTipiKayit,
           yetkili: yetkili || null,
           guncelleyen: kayitYapan,
+          ...dovizBaslik,
           kalemler: kalemPayload,
         } as Fatura)
         setBagliIrsaliyeler(updated.irsaliyeler ?? [])
@@ -723,6 +950,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           fasonTipiId: fasonTipiKayit,
           yetkili: yetkili || null,
           kayitYapan,
+          ...dovizBaslik,
           kalemler: kalemPayload,
         } as FaturaFormData & { kalemler: FaturaKalem[] })
         setLocalId(created.id)
@@ -795,7 +1023,9 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     },
     {
       headerName: 'Tip', field: 'tip', width: 110, cellClass: '!p-0',
-      cellRenderer: (p: { data: KalemRow }) => (
+      cellRenderer: (p: { data: KalemRow }) => kurFarkiFaturasi ? (
+        <span className="!px-2 !text-[12px]">Hizmet</span>
+      ) : (
         <Select
           size="small"
           value={p.data.tip}
@@ -812,24 +1042,57 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
       ),
     },
     {
-      headerName: 'Malzeme Kodu', field: 'malzemeKod', width: 130, cellClass: '!p-0',
-      cellRenderer: (p: { data: KalemRow; node: { rowIndex: number | null } }) => (
-        <SearchableMalzemeSelect
-          value={p.data.malzemeKod}
-          widthClass="!w-full"
-          className="!w-full !h-full !text-[12px] kalem-select"
-          tip={p.data.tip === 'Hizmet' ? 6 : undefined}
-          onChange={(kod, rec) => {
-            const rawKdv = rec ? String((rec as Malzeme).kdvGenel ?? '').replace('%', '').replace(',', '.') : ''
-            const kdv = parseFloat(rawKdv) || 0
-            const hesapBirimi = (rec as Malzeme)?.hesapBirimi ?? p.data.hesapBirimi
-            const barkod = (rec as Malzeme)?.barkod ?? ''
-            const kdvDahil = (rec as Malzeme)?.kdvDahil ?? p.data.kdvDahil
-            updateKalem(p.data.key, { malzemeKod: kod, malzemeAd: (rec as Malzeme)?.ad ?? '', barkod, kdv, hesapBirimi, kdvDahil })
-            if (kod && p.node.rowIndex != null) focusNextCell('malzemeKod', p.node.rowIndex)
-          }}
-        />
-      ),
+      headerName: kurFarkiFaturasi ? 'Hizmet Kodu' : 'Malzeme Kodu', field: 'malzemeKod', width: 160, cellClass: '!p-0',
+      cellRenderer: (p: { data: KalemRow; node: { rowIndex: number | null } }) => {
+        if (kurFarkiFaturasi && !alinanKurFarki) {
+          return (
+            <Select
+              size="small"
+              showSearch
+              optionFilterProp="label"
+              value={p.data.verilenHizmetId ?? undefined}
+              placeholder="Hizmet seçiniz"
+              variant="borderless"
+              className="!w-full !h-full !text-[12px] kalem-select"
+              popupMatchSelectWidth={false}
+              options={verilenHizmetler.map((v) => ({ value: v.id, label: `${v.kod} - ${v.ad}` }))}
+              onChange={(vhId) => {
+                const vh = verilenHizmetler.find((v) => v.id === vhId)
+                updateKalem(p.data.key, {
+                  verilenHizmetId: vhId,
+                  malzemeKod: vh?.kod ?? '',
+                  malzemeAd: vh?.ad ?? '',
+                })
+              }}
+            />
+          )
+        }
+        return (
+          <SearchableMalzemeSelect
+            value={p.data.malzemeKod}
+            widthClass="!w-full"
+            className="!w-full !h-full !text-[12px] kalem-select"
+            tip={p.data.tip === 'Hizmet' || faturaTipi === '107' ? 6 : undefined}
+            onChange={(kod, rec) => {
+              const rawKdv = rec ? String((rec as Malzeme).kdvGenel ?? '').replace('%', '').replace(',', '.') : ''
+              const kdv = parseFloat(rawKdv) || 0
+              const hesapBirimi = (rec as Malzeme)?.hesapBirimi ?? p.data.hesapBirimi
+              const barkod = (rec as Malzeme)?.barkod ?? ''
+              const kdvDahil = (rec as Malzeme)?.kdvDahil ?? p.data.kdvDahil
+              updateKalem(p.data.key, {
+                malzemeKod: kod,
+                malzemeAd: (rec as Malzeme)?.ad ?? '',
+                verilenHizmetId: null,
+                barkod,
+                kdv,
+                hesapBirimi,
+                kdvDahil,
+              })
+              if (kod && p.node.rowIndex != null) focusNextCell('malzemeKod', p.node.rowIndex)
+            }}
+          />
+        )
+      },
     },
     { headerName: 'Malzeme Adı', field: 'malzemeAd', flex: 1, minWidth: 120 },
     {
@@ -1192,8 +1455,10 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
 
   const contextMenuItems: MenuProps['items'] = [
     { key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar },
-    { key: 'satir-ekle', label: 'Satır Ekle', icon: <PlusOutlined />, onClick: addKalem },
-    { key: 'irsaliye-ekle', label: 'İrsaliye Ekle...', icon: <LinkOutlined />, onClick: openIrsaliyeModal },
+    ...(kurFarkiFaturasi ? [] : [
+      { key: 'satir-ekle', label: 'Satır Ekle', icon: <PlusOutlined />, onClick: addKalem },
+      { key: 'irsaliye-ekle', label: 'İrsaliye Ekle...', icon: <LinkOutlined />, onClick: openIrsaliyeModal },
+    ] as NonNullable<MenuProps['items']>),
     ...(cariKod && ['11', '22'].includes(faturaTipi)
       ? [{ key: 'hizmet-gelen', label: 'Üretim İşçilik Gelen Fişi Oluştur', onClick: openHizmetAdaylari }]
       : []),
@@ -1218,6 +1483,16 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   const toplamMatrah = kalemler.reduce((acc, k) => acc + satirHesapla(k).matrah, 0)
   const toplamKdv = toplam - toplamMatrah
   const kalemSayisi = kalemler.length
+  const kurFarkiOlusturabilir =
+    !kurFarkiFaturasi
+    && !!id
+    && dovizliFatura
+    && (VERILEN_KAYNAK_TIPLERI.has(faturaTipi) || ALINAN_KAYNAK_TIPLERI.has(faturaTipi))
+  const handleKurFarkiOlustur = () => {
+    if (!id) return
+    const yeniTip = VERILEN_KAYNAK_TIPLERI.has(faturaTipi) ? '127' : '107'
+    onKurFarkiOlustur?.({ faturaTipi: yeniTip, kaynakFaturaId: id })
+  }
 
   const baglanabilirFiltreli = baglanabilir.filter(
     (d) =>
@@ -1232,15 +1507,24 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
       <div className="!px-3 !flex !flex-col !h-full !overflow-hidden">
         <div style={{ marginLeft: -12, marginRight: -12 }}>
           <CardToolbar
-            buttons={createToolbarButtons({
-              onSave: handleKaydet,
-              onDelete: handleSil,
-              onReport: () => setRaporModalAcik(true),
-            }, {
-              save: { accent: kirli },
-              delete: { onClick: handleSil, label: 'Sil', disabled: !id, danger: true },
-              report: { label: 'Rapor', onClick: () => setRaporModalAcik(true), disabled: !id },
-            })}
+            buttons={[
+              ...createToolbarButtons({
+                onSave: handleKaydet,
+                onDelete: handleSil,
+                onReport: () => setRaporModalAcik(true),
+              }, {
+                save: { accent: kirli },
+                delete: { onClick: handleSil, label: 'Sil', disabled: !id, danger: true },
+                report: { label: 'Rapor', onClick: () => setRaporModalAcik(true), disabled: !id },
+              }),
+              {
+                key: 'kur-farki',
+                label: 'Kur Farkı Faturası Oluştur',
+                icon: <SwapOutlined />,
+                onClick: handleKurFarkiOlustur,
+                hidden: !kurFarkiOlusturabilir,
+              },
+            ]}
           />
         </div>
         <div className="!flex-1 !min-h-0 !flex !flex-col">
@@ -1265,6 +1549,99 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                     <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Belge No</div>
                     <Input size="small" value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} className="!w-48 !text-[12px]" />
                   </div>
+                  {!kurFarkiFaturasi && (
+                    <div className="!flex !items-center !gap-3">
+                      <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Döviz Cinsi</div>
+                      <Select
+                        size="small"
+                        showSearch
+                        optionFilterProp="label"
+                        value={dovizCinsi || 'TL'}
+                        options={[
+                          { value: 'TL', label: 'TL' },
+                          ...dovizler.map((d) => ({ value: d.kod, label: `${d.kod} - ${d.ad}` })),
+                        ]}
+                        onChange={async (val) => {
+                          setDovizCinsi(val)
+                          if (TL_KODLARI.has((val || '').toUpperCase())) {
+                            setDovizKuru(0)
+                            setKurTarihi(null)
+                          } else {
+                            setKurTarihi(faturaTarihi)
+                            const kur = await kurGetir(val, faturaTarihi)
+                            if (kur) setDovizKuru(kur)
+                          }
+                        }}
+                        className="!w-48 !text-[12px]"
+                      />
+                    </div>
+                  )}
+                  {!kurFarkiFaturasi && dovizliFatura && (
+                    <>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur</div>
+                        <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
+                      </div>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur Tarihi</div>
+                        <DatePicker
+                          size="small"
+                          value={kurTarihi}
+                          onChange={async (d) => {
+                            setKurTarihi(d)
+                            if (d) {
+                              const kur = await kurGetir(dovizCinsi, d)
+                              if (kur) setDovizKuru(kur)
+                            }
+                          }}
+                          format="DD.MM.YYYY"
+                          className="!w-48 !text-[12px]"
+                        />
+                      </div>
+                    </>
+                  )}
+                  {kurFarkiFaturasi && (
+                    <>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Döviz Cinsi</div>
+                        <Input size="small" value={kaynakFatura?.dovizCinsi ?? dovizCinsi} readOnly className="!w-48 !text-[12px]" />
+                      </div>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kaynak Kur</div>
+                        <Input size="small" value={formatTR(Number(kaynakFatura?.dovizKuru ?? 0))} readOnly className="!w-48 !text-[12px]" />
+                      </div>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Yeni Kur</div>
+                        <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
+                      </div>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur Tarihi</div>
+                        <DatePicker
+                          size="small"
+                          value={kurTarihi}
+                          onChange={async (d) => {
+                            setKurTarihi(d)
+                            if (d && kaynakFatura) {
+                              const kur = await kurGetir(kaynakFatura.dovizCinsi ?? '', d, alinanKurFarki ? 'satis' : 'alis')
+                              if (kur) setDovizKuru(kur)
+                            }
+                          }}
+                          format="DD.MM.YYYY"
+                          className="!w-48 !text-[12px]"
+                        />
+                      </div>
+                      {kurFarkiOzet && (
+                        <div className="!flex !items-center !gap-3">
+                          <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur Farkı</div>
+                          <div className={`!text-[12px] ${kurFarkiOzet.farkMatrah <= 0 ? '!text-red-600 !font-semibold' : '!text-[#333]'}`}>
+                            {kurFarkiOzet.farkMatrah <= 0
+                              ? 'Negatif/sıfır fark — iade faturası kullanılmalıdır'
+                              : `Matrah: ${formatTR(Math.round(kurFarkiOzet.farkMatrah * 100) / 100)} ${kaynakFatura?.dovizCinsi ?? ''} · KDV: ${formatTR(Math.round(kurFarkiOzet.kdv * 100) / 100)} · Toplam: ${formatTR(Math.round(kurFarkiOzet.brut * 100) / 100)} TL`}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
                   <div className="!flex !items-center !gap-3">
                     <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Açıklama</div>
                     <Input size="small" value={aciklama} onChange={(e) => setAciklama(e.target.value)} className="!w-48 !text-[12px]" />
@@ -1297,14 +1674,32 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
               <div className="!flex-1 !border !border-gray-200 !rounded-sm !p-2">
                 <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Cari Hesap Bilgileri</div>
                 <div className="!space-y-0.5">
-                  <div className="!flex !items-center !gap-3">
-                    <div className="!text-[12px] !text-[red] !w-24 !shrink-0">Cari Hesap</div>
-                    <SearchableCariSelect value={cariKod} onChange={(kod) => setCariKod(kod)} />
-                  </div>
-                  <div className="!flex !items-center !gap-3">
-                    <div className="!text-[12px] !text-[red] !w-24 !shrink-0">Depo</div>
-                    <SearchableDepoSelect value={depoKod} onChange={(kod) => setDepoKod(kod)} />
-                  </div>
+                  {kurFarkiFaturasi ? (
+                    <div className="!flex !items-center !gap-3">
+                      <div className="!text-[12px] !text-[red] !w-24 !shrink-0">Kaynak Fatura</div>
+                      <Select
+                        size="small"
+                        showSearch
+                        optionFilterProp="label"
+                        value={kaynakFaturaId ?? undefined}
+                        onChange={(val) => kaynakSec(val ?? null)}
+                        options={kaynakOptions}
+                        placeholder="Kaynak fatura seçiniz..."
+                        className="!w-80 !text-[12px]"
+                      />
+                    </div>
+                  ) : (
+                    <div className="!flex !items-center !gap-3">
+                      <div className="!text-[12px] !text-[red] !w-24 !shrink-0">Cari Hesap</div>
+                      <SearchableCariSelect value={cariKod} onChange={(kod) => setCariKod(kod)} />
+                    </div>
+                  )}
+                  {!kurFarkiFaturasi && (
+                    <div className="!flex !items-center !gap-3">
+                      <div className="!text-[12px] !text-[red] !w-24 !shrink-0">Depo</div>
+                      <SearchableDepoSelect value={depoKod} onChange={(kod) => setDepoKod(kod)} />
+                    </div>
+                  )}
                   <div className="!flex !items-center !gap-3">
                     <div className="!text-[12px] !text-[#333] !w-24 !shrink-0">Yetkili</div>
                     <Input size="small" value={yetkili} onChange={(e) => setYetkili(e.target.value)} className="!w-48 !text-[11px]" />

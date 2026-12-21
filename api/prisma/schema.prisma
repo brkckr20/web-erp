@@ -410,6 +410,25 @@ model Malzeme {
   @@map("malzeme")
 }
 
+model VerilenHizmet {
+  id                Int      @id @default(autoincrement())
+  kod               String   @unique @db.VarChar(50)
+  ad                String   @db.VarChar(200)
+  erisimKodu        String?  @map("erisim_kodu") @db.VarChar(50)
+  ozelKod           String?  @map("ozel_kod") @db.VarChar(50)
+  aciklama          String?  @db.VarChar(1000)
+  kullanimda        Boolean  @default(true)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  faturaKalemleri   FaturaKalem[] @relation("FaturaKalemVerilenHizmet")
+
+  @@index([ozelKod])
+  @@index([createdAt])
+  @@map("verilen_hizmet")
+}
+
 model Marka {
   id                Int      @id @default(autoincrement())
   kod               String   @unique @db.VarChar(50)
@@ -1222,8 +1241,19 @@ model Fatura {
   yetkili           String?  @db.VarChar(200)
   kayitYapan        String?  @map("kayit_yapan") @db.VarChar(100)
   kayitTarihi       DateTime? @map("kayit_tarihi")
-  guncelleyen       String?  @db.VarChar(100)
+  guncelleyen       String?  @map("guncelleyen") @db.VarChar(100)
   guncellemeTarihi  DateTime? @map("guncelleme_tarihi")
+
+  // Dövizli fatura ve kur farkı faturası alanları (tek döviz cinsi; TL için kur 1).
+  dovizCinsi        String?  @map("doviz_cinsi") @db.VarChar(10)
+  dovizKuru         Decimal? @map("doviz_kuru") @db.Decimal(18, 6)
+  kurTarihi         DateTime? @map("kur_tarihi") @db.Date
+  kaynakFaturaId    Int?     @map("kaynak_fatura_id")
+  kaynakFatura      Fatura?  @relation("FaturaKaynak", fields: [kaynakFaturaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  kurFarklari       Fatura[] @relation("FaturaKaynak")
+  kaynakMatrahDoviz Decimal? @map("kaynak_matrah_doviz") @db.Decimal(18, 2)
+  kaynakKur         Decimal? @map("kaynak_kur") @db.Decimal(18, 6)
+  yeniKur           Decimal? @map("yeni_kur") @db.Decimal(18, 6)
 
   cariHesapId       Int?     @map("cari_hesap_id")
   cariHesap         CariHesap? @relation("FaturaCariHesap", fields: [cariHesapId], references: [id])
@@ -1243,6 +1273,7 @@ model Fatura {
 
   @@unique([faturaTipi, faturaNo])
   @@index([cariHesapId])
+  @@index([kaynakFaturaId])
   @@index([createdAt])
   @@map("fatura")
 }
@@ -1257,6 +1288,8 @@ model FaturaKalem {
 
   malzemeId         Int?     @map("malzeme_id")
   malzeme           Malzeme? @relation("FaturaKalemMalzeme", fields: [malzemeId], references: [id])
+  verilenHizmetId   Int?     @map("verilen_hizmet_id")
+  verilenHizmet     VerilenHizmet? @relation("FaturaKalemVerilenHizmet", fields: [verilenHizmetId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   tip               String?  @db.VarChar(20)
   takipNo           String?  @map("takip_no") @db.VarChar(100)

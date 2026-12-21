@@ -20,6 +20,7 @@ const BUTON_ISLEMI: Record<string, EkranIslemi> = {
   save: 'kaydet',
   delete: 'sil',
   report: 'goruntule',
+  'kur-farki': 'kaydet',
 }
 
 export interface ToolbarButton {

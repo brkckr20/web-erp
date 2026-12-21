@@ -61,6 +61,7 @@ const satisFaturaTipiMap: Record<string, string> = {
   '126': '126-Verilen Fiyat Farkı Faturası',
   '134': '134-Fasona Çıkış Faturası',
   '138': '138-Verilen Hizmet Faturası',
+  '127': '127-Verilen Kur Farkı Faturası',
   '192': '192-Serbest Meslek Makbuzu',
 }
 
@@ -73,6 +74,7 @@ const satinalmaFaturaTipiMap: Record<string, string> = {
   '11': '11-Fasondan Giriş Faturası',
   '22': '22-Alınan Hizmet Faturası',
   '92': '92-Serbest Meslek Makbuzu',
+  '107': '107-Alınan Kur Farkı Faturası',
   '122': '122-Mal Alım İade Faturası',
   '124': '124-Konsinye Giriş İade Faturası',
   '133': '133-Fasona Giriş İade Faturası',

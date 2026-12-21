@@ -77,6 +77,7 @@ const KART_ONEKLERI: { onek: string; ekran: string }[] = [
   { onek: 'doviz-karti', ekran: 'doviz-tanimlari' },
   { onek: 'aksesuar-karti', ekran: 'aksesuar-kartlari' },
   { onek: 'hizmet-karti', ekran: 'hizmet-kartlari' },
+  { onek: 'verilen-hizmet-karti', ekran: 'verilen-hizmet-kartlari' },
   { onek: 'makina-karti', ekran: 'makina-kartlari' },
   { onek: 'iplik-karti', ekran: 'iplik-kartlari' },
   { onek: 'kumas-karti', ekran: 'kumas-kartlari' },

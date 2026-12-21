@@ -4,6 +4,7 @@ export class CreateFaturaKalemDto {
   // Doluysa: irsaliyeden snapshot — miktar alanları sunucuda kaynaktan kopyalanır, istemci değeri yok sayılır.
   irsaliyeKalemId?: number | null
   malzemeId?: number
+  verilenHizmetId?: number
   tip?: string
   takipNo?: string
   brutAgirlik?: number
@@ -48,6 +49,10 @@ export class CreateFaturaDto {
   fasonTipiId?: number
   masrafYeri?: string
   masrafYeriId?: number | null
+  dovizCinsi?: string | null
+  dovizKuru?: number | null
+  kurTarihi?: string | null
+  kaynakFaturaId?: number | null
   kalemler?: CreateFaturaKalemDto[]
   // Fatura kartından çoklu irsaliye bağlama: bu irsaliyelerin kalemleri snapshot alınır.
   irsaliyeIds?: number[]

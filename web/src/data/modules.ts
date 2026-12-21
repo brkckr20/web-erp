@@ -45,6 +45,7 @@ export interface Tab {
   faturaTipi?: string
   ekranAdi?: string
   baslangicIrsaliyeIds?: number[]
+  baslangicKaynakFaturaId?: number
   baslangicStokKalemleri?: StokFisiBaslangicKalem[]
   baslangicIrsaliyeKalemleri?: any[]
   depoKod?: string | null
@@ -217,6 +218,7 @@ export const modules: Module[] = [
         title: 'Tanımlamalar',
         items: [
           { key: 'cari-hesap-karti', label: 'Cari Hesap Kartı', isForm: true },
+          { key: 'verilen-hizmet-kartlari', label: 'Verilen Hizmet Kartları', isForm: true },
         ],
       },
       {

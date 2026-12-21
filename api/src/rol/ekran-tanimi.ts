@@ -122,6 +122,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'satis-iplik-faturalari', ad: 'İplik Faturaları' },
       { key: 'satis-aksesuar-faturalari', ad: 'Aksesuar Faturaları' },
       { key: 'satis-faturalari', ad: 'Satış Faturaları' },
+      { key: 'verilen-hizmet-kartlari', ad: 'Verilen Hizmet Kartları' },
     ],
   },
   {

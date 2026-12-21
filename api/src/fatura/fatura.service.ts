@@ -11,15 +11,22 @@ function padNo(n: number): string {
   return n.toString().padStart(8, '0')
 }
 
-const FATURA_BORC_TIPLERI = new Set(['120', '121', '138', '126', '192', '8', '125', '123', '122', '124', '133', '139'])
-const FATURA_ALACAK_TIPLERI = new Set(['2', '3', '4', '12', '23', '1', '22', '7', '9', '92', '11'])
+const FATURA_BORC_TIPLERI = new Set(['120', '121', '138', '126', '192', '8', '125', '123', '122', '124', '133', '139', '127'])
+const FATURA_ALACAK_TIPLERI = new Set(['2', '3', '4', '12', '23', '1', '22', '7', '9', '92', '11', '107'])
 const FATURA_CARI_HAREKET_ATLA = new Set(['134', '5', '6'])
+const KUR_FARKI_TIPLERI = new Set(['107', '127'])
+const ALINAN_KAYNAK_TIPLERI = new Set(['1', '5', '6', '7', '9', '11', '22', '92', '122', '124', '133', '139'])
+const VERILEN_KAYNAK_TIPLERI = new Set(['2', '3', '4', '8', '12', '23', '120', '121', '123', '125', '126', '134', '138', '192'])
+const ALINAN_KUR_FARKI_TIPI = '107'
+const VERILEN_KUR_FARKI_TIPI = '127'
+const TL_KODLARI = new Set(['', 'TL', 'TRY'])
 
 // İrsaliyeden gelen kalemde miktar tarafı kilitlidir: malzeme + miktar alanları
 // her kayıtta kaynak irsaliye kaleminden kopyalanır, istemci değeri yok sayılır.
 // Fiyat tarafı (birimFiyat/doviz/kdv/satirTutari) faturaya özeldir, istemciden alınır.
 const KALEM_INCLUDE = {
   malzeme: true,
+  verilenHizmet: true,
   irsaliyeKalem: true,
   varyant1Renk: true,
   varyant2Renk: true,
@@ -31,6 +38,7 @@ const FATURA_INCLUDE = {
   cariHesap: true,
   depo: true,
   fasonTipi: true,
+  kaynakFatura: { select: { id: true, faturaNo: true, faturaTipi: true, dovizCinsi: true, dovizKuru: true, faturaTarihi: true } },
   kalemler: { include: KALEM_INCLUDE },
 } as const
 
@@ -134,19 +142,232 @@ export class FaturaService {
     }
   }
 
+  private sayi(v: any): number {
+    if (v == null || v === '') return 0
+    const n = Number(typeof v === 'string' ? v.replace(',', '.') : v)
+    return Number.isFinite(n) ? n : 0
+  }
+
+  private dovizKoduNormalize(v: any): string | null {
+    const s = String(v ?? '').trim().toUpperCase()
+    return s || null
+  }
+
+  private kurTarihiDate(v: any): Date | null {
+    if (!v) return null
+    if (typeof v === 'string') {
+      const iso = v.slice(0, 10)
+      const d = new Date(`${iso}T00:00:00.000Z`)
+      return isNaN(d.getTime()) ? null : d
+    }
+    const d = v instanceof Date ? v : new Date(v)
+    if (isNaN(d.getTime())) return null
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+  }
+
+  private async dovizKuruBul(tx: any, cinsi: string, tarih: Date | null, alinan: boolean): Promise<Prisma.Decimal | null> {
+    const kayit = await tx.dovizKuru.findFirst({
+      where: { dovizKodu: cinsi, ...(tarih ? { tarih: { lte: tarih } } : {}) },
+      orderBy: { tarih: 'desc' },
+    })
+    if (!kayit) return null
+    const deger = alinan ? (kayit.satisKuru ?? kayit.alisKuru) : (kayit.alisKuru ?? kayit.satisKuru)
+    if (deger == null || !(Number(deger) > 0)) return null
+    return new Prisma.Decimal(deger).toDecimalPlaces(6)
+  }
+
+  private kaynakMatrahVeKdv(kalemler: any[]): { matrahDoviz: Prisma.Decimal; kdvOrani: number } {
+    let matrah = new Prisma.Decimal(0)
+    let kdv = new Prisma.Decimal(0)
+    for (const k of kalemler ?? []) {
+      const tutar = new Prisma.Decimal(Number(k.satirTutari ?? 0))
+      if (tutar.lte(0)) continue
+      const oran = new Prisma.Decimal(Number(k.kdv ?? 0))
+      if (k.kdvDahil === true && oran.gt(0)) {
+        const m = tutar.div(new Prisma.Decimal(1).add(oran.div(100)))
+        matrah = matrah.add(m)
+        kdv = kdv.add(tutar.sub(m))
+      } else {
+        matrah = matrah.add(tutar)
+        kdv = kdv.add(tutar.mul(oran).div(100))
+      }
+    }
+    matrah = matrah.toDecimalPlaces(2)
+    const oranToplam = matrah.gt(0) ? kdv.div(matrah).mul(100).toDecimalPlaces(2) : new Prisma.Decimal(0)
+    return { matrahDoviz: matrah, kdvOrani: Number(oranToplam) }
+  }
+
+  // Kur farkı faturası: kaynak faturadan matrah/kur/KDV miras alınır, tek hizmet satırı sunucuda üretilir.
+  private async kurFarkiHazirla(
+    tx: any,
+    faturaTipi: string,
+    data: any,
+    gelenKalemler: any[],
+    faturaTarihi: any,
+    haricId?: number,
+  ): Promise<any[]> {
+    const alinan = faturaTipi === ALINAN_KUR_FARKI_TIPI
+    const kaynakId = Number(data.kaynakFaturaId)
+    if (!kaynakId) throw new BadRequestException('Kur farkı faturası için kaynak fatura seçilmelidir')
+    if (haricId && kaynakId === haricId) throw new BadRequestException('Fatura kendisine kaynak olamaz')
+    const kaynak = await tx.fatura.findUnique({ where: { id: kaynakId }, include: { kalemler: true } })
+    if (!kaynak) throw new BadRequestException('Kaynak fatura bulunamadı')
+    if (KUR_FARKI_TIPLERI.has(kaynak.faturaTipi))
+      throw new BadRequestException('Kur farkı faturası başka bir kur farkı faturasına kaynak olamaz')
+    const uygunKaynak = alinan ? ALINAN_KAYNAK_TIPLERI.has(kaynak.faturaTipi) : VERILEN_KAYNAK_TIPLERI.has(kaynak.faturaTipi)
+    if (!uygunKaynak)
+      throw new BadRequestException(
+        alinan
+          ? 'Alınan kur farkı faturası yalnız alış faturalarına kesilebilir'
+          : 'Verilen kur farkı faturası yalnız satış faturalarına kesilebilir',
+      )
+    if (!kaynak.cariHesapId) throw new BadRequestException('Kaynak faturada cari hesap yok')
+    const kaynakCinsi = this.dovizKoduNormalize(kaynak.dovizCinsi)
+    const kaynakKur = this.sayi(kaynak.dovizKuru)
+    if (!kaynakCinsi || TL_KODLARI.has(kaynakCinsi) || !(kaynakKur > 0))
+      throw new BadRequestException('Kur farkı faturası yalnız dövizli (kur bilgisi olan) faturaya kesilebilir')
+    const ayni = await tx.fatura.findFirst({
+      where: { kaynakFaturaId: kaynak.id, ...(haricId ? { id: { not: haricId } } : {}) },
+      select: { faturaNo: true },
+    })
+    if (ayni) throw new BadRequestException(`Bu faturaya zaten kur farkı faturası kesilmiş: ${ayni.faturaNo}`)
+    const cariGelen = data.cariHesapId != null ? Number(data.cariHesapId) : null
+    if (cariGelen != null && cariGelen !== kaynak.cariHesapId)
+      throw new BadRequestException('Kur farkı faturası kaynak faturayla aynı cari hesaba kesilmelidir')
+    data.cariHesapId = kaynak.cariHesapId
+
+    data.faturaTarihi = data.faturaTarihi ?? this.kurTarihiDate(faturaTarihi) ?? new Date()
+    const kurTarihi = this.kurTarihiDate(data.kurTarihi) ?? this.kurTarihiDate(data.faturaTarihi)!
+    let yeniKur = this.sayi(data.dovizKuru)
+    if (!(yeniKur > 0)) {
+      const bulunan = await this.dovizKuruBul(tx, kaynakCinsi, kurTarihi, alinan)
+      if (bulunan) yeniKur = Number(bulunan)
+    }
+    if (!(yeniKur > 0))
+      throw new BadRequestException(`Kur bulunamadı (${kaynakCinsi} / ${kurTarihi.toISOString().slice(0, 10)}). Kur bilgisini elle giriniz.`)
+    const yeniKurDec = new Prisma.Decimal(yeniKur).toDecimalPlaces(6)
+    const kaynakKurDec = new Prisma.Decimal(kaynakKur).toDecimalPlaces(6)
+    const { matrahDoviz, kdvOrani } = this.kaynakMatrahVeKdv(kaynak.kalemler ?? [])
+    if (matrahDoviz.lte(0)) throw new BadRequestException('Kaynak faturada matrah bulunamadı')
+    const farkMatrah = matrahDoviz.mul(yeniKurDec.sub(kaynakKurDec)).toDecimalPlaces(2)
+    if (farkMatrah.lte(0))
+      throw new BadRequestException('Kur farkı negatif veya sıfır. Bu durum için iade faturası kullanılmalıdır.')
+    const kdvOraniDec = new Prisma.Decimal(kdvOrani).toDecimalPlaces(2)
+    const kdvTutar = farkMatrah.mul(kdvOraniDec).div(100).toDecimalPlaces(2)
+    const brut = farkMatrah.add(kdvTutar).toDecimalPlaces(2)
+
+    const ilk = gelenKalemler?.[0] as any
+    if (!ilk) throw new BadRequestException('Kur farkı faturası için hizmet kartı seçilmelidir')
+    const kalem: any = {
+      ...(ilk.id ? { id: ilk.id } : {}),
+      ...(ilk.uuid ? { uuid: ilk.uuid } : {}),
+      tip: 'Hizmet',
+      takipNo: null,
+      brutAgirlik: null,
+      netAgirlik: null,
+      brutMetre: null,
+      netMetre: null,
+      adet: 1,
+      olcuBirimi: 'adet',
+      miktar: new Prisma.Decimal(1),
+      birimFiyat: brut,
+      kdv: kdvOraniDec,
+      kdvDahil: true,
+      iskontoOrani: new Prisma.Decimal(0),
+      iskontoTutari: new Prisma.Decimal(0),
+      satirTutari: brut,
+      doviz: 'TL',
+      aciklama: ilk.aciklama || null,
+      varyant1RenkId: null,
+      varyant2RenkId: null,
+      boyahaneRenkId: null,
+    }
+    if (alinan) {
+      const malzemeId = Number(ilk.malzemeId)
+      if (!malzemeId) throw new BadRequestException('Alınan hizmet kartı seçilmelidir')
+      const hizmet = await tx.malzeme.findUnique({ where: { id: malzemeId }, select: { id: true, tip: true, ad: true } })
+      if (!hizmet || hizmet.tip !== 6)
+        throw new BadRequestException('Alınan kur farkı faturasında yalnız alınan hizmet kartı kullanılabilir')
+      kalem.malzemeId = hizmet.id
+      kalem.verilenHizmetId = null
+      kalem.aciklama = kalem.aciklama || `Kur farkı: ${hizmet.ad} (${kaynak.faturaNo})`
+    } else {
+      const verilenHizmetId = Number(ilk.verilenHizmetId)
+      if (!verilenHizmetId) throw new BadRequestException('Verilen hizmet kartı seçilmelidir')
+      const hizmet = await tx.verilenHizmet.findUnique({ where: { id: verilenHizmetId }, select: { id: true, ad: true } })
+      if (!hizmet) throw new BadRequestException('Verilen hizmet kartı bulunamadı')
+      kalem.malzemeId = null
+      kalem.verilenHizmetId = hizmet.id
+      kalem.aciklama = kalem.aciklama || `Kur farkı: ${hizmet.ad} (${kaynak.faturaNo})`
+    }
+
+    data.kaynakFaturaId = kaynak.id
+    data.dovizCinsi = kaynakCinsi
+    data.dovizKuru = yeniKurDec
+    data.kurTarihi = kurTarihi
+    data.kaynakMatrahDoviz = matrahDoviz
+    data.kaynakKur = kaynakKurDec
+    data.yeniKur = yeniKurDec
+    return [kalem]
+  }
+
+  // Normal fatura: döviz cinsi girildiyse kur zorunlu; TL ise kur/tarih temizlenir.
+  private async dovizAlanlariniIsle(
+    tx: any,
+    faturaTipi: string,
+    data: any,
+    faturaTarihi: any,
+    _haricId?: number,
+    mevcut?: any,
+  ) {
+    if ('kaynakFaturaId' in data && data.kaynakFaturaId != null)
+      throw new BadRequestException('Kaynak fatura yalnız kur farkı faturalarında kullanılabilir')
+    if ('kaynakFaturaId' in data) data.kaynakFaturaId = null
+    const cinsiVar = 'dovizCinsi' in data
+    const kurVar = 'dovizKuru' in data
+    const tarihVar = 'kurTarihi' in data
+    if (!cinsiVar && !kurVar && !tarihVar) return
+    const cinsiGelen = cinsiVar ? this.dovizKoduNormalize(data.dovizCinsi) : undefined
+    const kurGelen = kurVar ? this.sayi(data.dovizKuru) : undefined
+    if (tarihVar) data.kurTarihi = this.kurTarihiDate(data.kurTarihi)
+    const cinsi = cinsiGelen !== undefined ? cinsiGelen : (this.dovizKoduNormalize(mevcut?.dovizCinsi) ?? null)
+    if (!cinsi || TL_KODLARI.has(cinsi)) {
+      if (cinsiGelen === null && kurGelen != null && kurGelen > 0)
+        throw new BadRequestException('Dövizli fatura için döviz cinsi seçilmelidir')
+      data.dovizCinsi = cinsi && TL_KODLARI.has(cinsi) ? 'TL' : null
+      data.dovizKuru = null
+      data.kurTarihi = null
+      return
+    }
+    const kur = kurGelen !== undefined ? kurGelen : this.sayi(mevcut?.dovizKuru)
+    if (!(kur > 0)) throw new BadRequestException('Dövizli fatura için kur giriniz')
+    data.dovizCinsi = cinsi
+    data.dovizKuru = new Prisma.Decimal(kur).toDecimalPlaces(6)
+    if (!tarihVar && (!mevcut || (!mevcut.kurTarihi && kurGelen !== undefined))) {
+      data.kurTarihi = this.kurTarihiDate(faturaTarihi) ?? this.kurTarihiDate(new Date())
+    }
+  }
+
   async create(dto: CreateFaturaDto) {
-    this.dogrulaCariHesap(dto.faturaTipi, dto.cariHesapId)
-    await this.kontrolCariRisk(dto.faturaTipi, dto.cariHesapId, dto.kalemler ?? [])
     const data: any = { ...dto }
-    await this.resolveMasrafYeri(this.prisma, data)
     if (dto.faturaTarihi) data.faturaTarihi = new Date(dto.faturaTarihi)
     if (dto.sevkTarihi) data.sevkTarihi = new Date(dto.sevkTarihi)
     if (dto.kayitTarihi) data.kayitTarihi = new Date(dto.kayitTarihi)
     if (dto.guncellemeTarihi) data.guncellemeTarihi = new Date(dto.guncellemeTarihi)
-    const kalemler = dto.kalemler ?? []
+    await this.resolveMasrafYeri(this.prisma, data)
+    let kalemler: any[] = dto.kalemler ?? []
     const irsaliyeIds = dto.irsaliyeIds ?? []
     delete data.kalemler
     delete data.irsaliyeIds
+    if (KUR_FARKI_TIPLERI.has(dto.faturaTipi)) {
+      kalemler = await this.kurFarkiHazirla(this.prisma, dto.faturaTipi, data, kalemler, data.faturaTarihi)
+    } else {
+      await this.dovizAlanlariniIsle(this.prisma, dto.faturaTipi, data, data.faturaTarihi, undefined, undefined)
+    }
+    this.dogrulaCariHesap(dto.faturaTipi, data.cariHesapId)
+    if (!KUR_FARKI_TIPLERI.has(dto.faturaTipi)) {
+      await this.kontrolCariRisk(dto.faturaTipi, data.cariHesapId, kalemler)
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const fatura = await tx.fatura.create({ data })
@@ -182,6 +403,7 @@ export class FaturaService {
         delete kalemData.id
         delete kalemData.fatura
         delete kalemData.malzeme
+        delete kalemData.verilenHizmet
         delete kalemData.uretimHareketId
         delete kalemData.uretimHareketBelgeleri
         if (k.irsaliyeKalemId && (k as any).uretimHareketId != null) {
@@ -220,7 +442,7 @@ export class FaturaService {
       const baglantiVar = irsaliyeIds.length > 0 || kalemler.some((k) => k.irsaliyeKalemId)
       if (!baglantiVar && kalemler.length > 0) {
         const otoKalemler = kalemler.map((k: any) => {
-          const { id: _id, irsaliyeKalemId: _ik, faturaId: _f, uuid: _u, malzeme: _m, uretimHareketId: _uh, uretimHareketBelgeleri: _uhb, ...rest } = k
+          const { id: _id, irsaliyeKalemId: _ik, faturaId: _f, uuid: _u, malzeme: _m, verilenHizmet: _vh, verilenHizmetId: _vhid, uretimHareketId: _uh, uretimHareketBelgeleri: _uhb, ...rest } = k
           return { ...rest, uuid: randomUUID() }
         })
         await tx.irsaliye.create({
@@ -256,14 +478,16 @@ export class FaturaService {
     const faturaTipi = dto.faturaTipi ?? mevcut.faturaTipi
     const cariHesapIdGelen = dto.cariHesapId ?? mevcut.cariHesapId
     this.dogrulaCariHesap(faturaTipi, cariHesapIdGelen)
-    const kontrolKalemler = (dto as any).kalemler ?? (mevcut as any).kalemler ?? []
-    await this.kontrolCariRisk(faturaTipi, cariHesapIdGelen, kontrolKalemler, id)
+    if (!KUR_FARKI_TIPLERI.has(faturaTipi)) {
+      const kontrolKalemler = (dto as any).kalemler ?? (mevcut as any).kalemler ?? []
+      await this.kontrolCariRisk(faturaTipi, cariHesapIdGelen, kontrolKalemler, id)
+    }
     const data: any = { ...dto }
     if (dto.faturaTarihi) data.faturaTarihi = new Date(dto.faturaTarihi)
     if (dto.sevkTarihi) data.sevkTarihi = new Date(dto.sevkTarihi)
     if (dto.kayitTarihi) data.kayitTarihi = new Date(dto.kayitTarihi)
     if (dto.guncellemeTarihi) data.guncellemeTarihi = new Date(dto.guncellemeTarihi)
-    const kalemler = (dto as any).kalemler
+    let kalemler: any[] | undefined = (dto as any).kalemler
     delete data.kalemler
     delete data.irsaliyeIds
 
@@ -277,6 +501,19 @@ export class FaturaService {
     await this.resolveMasrafYeri(this.prisma, data)
 
     return this.prisma.$transaction(async (tx) => {
+      const etkinTarih = data.faturaTarihi ?? mevcut.faturaTarihi
+      if (KUR_FARKI_TIPLERI.has(faturaTipi)) {
+        if (data.kaynakFaturaId == null) data.kaynakFaturaId = (mevcut as any).kaynakFaturaId ?? null
+        const gelen = kalemler ?? (mevcut as any).kalemler?.map((k: any) => ({
+          id: k.id,
+          uuid: k.uuid,
+          malzemeId: k.malzemeId,
+          verilenHizmetId: k.verilenHizmetId,
+        })) ?? []
+        kalemler = await this.kurFarkiHazirla(tx, faturaTipi, data, gelen, etkinTarih, id)
+      } else {
+        await this.dovizAlanlariniIsle(tx, faturaTipi, data, etkinTarih, id, mevcut)
+      }
       await tx.fatura.update({ where: { id }, data })
       const guncelFaturaCari = await tx.fatura.findUnique({
         where: { id },
@@ -311,6 +548,7 @@ export class FaturaService {
           delete kalemData.id
           delete kalemData.fatura
           delete kalemData.malzeme
+          delete kalemData.verilenHizmet
           delete kalemData.faturaId
           delete kalemData.uretimHareketId
           delete kalemData.uretimHareketBelgeleri
@@ -401,6 +639,13 @@ export class FaturaService {
 
   async remove(id: number) {
     await this.findOne(id)
+    const bagliKurFarki = await this.prisma.fatura.findFirst({
+      where: { kaynakFaturaId: id },
+      select: { faturaNo: true },
+    })
+    if (bagliKurFarki) {
+      throw new BadRequestException(`Bu faturaya bağlı kur farkı faturası var (${bagliKurFarki.faturaNo}); önce onu silin`)
+    }
     return this.prisma.$transaction(async (tx) => {
       // Bağlı irsaliyelerin referansını temizlemeden önce kalem bağlarını topla.
       const bagliKalemler = await tx.faturaKalem.findMany({
@@ -605,6 +850,7 @@ export class FaturaService {
       .toDecimalPlaces(2)
 
     const kurallar = await tx.muhasebeEntegrasyonTanimi.findMany({ where: { aktif: true } })
+    const kurFarki = KUR_FARKI_TIPLERI.has(fatura.faturaTipi)
     const cariTip = yon === 'BORC' ? 'CARI_BORC' : 'CARI_ALACAK'
     const karsiTip = this.faturaKarsiHesapTipi(fatura.faturaTipi)
     const cariHesapKodu = this.cozEntegrasyonHesapKodu(kurallar, cariTip, fatura.faturaTipi, fatura.depoId, fatura.fasonTipiId ?? null, null) ?? await this.faturaCariHesapKodu(tx, fatura)
@@ -612,6 +858,11 @@ export class FaturaService {
     const kdvGruplari = this.hesaplaKdvGruplari(fatura.kalemler ?? [])
     const toplamKdv = kdvGruplari.reduce((acc, g) => acc.add(g.tutar), new Prisma.Decimal(0)).toDecimalPlaces(2)
     const matrah = toplam.sub(toplamKdv).toDecimalPlaces(2)
+
+    const dovizKodHam = this.dovizKoduNormalize(fatura.dovizCinsi)
+    const dovizKod = dovizKodHam && !TL_KODLARI.has(dovizKodHam) ? dovizKodHam : null
+    const dovizKuruVal = dovizKod && this.sayi(fatura.dovizKuru) > 0 ? new Prisma.Decimal(fatura.dovizKuru).toDecimalPlaces(6) : null
+    const dovizTutariVal = dovizKuruVal ? toplam.div(dovizKuruVal).toDecimalPlaces(2) : null
 
     const cariBorc = yon === 'BORC' ? toplam : new Prisma.Decimal(0)
     const cariAlacak = yon === 'ALACAK' ? toplam : new Prisma.Decimal(0)
@@ -625,26 +876,36 @@ export class FaturaService {
         vadeTarihi: fatura.sevkTarihi ?? fatura.faturaTarihi ?? null,
         miktar: null,
         belgeNo: fatura.faturaNo ?? null,
-        doviz: null,
-        dovizKuru: null,
-        dovizTutari: null,
+        doviz: dovizKod,
+        dovizKuru: dovizKuruVal,
+        dovizTutari: dovizTutariVal,
         borc: cariBorc,
         alacak: cariAlacak,
       },
     ]
 
-    const karsiHesapKodu = this.cozEntegrasyonHesapKodu(kurallar, karsiTip, fatura.faturaTipi, fatura.depoId, fatura.fasonTipiId ?? null, null) ?? await this.faturaKarsiHesapKodu(tx, fatura.faturaTipi)
+    let karsiHesapKodu: string
+    let karsiHesapAdi: string
+    if (kurFarki) {
+      karsiHesapKodu = this.cozEntegrasyonHesapKodu(kurallar, 'KUR_FARKI', fatura.faturaTipi, fatura.depoId, fatura.fasonTipiId ?? null, null)
+        ?? await this.varsayilanHesapKodu(tx, [yon === 'ALACAK' ? '656' : '646'])
+        ?? (yon === 'ALACAK' ? '656' : '646')
+      karsiHesapAdi = yon === 'ALACAK' ? 'Kur Farkı Zararı' : 'Kur Farkı Kazancı'
+    } else {
+      karsiHesapKodu = this.cozEntegrasyonHesapKodu(kurallar, karsiTip, fatura.faturaTipi, fatura.depoId, fatura.fasonTipiId ?? null, null) ?? await this.faturaKarsiHesapKodu(tx, fatura.faturaTipi)
+      karsiHesapAdi = this.faturaKarsiHesapAdi(fatura.faturaTipi)
+    }
     satirlar.push({
       hesapKodu: karsiHesapKodu,
-      hesapAdi: this.faturaKarsiHesapAdi(fatura.faturaTipi),
+      hesapAdi: karsiHesapAdi,
       cariHesapId: null,
       ozelKod: null,
       aciklama: fatura.aciklama ?? null,
       vadeTarihi: fatura.faturaTarihi ?? null,
       miktar: null,
       belgeNo: fatura.faturaNo ?? null,
-      doviz: null,
-      dovizKuru: null,
+      doviz: dovizKod,
+      dovizKuru: dovizKuruVal,
       dovizTutari: null,
       borc: yon === 'ALACAK' ? matrah : new Prisma.Decimal(0),
       alacak: yon === 'BORC' ? matrah : new Prisma.Decimal(0),
@@ -653,23 +914,25 @@ export class FaturaService {
     for (const g of kdvGruplari) {
       if (g.tutar.lte(0)) continue
       const kdvTip = yon === 'ALACAK' ? 'INDIRILECEK_KDV' : 'HESAPLANAN_KDV'
+      const kdvKok = yon === 'ALACAK' ? '191' : '391'
+      const kdvBorcTaraf = yon === 'ALACAK'
       const kdvHesap = this.cozEntegrasyonHesapKodu(kurallar, kdvTip, fatura.faturaTipi, fatura.depoId, fatura.fasonTipiId ?? null, g.oran)
-        ?? await this.varsayilanHesapKodu(tx, [yon === 'ALACAK' ? '191' : '391'])
-        ?? (yon === 'ALACAK' ? '191' : '391')
+        ?? await this.varsayilanHesapKodu(tx, [kdvKok])
+        ?? kdvKok
       satirlar.push({
         hesapKodu: kdvHesap,
-        hesapAdi: yon === 'ALACAK' ? `İndirilecek KDV %${g.oran}` : `Hesaplanan KDV %${g.oran}`,
+        hesapAdi: kdvBorcTaraf ? `İndirilecek KDV %${g.oran}` : `Hesaplanan KDV %${g.oran}`,
         cariHesapId: null,
         ozelKod: null,
         aciklama: fatura.aciklama ?? null,
         vadeTarihi: fatura.faturaTarihi ?? null,
         miktar: null,
         belgeNo: fatura.faturaNo ?? null,
-        doviz: null,
-        dovizKuru: null,
+        doviz: dovizKod,
+        dovizKuru: dovizKuruVal,
         dovizTutari: null,
-        borc: yon === 'ALACAK' ? g.tutar : new Prisma.Decimal(0),
-        alacak: yon === 'BORC' ? g.tutar : new Prisma.Decimal(0),
+        borc: kdvBorcTaraf ? g.tutar : new Prisma.Decimal(0),
+        alacak: kdvBorcTaraf ? new Prisma.Decimal(0) : g.tutar,
       })
     }
 
@@ -732,7 +995,7 @@ export class FaturaService {
   }
 
   private faturaOzelKod(faturaTipi: string) {
-    if (['1', '22', '7', '9', '92', '11'].includes(faturaTipi)) return 'ALIS'
+    if (['1', '22', '7', '9', '92', '11', '107'].includes(faturaTipi)) return 'ALIS'
     if (['122', '124', '133', '139'].includes(faturaTipi)) return 'ALIS_IADE'
     if (['2', '3', '4', '12', '23'].includes(faturaTipi)) return 'SATIS_IADE'
     return 'SATIS'

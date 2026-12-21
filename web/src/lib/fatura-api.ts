@@ -26,6 +26,21 @@ export interface Fatura {
   depoId: number | null
   fasonTipiId: number | null
   masrafYeri?: string | null
+  dovizCinsi?: string | null
+  dovizKuru?: number | null
+  kurTarihi?: string | null
+  kaynakFaturaId?: number | null
+  kaynakMatrahDoviz?: number | null
+  kaynakKur?: number | null
+  yeniKur?: number | null
+  kaynakFatura?: {
+    id: number
+    faturaNo: string
+    faturaTipi: string
+    dovizCinsi: string | null
+    dovizKuru: number | null
+    faturaTarihi: string | null
+  } | null
   cariHesap?: { id: number; kod: string; ad: string } | null
   depo?: { id: number; kod: string; ad: string } | null
   fasonTipi?: { id: number; ad: string } | null
@@ -42,6 +57,7 @@ export interface FaturaKalem {
   /** Hizmet satırının bağlandığı üretim hareketi (yalnızca tip=Hizmet). */
   uretimHareketId?: number | null
   malzemeId: number | null
+  verilenHizmetId?: number | null
   tip?: string | null
   takipNo?: string | null
   brutAgirlik?: number | null
@@ -69,6 +85,7 @@ export interface FaturaKalem {
   varyant2Renk?: { id: number; kod: string; ad: string } | null
   boyahaneRenk?: { id: number; kod: string; ad: string } | null
   malzeme?: { id: number; kod: string; ad: string; tip?: number; barkod?: string | null } | null
+  verilenHizmet?: { id: number; kod: string; ad: string } | null
 }
 
 export type FaturaFormData = Omit<Fatura, 'id' | 'kalemler'>

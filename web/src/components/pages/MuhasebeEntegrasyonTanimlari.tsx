@@ -19,6 +19,7 @@ const HESAP_TIPLERI = [
   { value: 'ALIS_IADE', label: 'Alış İade' },
   { value: 'HESAPLANAN_KDV', label: 'Hesaplanan KDV' },
   { value: 'INDIRILECEK_KDV', label: 'İndirilecek KDV' },
+  { value: 'KUR_FARKI', label: 'Kur Farkı (Kâr 646 / Zarar 656)' },
 ]
 const FATURA_TIPLERI = [
   { value: '', label: '(Hepsi)' },
@@ -26,6 +27,7 @@ const FATURA_TIPLERI = [
   { value: '2', label: '2 Perakende Satış İade' }, { value: '3', label: '3 Toptan Satış İade' },
   { value: '1', label: '1 Mal Alım' }, { value: '11', label: '11 Fasondan Giriş' }, { value: '22', label: '22 Alınan Hizmet' },
   { value: '122', label: '122 Mal Alım İade' }, { value: '139', label: '139 Alınan Hizmet İade' },
+  { value: '107', label: '107 Alınan Kur Farkı' }, { value: '127', label: '127 Verilen Kur Farkı' },
 ]
 
 interface Row extends MuhasebeEntegrasyonTanimi { key: string }
