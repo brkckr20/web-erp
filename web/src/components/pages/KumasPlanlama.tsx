@@ -71,7 +71,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
   /** Seçili planlama satırlarıyla 140-Üretime Çıkış Fişi açar. */
   onUretimeCikis?: (kalemler: StokFisiBaslangicKalem[]) => void
   /** Hareket detayından fişi yeni sekmede açar. */
-  onHareketDetayAc?: (irsaliyeId: number, fisTipi: string) => void
+  onHareketDetayAc?: (irsaliyeId: number, fisTipi: string, fisNo?: string) => void
 }) {
   const [satirlar, setSatirlar] = useState<KumasPlanlamaSatir[]>([])
   const [arama, setArama] = useState('')
@@ -151,6 +151,13 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       width: 220,
       ellipsis: true,
       render: (v: string) => irsaliyeFisTipiEtiketi(v),
+    },
+    {
+      title: 'Fiş Alt Tipi',
+      dataIndex: 'fisAltTipi',
+      width: 150,
+      ellipsis: true,
+      render: (v: string | null) => v || '-',
     },
     {
       title: 'Tarih',
@@ -410,6 +417,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
     },
     { title: 'Fiş No', dataIndex: 'fisNo', width: 110 },
     { title: 'Fiş Tipi', dataIndex: 'fisTipi', width: 180, ellipsis: true, render: (v: string) => irsaliyeFisTipiEtiketi(v) },
+    { title: 'Fiş Alt Tipi', dataIndex: 'fisAltTipi', width: 140, ellipsis: true, render: (v: string | null) => v || '-' },
     {
       title: 'Tarih',
       dataIndex: 'fisTarihi',

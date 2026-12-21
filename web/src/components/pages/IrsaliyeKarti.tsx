@@ -30,7 +30,7 @@ import { cariHesapApi } from '@/lib/cari-hesap-api'
 import { depoApi } from '@/lib/depo-api'
 import { depoBarkodApi, type DepoBarkodSatir } from '@/lib/depo-bazli-stok-api'
 import { agGridLocaleTR } from '@/lib/ag-grid-locale'
-import { kalemMiktari } from '@/lib/miktar'
+import { kalemMiktarBilgisi, type MiktarBirimi } from '@/lib/miktar'
 import { kolonSecimiApi, type KolonKaydi } from '@/lib/kolon-secimi-api'
 import { applyKolonDurumu } from '@/lib/kolon-durumu'
 import { useKirli } from '@/lib/kirli'
@@ -149,6 +149,17 @@ export interface IrsaliyeBaslangicKalem {
   varyant1RenkAd?: string | null
   /** Barkod (KK/Depo barkod). */
   barkod?: string | null
+  /** Tek satır + alt tablo: kaynak barkod detayları (barkod stok raporundan 134). */
+  barkodDetaylari?: {
+    barkod: string
+    partiNo: string
+    topNo: number | null
+    kg: number
+    mt: number
+    adet: number
+    miktar: number
+    birim: string
+  }[]
   /** Birleşmiş satırın sipariş/model dağılımı (planlamadan gelir, salt-okunur). */
   tahsis?: KalemTahsis[]
   /** Satıra seçilen prosesler (sıralı). */
@@ -194,6 +205,7 @@ export function baslangicKalemleriBirlestir(kalemler: IrsaliyeBaslangicKalem[]):
     }
     mevcut.miktar = (Number(mevcut.miktar) || 0) + (Number(k.miktar) || 0)
     mevcut.tahsis = [...(mevcut.tahsis ?? []), ...(k.tahsis ?? [])]
+    mevcut.barkodDetaylari = [...(mevcut.barkodDetaylari ?? []), ...(k.barkodDetaylari ?? [])]
     const parcalar = [...(mevcut.aciklama ?? '').split(' + '), ...(k.aciklama ?? '').split(' + ')].filter(Boolean)
     mevcut.aciklama = [...new Set(parcalar)].join(' + ')
     if (mevcut.siparisKalemId !== k.siparisKalemId) mevcut.siparisKalemId = null
@@ -222,6 +234,7 @@ export function baslangicKalemleriKumule(kalemler: IrsaliyeBaslangicKalem[]): Ir
     }
     mevcut.miktar = (Number(mevcut.miktar) || 0) + (Number(k.miktar) || 0)
     mevcut.tahsis = [...(mevcut.tahsis ?? []), ...(k.tahsis ?? [])]
+    mevcut.barkodDetaylari = [...(mevcut.barkodDetaylari ?? []), ...(k.barkodDetaylari ?? [])]
     const parcalar = [...(mevcut.aciklama ?? '').split(' + '), ...(k.aciklama ?? '').split(' + ')].filter(Boolean)
     mevcut.aciklama = [...new Set(parcalar)].join(' + ')
     if (mevcut.siparisKalemId !== k.siparisKalemId) mevcut.siparisKalemId = null
@@ -304,6 +317,8 @@ interface KalemRow {
   prosesler: KalemProses[]
   /** 134 barkod seçimi: tek satırda birden fazla top/barkod detayı (UI gruplu). */
   barkodDetaylari?: { barkod: string; partiNo: string; topNo: number | null; kg: number; mt: number; adet: number; miktar: number; birim: string; uuid?: string | null; kalemId?: number | null }[]
+  /** Eski çok satırlı 134 kaydı ekranda gruplanmıştır; kaydetmede eski bölme davranışı korunur. */
+  eskiCokSatir?: boolean
 }
 
 const emptyKalem = (): KalemRow => ({
@@ -359,6 +374,28 @@ const emptyKalem = (): KalemRow => ({
   prosesler: [],
 })
 
+/** Grid satırının miktarını hesap biriminden bağımsız okur (kg ↔ mt dönüşümü yok). */
+const satirMiktarBilgisi = (k: Pick<KalemRow, 'brutKg' | 'kg' | 'brutMt' | 'mt' | 'adet'>) =>
+  kalemMiktarBilgisi(
+    Number(k.brutKg) || 0,
+    Number(k.kg) || 0,
+    Number(k.brutMt) || 0,
+    Number(k.mt) || 0,
+    Number(k.adet) || 0,
+  )
+
+/** Kayıtlı API kaleminin miktarını hesap biriminden bağımsız okur. */
+const kaynakKalemMiktarBilgisi = (
+  k: Pick<IrsaliyeKalem, 'brutAgirlik' | 'netAgirlik' | 'brutMetre' | 'netMetre' | 'adet'>,
+) =>
+  kalemMiktarBilgisi(
+    Number(k.brutAgirlik) || 0,
+    Number(k.netAgirlik) || 0,
+    Number(k.brutMetre) || 0,
+    Number(k.netMetre) || 0,
+    Number(k.adet) || 0,
+  )
+
 /** Başlangıç kalemini grid satırına çevirir. Miktar net, brüt ayrı taşınır. */
 const baslangicKalemToRow = (b: IrsaliyeBaslangicKalem): KalemRow => {
   const row: KalemRow = {
@@ -380,6 +417,16 @@ const baslangicKalemToRow = (b: IrsaliyeBaslangicKalem): KalemRow => {
     varyant1RenkId: b.varyant1RenkId ?? null,
     varyant1RenkKod: b.varyant1RenkKod ?? '',
     varyant1RenkAd: b.varyant1RenkAd ?? '',
+    barkodDetaylari: (b.barkodDetaylari ?? []).map((d) => ({
+      barkod: d.barkod,
+      partiNo: d.partiNo,
+      topNo: d.topNo,
+      kg: d.kg,
+      mt: d.mt,
+      adet: d.adet,
+      miktar: d.miktar,
+      birim: d.birim,
+    })),
     tahsis: b.tahsis ?? [],
     prosesler: b.prosesler ?? [],
   }
@@ -406,6 +453,11 @@ const baslangicKalemToRow = (b: IrsaliyeBaslangicKalem): KalemRow => {
   if (b.barkod) {
     row.barkod = b.barkod
     row.aciklama = b.aciklama ?? `Barkod: ${b.barkod}`
+  }
+  if (row.barkodDetaylari?.length) {
+    row.barkod = `${row.barkodDetaylari.length} barkod`
+    row.topSayisi = row.barkodDetaylari.length
+    row.partiNo = ''
   }
   // 11-Fasondan Giriş: sanal karşılaştırma alanları ilk giriş değerinden başlar.
   row.sanalKg = row.kg
@@ -727,7 +779,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     if (irsaliyeTipi === '134') {
       const detaylar = hedef.barkodDetaylari?.length
         ? hedef.barkodDetaylari
-        : (hedef.barkod ? [{ barkod: hedef.barkod, partiNo: hedef.partiNo, topNo: hedef.topSayisi || null, kg: hedef.kg, mt: hedef.mt, adet: hedef.adet, miktar: hesapMiktariGetir(hedef), birim: hedef.hesapBirimi || 'mt' }] : [])
+        : (hedef.barkod ? [{ barkod: hedef.barkod, partiNo: hedef.partiNo, topNo: hedef.topSayisi || null, kg: hedef.kg, mt: hedef.mt, adet: hedef.adet, miktar: hesapMiktariGetir(hedef), birim: satirMiktarBilgisi(hedef).birim }] : [])
       setBarkodDetayKalem(hedef)
       setBarkodDetayRows(detaylar as any)
       setBarkodDetayOpen(true)
@@ -904,14 +956,27 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           const rows: KalemRow[] = kalemList.map((k) => {
             const belge = (k as IrsaliyeKalem).uretimHareketBelgeleri?.find((b) => b.uretimHareket)
             const uh = belge?.uretimHareket ?? null
+            const apiDetaylar = ((k as IrsaliyeKalem).barkodDetaylari ?? []).map((d) => ({
+              barkod: d.barkod ?? '',
+              partiNo: d.partiNo ?? '',
+              topNo: d.topNo ?? null,
+              kg: Number(d.kg) || 0,
+              mt: Number(d.mt) || 0,
+              adet: Number(d.adet) || 0,
+              miktar: Number(d.miktar) || 0,
+              birim: d.birim ?? '',
+            }))
+            const tekBarkod = apiDetaylar.length === 1 ? apiDetaylar[0].barkod : ''
             return {
             key: Math.random().toString(36).slice(2),
             uuid: (k as IrsaliyeKalem).uuid ?? null,
             tip: (k as IrsaliyeKalem).tip ?? 'Malzeme',
             malzemeKod: (k as IrsaliyeKalem).malzeme?.kod ?? (k.malzemeId != null ? String(k.malzemeId) : ''),
             malzemeAd: (k as IrsaliyeKalem).malzeme?.ad ?? '',
-            barkod: (k as IrsaliyeKalem).takipNo ?? (k as IrsaliyeKalem).malzeme?.barkod ?? '',
-            partiNo: (k as IrsaliyeKalem).partiNo ?? '',
+            barkod: apiDetaylar.length > 1
+              ? `${apiDetaylar.length} barkod`
+              : (tekBarkod || (k as IrsaliyeKalem).takipNo || (k as IrsaliyeKalem).malzeme?.barkod || ''),
+            partiNo: apiDetaylar.length === 1 ? apiDetaylar[0].partiNo : ((k as IrsaliyeKalem).partiNo ?? ''),
             brutKg: Number((k as IrsaliyeKalem).brutAgirlik) || 0,
             kg: Number((k as IrsaliyeKalem).netAgirlik) || 0,
             brutMt: Number((k as IrsaliyeKalem).brutMetre) || 0,
@@ -932,7 +997,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             uretimHareketId: belge?.uretimHareketId ?? (k as IrsaliyeKalem).uretimHareketId ?? null,
             istenenGram: Number((k as IrsaliyeKalem).istenenGram) || 0,
             ebat: (k as IrsaliyeKalem).ebat ?? '',
-            topSayisi: Number((k as IrsaliyeKalem).topSayisi) || 0,
+            topSayisi: Number((k as IrsaliyeKalem).topSayisi) || apiDetaylar.length || 0,
+            barkodDetaylari: apiDetaylar.length > 0 ? apiDetaylar : undefined,
             boyahaneRenkId: (k as IrsaliyeKalem).boyahaneRenkId ?? (k as IrsaliyeKalem).boyahaneRenk?.id ?? null,
             boyahaneRenkKod: (k as IrsaliyeKalem).boyahaneRenk?.kod ?? '',
             boyahaneRenkAd: (k as IrsaliyeKalem).boyahaneRenk?.ad ?? '',
@@ -985,6 +1051,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                 r.malzemeKod, r.hesapBirimi, r.kaynakKalemId ?? '', r.uretimHareketId ?? '', r.siparisKalemId ?? '',
                 r.boyahaneRenkId ?? '', r.varyant1RenkId ?? '', r.ebat ?? '', r.aciklama ?? '',
                 (r.tahsis ?? []).map((t) => `${t.siparisKalemId}:${t.miktar}`).join('|'),
+                // Yeni tek satır + alt tablo kayıtları kendi alt detaylarını taşır; gruplanmaz.
+                r.barkodDetaylari?.length ? `#${r.kalemId ?? r.uuid ?? r.key}` : '',
               ].join('||')
               const arr = gruplar.get(anahtar) ?? []
               arr.push(r)
@@ -1001,7 +1069,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                 mt: r.mt || 0,
                 adet: r.adet || 0,
                 miktar: hesapMiktariGetir(r),
-                birim: r.hesapBirimi || 'mt',
+                birim: satirMiktarBilgisi(r).birim,
                 uuid: r.uuid,
                 kalemId: r.kalemId,
               }))
@@ -1019,6 +1087,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               ilk.barkod = `${grp.length} barkod`
               ilk.partiNo = ''
               ilk.barkodDetaylari = detaylar
+              ilk.eskiCokSatir = true
               ilk.satirTutari = satirHesapla(ilk).satirTutari
               return ilk
             })
@@ -1106,17 +1175,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     return () => { cancelled = true }
   }, [irsaliyeTipi, id, kkKalemKey])
 
-  const hesapMiktariGetir = (k: KalemRow): number => {
-    // Kartlardan büyük/küçük harf karışık gelebilir ('Adet' vs 'adet') → normalize et.
-    switch (String(k.hesapBirimi ?? '').toLowerCase()) {
-      case 'brutkg': return k.brutKg || 0
-      case 'kg': return k.kg || 0
-      case 'brutmt': return k.brutMt || 0
-      case 'mt': return k.mt || 0
-      case 'adet': return k.adet || 0
-      default: return 0
-    }
-  }
+  const hesapMiktariGetir = (k: KalemRow): number => satirMiktarBilgisi(k).miktar
 
   const updateKalem = (key: string, patch: Partial<KalemRow>) => {
     setKalemler((prev) =>
@@ -1225,7 +1284,42 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           kkBarkodVar: k.kkBarkodVar ?? false,
           prosesler: (k.prosesler ?? []).map((p) => ({ islemId: p.islemId, sira: p.sira })),
         }
-        if (irsaliyeTipi === '134' && detaylar.length > 0) {
+        // Yeni 134 kaydı: tek satır + alt tabloda ham barkod detayları.
+        if (irsaliyeTipi === '134' && detaylar.length > 0 && !k.eskiCokSatir) {
+          kalemPayload.push({
+            ...(baz as any),
+            uuid: k.uuid ?? null,
+            takipNo: null,
+            partiNo: null,
+            brutAgirlik: k.brutKg,
+            netAgirlik: k.kg,
+            brutMetre: k.brutMt,
+            netMetre: k.mt,
+            adet: k.adet,
+            miktar: hesapMiktariGetir(k),
+            satirTutari: k.satirTutari,
+            topSayisi: k.topSayisi || detaylar.length,
+            sanalAgirlik: k.sanalKg ?? null,
+            sanalMetre: k.sanalMt ?? null,
+            sanalAdet: k.sanalAdet ?? null,
+            sanalTopSayisi: k.sanalTopSayisi ?? null,
+            barkodDetaylari: detaylar.map((d, idx) => ({
+              sira: idx + 1,
+              barkod: d.barkod || null,
+              partiNo: d.partiNo || null,
+              topNo: d.topNo ?? null,
+              kg: Number(d.kg) || 0,
+              mt: Number(d.mt) || 0,
+              adet: Number(d.adet) || 0,
+              miktar: Number(d.miktar) || 0,
+              birim: d.birim || satirMiktarBilgisi(k).birim,
+            })),
+            tahsisler: k.tahsis,
+          } as any)
+          continue
+        }
+        // Eski çok satırlı 134 kaydı (gruplanmış görünüm) eski bölme davranışıyla kaydedilir.
+        if (irsaliyeTipi === '134' && detaylar.length > 0 && k.eskiCokSatir) {
           const toplam = detaylar.reduce((s, d) => s + (Number(d.miktar) || 0), 0)
           detaylar.forEach((d, idx) => {
             const miktar = Number(Number(d.miktar).toFixed(4))
@@ -1233,7 +1327,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               const pay = toplam > 0 ? (miktar * (Number(t.miktar) || 0)) / toplam : (Number(t.miktar) || 0)
               return { ...t, miktar: Number(pay.toFixed(4)) }
             })
-            const birim = (d.birim || k.hesapBirimi || 'mt').toLowerCase()
+            const birim = (d.birim || satirMiktarBilgisi(k).birim).toLowerCase()
             kalemPayload.push({
               ...(baz as any),
               uuid: (d as any).uuid ?? (idx === 0 ? (k.uuid ?? null) : null),
@@ -1274,6 +1368,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           sanalAdet: k.sanalAdet ?? null,
           sanalTopSayisi: k.sanalTopSayisi ?? null,
           tahsisler: k.tahsis,
+          // Detayı temizlenmiş yeni 134 satırında alt tablo da temizlensin.
+          ...(irsaliyeTipi === '134' && !k.eskiCokSatir ? { barkodDetaylari: [] } : {}),
         } as any)
       }
 
@@ -2212,13 +2308,11 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       message.warning('Depo seçilmeden barkod seçilemez')
       return
     }
-    const ihtiyac = hesapMiktariGetir(hedef)
+    const { miktar: ihtiyac, birim: birimKey } = satirMiktarBilgisi(hedef)
     if (!(ihtiyac > 0)) {
       message.warning('Satır miktarı 0')
       return
     }
-    const birim = String(hedef.hesapBirimi ?? '').toLowerCase()
-    const birimKey: 'mt' | 'kg' | 'adet' = birim.includes('kg') ? 'kg' : birim.includes('adet') ? 'adet' : 'mt'
     setHamBarkodHedef(hedef)
     setHamBarkodOpen(true)
     setHamBarkodYukleniyor(true)
@@ -2241,47 +2335,52 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       })
       setHamBarkodAdaylar(adaylar)
       const secilenler = adaylar.filter((b: any) => (Number(b.sec) || 0) > 0)
-      let toplamKg = 0
-      let toplamMt = 0
-      let toplamAdet = 0
-      for (const b of secilenler as any[]) {
-        const bKg = Number(b.kg) || 0
-        const bMt = Number(b.mt) || 0
-        const bAd = Number(b.adet) || 0
-        const kaynak = birimKey === 'kg' ? bKg : birimKey === 'adet' ? bAd : bMt
-        const sec = Number(b.sec) || 0
-        const oran = kaynak > 0 ? Math.min(1, sec / kaynak) : 1
-        toplamKg += bKg * oran
-        toplamMt += bMt * oran
-        toplamAdet += bAd * oran
-      }
-      toplamKg = Number(toplamKg.toFixed(4))
-      toplamMt = Number(toplamMt.toFixed(4))
-      toplamAdet = Number(toplamAdet.toFixed(4))
-      setKalemler((rows) => rows.map((k) => {
-        if (k.key !== hedef.key) return k
-        const row = { ...k }
-        row.barkod = secilenler.length === 0 ? '' : secilenler.length === 1 ? (secilenler[0].barkod ?? '') : `${secilenler.length} barkod`
-        row.partiNo = secilenler.length === 1 ? (secilenler[0].partiNo ?? '') : ''
-        row.topSayisi = secilenler.length
-        row.brutKg = toplamKg
-        row.kg = toplamKg
-        row.brutMt = toplamMt
-        row.mt = toplamMt
-        row.adet = toplamAdet
-        row.sanalKg = row.kg
-        row.sanalMt = row.mt
-        row.sanalAdet = row.adet
-        row.sanalTopSayisi = row.topSayisi
-        row.barkodDetaylari = secilenler.map((b: any) => ({
-          barkod: b.barkod ?? '', partiNo: b.partiNo ?? '', topNo: b.topNo ?? null,
-          kg: Number(b.kg) || 0, mt: Number(b.mt) || 0, adet: Number(b.adet) || 0,
-          miktar: Number(Number(b.sec).toFixed(4)), birim: birimKey,
+      // Uygun barkod yoksa satır miktarları sıfırlanmaz; yalnızca uyarı verilir.
+      if (secilenler.length > 0) {
+        let toplamKg = 0
+        let toplamMt = 0
+        let toplamAdet = 0
+        for (const b of secilenler as any[]) {
+          const bKg = Number(b.kg) || 0
+          const bMt = Number(b.mt) || 0
+          const bAd = Number(b.adet) || 0
+          const kaynak = birimKey === 'kg' ? bKg : birimKey === 'adet' ? bAd : bMt
+          const sec = Number(b.sec) || 0
+          const oran = kaynak > 0 ? Math.min(1, sec / kaynak) : 1
+          toplamKg += bKg * oran
+          toplamMt += bMt * oran
+          toplamAdet += bAd * oran
+        }
+        toplamKg = Number(toplamKg.toFixed(4))
+        toplamMt = Number(toplamMt.toFixed(4))
+        toplamAdet = Number(toplamAdet.toFixed(4))
+        setKalemler((rows) => rows.map((k) => {
+          if (k.key !== hedef.key) return k
+          const row = { ...k }
+          row.barkod = secilenler.length === 1 ? (secilenler[0].barkod ?? '') : `${secilenler.length} barkod`
+          row.partiNo = secilenler.length === 1 ? (secilenler[0].partiNo ?? '') : ''
+          row.topSayisi = secilenler.length
+          row.brutKg = toplamKg
+          row.kg = toplamKg
+          row.brutMt = toplamMt
+          row.mt = toplamMt
+          row.adet = toplamAdet
+          row.sanalKg = row.kg
+          row.sanalMt = row.mt
+          row.sanalAdet = row.adet
+          row.sanalTopSayisi = row.topSayisi
+          row.barkodDetaylari = secilenler.map((b: any) => ({
+            barkod: b.barkod ?? '', partiNo: b.partiNo ?? '', topNo: b.topNo ?? null,
+            kg: Number(b.kg) || 0, mt: Number(b.mt) || 0, adet: Number(b.adet) || 0,
+            miktar: Number(Number(b.sec).toFixed(4)), birim: birimKey,
+          }))
+          row.satirTutari = satirHesapla(row).satirTutari
+          return row
         }))
-        row.satirTutari = satirHesapla(row).satirTutari
-        return row
-      }))
-      if (!adaylar.some((a) => (Number((a as any).kalanBirim) || 0) > 0)) message.warning('Uygun ham barkod bulunamadı')
+      }
+      if (!adaylar.some((a) => (Number((a as any).kalanBirim) || 0) > 0)) {
+        message.warning(`Uygun ham barkod bulunamadı (${hedef.malzemeKod} · ${birimKey} · Depo: ${depoKod})`)
+      }
     } catch (err: unknown) {
       setHamBarkodAdaylar([])
       message.error('Barkodlar alınamadı: ' + hataMetni(err))
@@ -2297,8 +2396,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       message.warning('Miktar girilmiş barkod seçilmedi')
       return
     }
-    const hedefBirim = String(hamBarkodHedef.hesapBirimi ?? '').toLowerCase()
-    const birimKey: 'mt' | 'kg' | 'adet' = hedefBirim.includes('kg') ? 'kg' : hedefBirim.includes('adet') ? 'adet' : 'mt'
+    const { birim: hedefBirim } = satirMiktarBilgisi(hamBarkodHedef)
+    const birimKey: MiktarBirimi = hedefBirim
     let toplamKg = 0
     let toplamMt = 0
     let toplamAdet = 0
@@ -2428,29 +2527,15 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     }
     const kalemlerOut: IrsaliyeBaslangicKalem[] = []
     for (const k of kaynak) {
-      const hb = String(k.hesapBirimi ?? '').toLowerCase()
-      let birim = k.hesapBirimi
-      let miktar = 0
-      if (hb === 'kg' || hb === 'brutkg') {
-        birim = 'kg'
-        miktar = hb === 'brutkg' ? (k.brutKg || 0) : (k.kg || 0)
-      } else if (hb === 'mt' || hb === 'brutmt') {
-        birim = 'mt'
-        miktar = hb === 'brutmt' ? (k.brutMt || 0) : (k.mt || 0)
-      } else if (hb === 'adet') {
-        birim = 'adet'
-        miktar = k.adet || 0
-      } else {
-        birim = k.hesapBirimi
-        miktar = hesapMiktariGetir(k)
-      }
-      if (!miktar) {
+      // Miktar hesap biriminden bağımsız okunur (kg → kg, mt → mt).
+      const { miktar, birim } = satirMiktarBilgisi(k)
+      if (!(miktar > 0)) {
         message.error(`${k.malzemeKod} ${k.malzemeAd} için miktar girilmemiş`)
         return
       }
       // Brüt miktar da taşınır (miktar = net). Kaynakta brüt yoksa hedefte nete eşitlenir.
       const brutMiktar =
-        birim === 'kg' ? (k.brutKg || k.kg || null) : birim === 'mt' ? (k.brutMt || k.mt || null) : null
+        birim === 'kg' ? (Number(k.brutKg) || null) : birim === 'mt' ? (Number(k.brutMt) || null) : null
       // 202-Fason Talimatı -> 134-Fasona Çıkış: varyant (sipariş rengi) DÜŞÜRÜLÜR.
       // Çıkış ham kumaştır; boyahane kartı dönüşte (11-Fasondan Giriş) seçilir.
       kalemlerOut.push({
@@ -2458,9 +2543,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         malzemeAd: k.malzemeAd,
         miktar,
         brutMiktar,
-        // Brüt ölçüler birimden bağımsız taşınır (hesapBirimi yalnızca fatura içindir).
-        brutKg: Number(k.brutKg) || Number(k.kg) || null,
-        brutMt: Number(k.brutMt) || Number(k.mt) || null,
+        // Brüt ölçüler birimden bağımsız, alan alan taşınır (hesapBirimi yalnızca fatura içindir).
+        brutKg: Number(k.brutKg) || null,
+        brutMt: Number(k.brutMt) || null,
         adet: Number(k.adet) || null,
         birim,
         birimFiyat: k.birimFiyat || undefined,
@@ -2689,7 +2774,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                     ? [{ key: 'hizmet-sevk', label: 'Üretim İşçilik Sevk İrsaliyesi Oluştur', onClick: () => openHizmetAdaylari('gidis') }]
                     : []),
                   { key: 'acik-talimatlar', label: 'Açık Talimatlar (202)...', onClick: openAcikTalimatlari },
-                  { key: 'ham-barkod-sec', label: 'Ham Barkoddan Seç (FIFO)...', onClick: openHamBarkodSec },
+                  { key: 'ham-barkod-sec', label: 'Ham Barkoddan Seç', onClick: openHamBarkodSec },
                   { key: 'barkod-detay', label: 'Barkod Detayları', onClick: openBarkodDetay },
                   { key: 'fatura-olustur', label: 'Fatura Oluştur', onClick: handleFaturaOlustur },
                   { key: 'tahsis-detay', label: 'Tahsis Detayları', onClick: openTahsisDetay },
@@ -2770,14 +2855,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     const yeniKalemler: KalemRow[] = secili.map((k: FasonGidenSatir) => {
       // Brüt ölçüler birim gözetilmeden kaynaktan taşınır; hesapBirimi yalnızca
       // fatura tutarı hesabında kullanılır. Kısmi gelişte kalan oranı uygulanır.
-      const kaynakMiktar = kalemMiktari(
-        k.olcuBirimi,
-        Number(k.brutAgirlik) || 0,
-        Number(k.netAgirlik) || 0,
-        Number(k.brutMetre) || 0,
-        Number(k.netMetre) || 0,
-        Number(k.adet) || 0,
-      )
+      const kaynakMiktar = kaynakKalemMiktarBilgisi(k).miktar
       const kalan = Number(k.kalan) || 0
       const oran = kaynakMiktar > 0 && kalan > 0 && kalan < kaynakMiktar ? kalan / kaynakMiktar : 1
       const olcek = (v: unknown) => {
@@ -2870,11 +2948,13 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       return
     }
     const yeniKalemler: KalemRow[] = secili.map((k: IrsaliyeKalem & { kalan: number }) => {
-      // Miktarlar birim gözetilmeden kaynaktan taşınır; hesapBirimi yalnızca fatura
-      // tutarı hesabında kullanılır. Kısmi aktarımda kalan metre oranı uygulanır.
-      const kaynakMt = Number(k.brutMetre) || Number(k.netMetre) || 0
+      // Miktarlar hesap biriminden bağımsız, alan alan taşınır (kg → kg, mt → mt);
+      // hesapBirimi yalnızca fatura tutarı hesabında kullanılır. Kısmi aktarımda
+      // kalan miktar oranı uygulanır.
+      const kaynakMiktar =
+        Number(k.brutMetre) || Number(k.netMetre) || Number(k.brutAgirlik) || Number(k.netAgirlik) || Number(k.adet) || 0
       const kalan = Number(k.kalan) || 0
-      const oran = kaynakMt > 0 && kalan > 0 && kalan < kaynakMt ? kalan / kaynakMt : 1
+      const oran = kaynakMiktar > 0 && kalan > 0 && kalan < kaynakMiktar ? kalan / kaynakMiktar : 1
       const olcek = (v: unknown) => {
         const n = Number(v) || 0
         return n ? Math.round(n * oran * 10000) / 10000 : 0
@@ -2889,10 +2969,10 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         malzemeKod: k.malzeme?.kod ?? (k.malzemeId != null ? String(k.malzemeId) : ''),
         malzemeAd: k.malzeme?.ad ?? '',
         barkod: k.id != null ? String(k.id) : '',
-        brutKg: olcek(Number(k.brutAgirlik) || Number(k.netAgirlik)),
-        kg: 0,
-        brutMt: olcek(kaynakMt),
-        mt: 0,
+        brutKg: olcek(Number(k.brutAgirlik) || 0),
+        kg: olcek(Number(k.netAgirlik) || 0),
+        brutMt: olcek(Number(k.brutMetre) || 0),
+        mt: olcek(Number(k.netMetre) || 0),
         adet: olcek(k.adet),
         hesapBirimi: k.olcuBirimi || 'mt',
         birimFiyat: Number(k.birimFiyat) || 0,
@@ -2983,14 +3063,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         if (k.tip === 'Hizmet') continue
         const kaynakId = kaynakIdBul(k)
         if (kaynakId == null || !Number.isFinite(kaynakId)) continue
-        const m = kalemMiktari(
-          k.olcuBirimi,
-          Number(k.brutAgirlik) || 0,
-          Number(k.netAgirlik) || 0,
-          Number(k.brutMetre) || 0,
-          Number(k.netMetre) || 0,
-          Number(k.adet) || 0,
-        )
+        const m = kaynakKalemMiktarBilgisi(k).miktar
         const key = String(kaynakId)
         gorulenMiktar.set(key, (gorulenMiktar.get(key) ?? 0) + m)
       }
@@ -3003,27 +3076,12 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       let kaynakId = k.kaynakKalemId ?? null
       if (kaynakId == null && k.barkod && kaynakKalemIds.has(k.barkod)) kaynakId = Number(k.barkod)
       if (kaynakId == null || !Number.isFinite(kaynakId)) continue
-      const m = kalemMiktari(
-        k.hesapBirimi,
-        k.brutKg || 0,
-        k.kg || 0,
-        k.brutMt || 0,
-        k.mt || 0,
-        k.adet || 0,
-      )
+      const m = satirMiktarBilgisi(k).miktar
       const key = String(kaynakId)
       gorulenMiktar.set(key, (gorulenMiktar.get(key) ?? 0) + m)
     }
 
-    const kaynakMiktar = (k: IrsaliyeKalem): number =>
-      kalemMiktari(
-        k.olcuBirimi,
-        Number(k.brutAgirlik) || 0,
-        Number(k.netAgirlik) || 0,
-        Number(k.brutMetre) || 0,
-        Number(k.netMetre) || 0,
-        Number(k.adet) || 0,
-      )
+    const kaynakMiktar = (k: IrsaliyeKalem): number => kaynakKalemMiktarBilgisi(k).miktar
 
     const rows: FasonGidenSatir[] = []
     const arama = fasonGidenArama.trim().toLocaleLowerCase('tr-TR')
@@ -3037,7 +3095,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         const talimatVaryant =
           k.kaynakKalemId != null ? talimatVaryantlari.get(k.kaynakKalemId) : undefined
         // Kalem düzeyi eşleşme: malzeme, varyant, boyahane rengi, takip no, açıklama
-        const kalemMetni = `${k.malzeme?.kod ?? ''} ${k.malzeme?.ad ?? ''} ${talimatVaryant?.kod ?? k.varyant1Renk?.kod ?? ''} ${talimatVaryant?.ad ?? k.varyant1Renk?.ad ?? ''} ${k.boyahaneRenk?.kod ?? ''} ${k.boyahaneRenk?.ad ?? ''} ${k.takipNo ?? ''} ${k.aciklama ?? ''}`
+        const kalemMetni = `${k.malzeme?.kod ?? ''} ${k.malzeme?.ad ?? ''} ${talimatVaryant?.kod ?? k.varyant1Renk?.kod ?? ''} ${talimatVaryant?.ad ?? k.varyant1Renk?.ad ?? ''} ${k.boyahaneRenk?.kod ?? ''} ${k.boyahaneRenk?.ad ?? ''} ${k.takipNo ?? ''} ${(k.barkodDetaylari ?? []).map((b) => b.barkod ?? '').join(' ')} ${k.aciklama ?? ''}`
         const kalemEslesme = !arama || kalemMetni.toLocaleLowerCase('tr-TR').includes(arama)
         if (!fisEslesme && !kalemEslesme) continue
         const idStr = k.id != null ? String(k.id) : null
@@ -3081,11 +3139,12 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   )
 
   const acikTalimatlariSatirlar = useMemo(() => {
-    // Kalan hesabı brüt-brüttür: 202 brüt mt − Σ 134 brüt mt. Eski kayıtlarda brüt
-    // boşsa net mt'ye düşülür (her iki tarafta aynı kural).
-    const metre = (k: IrsaliyeKalem): number => Number(k.brutMetre) || Number(k.netMetre) || 0
+    // Kalan hesabı aynı ölçü boyutunda yürür: brüt doluysa brüt, boşsa net.
+    // kg → kg, mt → mt okunur; hesapBirimi bu hesaba karışmaz.
+    const kaynakMiktar = (k: IrsaliyeKalem): number =>
+      Number(k.brutMetre) || Number(k.netMetre) || Number(k.brutAgirlik) || Number(k.netAgirlik) || Number(k.adet) || 0
 
-    // 134 çıkış kalemlerinden daha önce aktarılan brüt metreleri topla
+    // 134 çıkış kalemlerinden daha önce aktarılan miktarları topla
     // (kaynakKalemId → 202 kalem id). Açık olan 134 fişinin kendisi HARİÇ: o fişin
     // kalemleri aşağıda formdan (kalemler) sayılır. İkisini birden sayarsak mükerrer
     // düşülür ve kalan yanlışlıkla 0'ın altına inip satır listeden kaybolur.
@@ -3096,7 +3155,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         if (k.tip === 'Hizmet') continue
         if (k.kaynakKalemId == null) continue
         const key = String(k.kaynakKalemId)
-        aktarilan.set(key, (aktarilan.get(key) ?? 0) + metre(k)) // 134 brüt metre
+        aktarilan.set(key, (aktarilan.get(key) ?? 0) + kaynakMiktar(k))
       }
     }
     // Açık formdaki (kaydedilmiş veya henüz kaydedilmemiş) 134 kalemlerini de say.
@@ -3104,7 +3163,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       if (k.tip === 'Hizmet') continue
       if (k.kaynakKalemId == null) continue
       const key = String(k.kaynakKalemId)
-      aktarilan.set(key, (aktarilan.get(key) ?? 0) + (Number(k.brutMt) || Number(k.mt) || 0)) // brüt mt
+      const m = Number(k.brutMt) || Number(k.mt) || Number(k.brutKg) || Number(k.kg) || Number(k.adet) || 0
+      aktarilan.set(key, (aktarilan.get(key) ?? 0) + m)
     }
 
     const rows: (IrsaliyeKalem & {
@@ -3118,7 +3178,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       for (const k of talimat.kalemler ?? []) {
         if (k.tip === 'Hizmet') continue
         const idStr = k.id != null ? String(k.id) : null
-        const kalan = metre(k) - (idStr ? (aktarilan.get(idStr) ?? 0) : 0)
+        const kalan = kaynakMiktar(k) - (idStr ? (aktarilan.get(idStr) ?? 0) : 0)
         if (idStr && kalan <= 0) continue
         rows.push({
           ...(k as IrsaliyeKalem),
@@ -3812,7 +3872,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         open={hamBarkodOpen}
         onCancel={() => setHamBarkodOpen(false)}
         width={1050}
-        title={<span className="!text-[13px] !font-semibold">Ham Barkoddan Seç (FIFO) — {hamBarkodHedef?.malzemeKod} {hamBarkodHedef?.malzemeAd}</span>}
+        title={<span className="!text-[13px] !font-semibold">Ham Barkoddan Seç — {hamBarkodHedef?.malzemeKod} {hamBarkodHedef?.malzemeAd}</span>}
         footer={[
           <Button key="vazgec" onClick={() => setHamBarkodOpen(false)} className="!text-[12px]">Vazgeç</Button>,
           <Button key="uygula" type="primary" onClick={hamBarkodUygula} className="!text-[12px]">Seçilen Barkodları Uygula</Button>,
@@ -3821,10 +3881,11 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         <Spin spinning={hamBarkodYukleniyor}>
           <div className="!flex !flex-col !gap-2">
             {(() => {
-              const hedef = hesapMiktariGetir(hamBarkodHedef ?? emptyKalem())
+              const detayHedef = hamBarkodHedef ?? emptyKalem()
+              const hedef = hesapMiktariGetir(detayHedef)
               const secilen = hamBarkodAdaylar.reduce((s, b) => s + (Number((b as any).sec) || 0), 0)
               const fark = Number((secilen - hedef).toFixed(4))
-              const birim = hamBarkodHedef?.hesapBirimi || 'mt'
+              const birim = satirMiktarBilgisi(detayHedef).birim
               return (
                 <div className="!text-[11px] !text-[#666] !flex !gap-4">
                   <span>Hedef: <b>{formatTR(hedef)}</b> {birim}</span>
@@ -3855,8 +3916,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                     })
                     if (hamBarkodHedef) {
                       const secilenler = next.filter((b: any) => (Number(b.sec) || 0) > 0)
-                      const hedefBirim = String(hamBarkodHedef.hesapBirimi ?? '').toLowerCase()
-                      const birimKey: 'mt' | 'kg' | 'adet' = hedefBirim.includes('kg') ? 'kg' : hedefBirim.includes('adet') ? 'adet' : 'mt'
+                      const birimKey = satirMiktarBilgisi(hamBarkodHedef).birim
                       const toplam = Number(secilenler.reduce((s: number, b: any) => s + (Number(b.sec) || 0), 0).toFixed(4))
                       setKalemler((rows) => rows.map((k) => {
                         if (k.key !== hamBarkodHedef.key) return k
@@ -3901,7 +3961,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                 { title: 'Kalan Adet', dataIndex: 'adet', width: 80, align: 'right', render: (v: number) => formatTR(Number(v) || 0) },
                 { title: 'KK Fiş', dataIndex: 'fisNo', width: 90 },
                 {
-                  title: `Kullanılacak (${hamBarkodHedef?.hesapBirimi || 'mt'})`,
+                  title: `Kullanılacak (${hamBarkodHedef ? satirMiktarBilgisi(hamBarkodHedef).birim : 'mt'})`,
                   width: 140,
                   align: 'right',
                   render: (_: unknown, r: any) => formatTR(Number(r.sec) || 0),

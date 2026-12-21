@@ -230,7 +230,7 @@
           padding: 1.6mm 1.2mm;
           border-right: 1px solid rgba(255, 255, 255, 0.35);
           border-bottom: 1px solid #5b2c40;
-          text-align: left;
+          text-align: center;
         }
         .burak-irsaliye .kalemler th:last-child { border-right: 0; }
         .burak-irsaliye .kalemler td {
@@ -533,6 +533,13 @@
                   <xsl:choose>
                     <xsl:when test="$ek[cbc:ID/@schemeID='BOYAHANE_RENK']/cbc:ID">
                       <xsl:value-of select="$ek[cbc:ID/@schemeID='BOYAHANE_RENK']/cbc:ID"/>
+                      <xsl:if test="$ek[cbc:ID/@schemeID='BOYAHANE_RENK_AD']/cbc:ID">
+                        <xsl:text> - </xsl:text>
+                        <xsl:value-of select="$ek[cbc:ID/@schemeID='BOYAHANE_RENK_AD']/cbc:ID"/>
+                      </xsl:if>
+                    </xsl:when>
+                    <xsl:when test="$ek[cbc:ID/@schemeID='BOYAHANE_RENK_AD']/cbc:ID">
+                      <xsl:value-of select="$ek[cbc:ID/@schemeID='BOYAHANE_RENK_AD']/cbc:ID"/>
                     </xsl:when>
                     <xsl:otherwise>-</xsl:otherwise>
                   </xsl:choose>

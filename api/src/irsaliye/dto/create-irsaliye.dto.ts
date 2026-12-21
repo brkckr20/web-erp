@@ -4,6 +4,7 @@ export class CreateIrsaliyeKalemDto {
   malzemeId?: number
   tip?: string
   takipNo?: string
+  partiNo?: string
   brutAgirlik?: number
   netAgirlik?: number
   brutMetre?: number
@@ -35,11 +36,28 @@ export class CreateIrsaliyeKalemDto {
   sanalTopSayisi?: number | null
   kkBarkodVar?: boolean | null
   varyant2RenkId?: number
+  /** 134-Fasona Çıkış: tek satırın altındaki ham barkod/top detayları. */
+  barkodDetaylari?: CreateIrsaliyeKalemBarkodDto[]
   tahsisler?: CreateIrsaliyeKalemTahsisDto[]
   /** Satıra seçilen prosesler (İşlem id + sıra). */
   prosesler?: { islemId: number; sira?: number }[]
   /** Hizmet satırı: kaynak üretim hareketi (kalan takibi için bağlantı). */
   uretimHareketId?: number | null
+}
+
+export class CreateIrsaliyeKalemBarkodDto {
+  barkod?: string
+  partiNo?: string
+  topNo?: number | null
+  kg?: number
+  mt?: number
+  adet?: number
+  miktar?: number
+  birim?: string
+  sira?: number
+  /** 10-Üretim fişinde barkodun geldiği KK fişi ve iş emri. */
+  kkFisNo?: string | null
+  isEmriNo?: string | null
 }
 
 export class CreateIrsaliyeKalemTahsisDto {

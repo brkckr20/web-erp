@@ -38,12 +38,29 @@ export interface MalzemeYonetimFisi {
   tahsis?: { baglanan: number; belirsiz: number }
 }
 
+export interface MalzemeYonetimFisiBarkodDetay {
+  id: number
+  irsaliyeKalemId: number
+  sira: number | null
+  barkod: string | null
+  partiNo: string | null
+  topNo: number | null
+  kg: number | null
+  mt: number | null
+  adet: number | null
+  miktar: number | null
+  birim: string | null
+  kkFisNo: string | null
+  isEmriNo: string | null
+}
+
 export interface MalzemeYonetimFisiKalem {
   id: number
   irsaliyeId: number
   malzemeId: number | null
   tip: string | null
   takipNo: string | null
+  partiNo: string | null
   brutAgirlik: number | null
   netAgirlik: number | null
   brutMetre: number | null
@@ -64,6 +81,8 @@ export interface MalzemeYonetimFisiKalem {
   varyant1Renk?: { id: number; kod: string; ad: string } | null
   varyant2Renk?: { id: number; kod: string; ad: string } | null
   boyahaneRenk?: { id: number; kod: string; ad: string } | null
+  /** 134/10 tek satır + alt tablo barkod detayları. */
+  barkodDetaylari?: MalzemeYonetimFisiBarkodDetay[]
 }
 
 export type MalzemeYonetimFisiFormData = Omit<MalzemeYonetimFisi, 'id' | 'kalemler'>

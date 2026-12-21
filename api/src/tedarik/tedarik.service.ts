@@ -1251,6 +1251,7 @@ export class TedarikService {
         irsaliyeId: number
         fisNo: string
         fisTipi: string
+        fisAltTipi: string | null
         fisTarihi: Date
         miktar: unknown
         birim: string | null
@@ -1270,6 +1271,7 @@ export class TedarikService {
         i.id                 AS irsaliyeId,
         i.irsaliye_no       AS fisNo,
         i.irsaliye_tipi     AS fisTipi,
+        ft.ad               AS fisAltTipi,
         i.irsaliye_tarihi   AS fisTarihi,
         ik.miktar           AS miktar,
         ik.olcu_birimi      AS birim,
@@ -1292,6 +1294,7 @@ export class TedarikService {
       LEFT JOIN malzeme m      ON m.id = ik.malzeme_id
       LEFT JOIN depo d         ON d.id = i.depo_id
       LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
+      LEFT JOIN fason_tipi ft  ON ft.id = i.fason_tipi_id
       WHERE m.kod = ${malzemeKod}
         ${kalemFiltresi}
       ORDER BY i.irsaliye_tarihi DESC, i.irsaliye_no DESC
@@ -1302,6 +1305,7 @@ export class TedarikService {
       irsaliyeId: r.irsaliyeId,
       fisNo: r.fisNo,
       fisTipi: r.fisTipi,
+      fisAltTipi: r.fisAltTipi,
       fisTarihi: r.fisTarihi,
       miktar: Number(r.miktar) || 0,
       birim: r.birim,
@@ -1420,6 +1424,7 @@ export class TedarikService {
       irsaliyeId: number
       fisNo: string
       fisTipi: string
+      fisAltTipi: string | null
       fisTarihi: Date | null
       depoKod: string | null
       depoAd: string | null
@@ -1442,6 +1447,7 @@ export class TedarikService {
           irsaliyeId: number
           fisNo: string
           fisTipi: string
+          fisAltTipi: string | null
           fisTarihi: Date | null
           depoKod: string | null
           depoAd: string | null
@@ -1460,6 +1466,7 @@ export class TedarikService {
           i.id               AS irsaliyeId,
           i.irsaliye_no      AS fisNo,
           i.irsaliye_tipi    AS fisTipi,
+          ft.ad              AS fisAltTipi,
           i.irsaliye_tarihi  AS fisTarihi,
           d.kod              AS depoKod,
           d.ad               AS depoAd,
@@ -1476,6 +1483,7 @@ export class TedarikService {
         JOIN malzeme m    ON m.id = ik.malzeme_id
         LEFT JOIN depo d  ON d.id = i.depo_id
         LEFT JOIN cari_hesap ch ON ch.id = i.cari_hesap_id
+        LEFT JOIN fason_tipi ft ON ft.id = i.fason_tipi_id
         WHERE i.tamamlandi = 1
           AND i.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI}
           AND ik.malzeme_id = ${malzemeId}
@@ -1494,6 +1502,7 @@ export class TedarikService {
           irsaliyeId: r.irsaliyeId,
           fisNo: r.fisNo,
           fisTipi: r.fisTipi,
+          fisAltTipi: r.fisAltTipi,
           fisTarihi: r.fisTarihi,
           depoKod: r.depoKod,
           depoAd: r.depoAd,

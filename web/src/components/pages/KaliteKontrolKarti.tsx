@@ -85,6 +85,7 @@ interface KalemRow {
   isEmriId: number | null
   isEmriKg: number
   isEmriMt: number
+  isEmriAdet: number
   varyant1Kod: string
   varyant1Ad: string
   varyant2Kod: string
@@ -144,6 +145,7 @@ const emptyKalem = (): KalemRow => ({
   isEmriId: null,
   isEmriKg: 0,
   isEmriMt: 0,
+  isEmriAdet: 0,
   varyant1Kod: '',
   varyant1Ad: '',
   varyant2Kod: '',
@@ -191,6 +193,9 @@ function TurkishNumberInput({ value, onChange, className, onEnter }: { value: nu
           e.preventDefault()
           onChange(parseTR(draft))
           onEnter?.()
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          // Grid satır kopyalama/focus değiştirmeden önce yazılan değeri kalıcı hale getir.
+          onChange(parseTR(draft))
         }
       }}
       className={className}
@@ -285,6 +290,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
               isEmriId: null,
               isEmriKg: Number(k.isEmriKg) || 0,
               isEmriMt: Number(k.isEmriMt) || 0,
+              isEmriAdet: Number(k.isEmriAdet) || 0,
               varyant1Kod: k.irsaliyeKalem?.varyant1Renk?.kod ?? '',
               varyant1Ad: k.irsaliyeKalem?.varyant1Renk?.ad ?? '',
               varyant2Kod: k.irsaliyeKalem?.varyant2Renk?.kod ?? '',
@@ -325,14 +331,16 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
                   const sn = k.isEmriNo ? sipMap.get(k.isEmriNo) : undefined
                   let isEmriMt = k.isEmriMt
                   let isEmriKg = k.isEmriKg
+                  let isEmriAdet = k.isEmriAdet
                   if (ie?.kalemler?.length) {
                     const mk = ie.kalemler.find((x: any) => x.malzemeKod && x.malzemeKod === k.malzemeKod) ?? (ie.kalemler.length === 1 ? ie.kalemler[0] : null)
                     if (mk) {
                       if (!isEmriKg) isEmriKg = Number(mk.kg) || 0
                       if (!isEmriMt) isEmriMt = Number(mk.mt) || 0
+                      if (!isEmriAdet) isEmriAdet = Number(mk.adet) || 0
                     }
                   }
-                  return (sn || isEmriMt !== k.isEmriMt || isEmriKg !== k.isEmriKg) ? { ...k, siparisNo: sn ?? k.siparisNo, isEmriKg, isEmriMt } : k
+                  return (sn || isEmriMt !== k.isEmriMt || isEmriKg !== k.isEmriKg || isEmriAdet !== k.isEmriAdet) ? { ...k, siparisNo: sn ?? k.siparisNo, isEmriKg, isEmriMt, isEmriAdet } : k
                 }))
               })
           } else {
@@ -376,6 +384,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       newRow.isEmriId = fromRow.isEmriId
       newRow.isEmriKg = fromRow.isEmriKg
       newRow.isEmriMt = fromRow.isEmriMt
+      newRow.isEmriAdet = fromRow.isEmriAdet
       newRow.varyant1Kod = fromRow.varyant1Kod
       newRow.varyant1Ad = fromRow.varyant1Ad
       newRow.varyant2Kod = fromRow.varyant2Kod
@@ -439,6 +448,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
         isEmriId: s.isEmriId,
         isEmriKg: s.kg || 0,
         isEmriMt: s.mt || 0,
+        isEmriAdet: s.adet || 0,
         kg: 0,
         mt: 0,
         adet: 0,
@@ -674,6 +684,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
           isEmriNo: k.isEmriNo || null,
           isEmriKg: k.isEmriKg || undefined,
           isEmriMt: k.isEmriMt || undefined,
+          isEmriAdet: k.isEmriAdet || undefined,
           hatalar: k.hatalar.length > 0 ? k.hatalar.map((h) => ({
             hataKodu: h.hataKodu,
             hataAdi: h.hataAdi,
@@ -1298,6 +1309,7 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
         const parts: string[] = []
         if (p.data.isEmriKg) parts.push(`${formatTR(p.data.isEmriKg)} kg`)
         if (p.data.isEmriMt) parts.push(`${formatTR(p.data.isEmriMt)} mt`)
+        if (p.data.isEmriAdet) parts.push(`${p.data.isEmriAdet.toLocaleString('tr-TR', { maximumFractionDigits: 4 })} adet`)
         return (
           <div className="!h-full !flex !items-center !px-2 !text-[12px] !text-[#6b7280] !justify-end">
             {parts.join(' - ') || '—'}

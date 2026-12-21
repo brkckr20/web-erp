@@ -78,6 +78,34 @@ export class RaporService {
         AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
         AND ISNULL(m.tip, 0) <> 6
       GROUP BY d.kod, d.ad, m.kod, m.ad
+      HAVING
+        ABS(SUM(
+          CASE
+            WHEN i.irsaliye_tipi IN ('1','5','6','9','11','22','122','124','125','133','139','10','16','17','18','20','21','40','101')
+              THEN ISNULL(ik.net_agirlik, 0)
+            WHEN i.irsaliye_tipi IN ('2','3','4','8','12','23','120','121','123','126','134','138','192','99','130','131','132','135','136','137','140')
+              THEN -ISNULL(ik.net_agirlik, 0)
+            ELSE 0
+          END
+        )) > 0.0001
+        OR ABS(SUM(
+          CASE
+            WHEN i.irsaliye_tipi IN ('1','5','6','9','11','22','122','124','125','133','139','10','16','17','18','20','21','40','101')
+              THEN ISNULL(ik.net_metre, 0)
+            WHEN i.irsaliye_tipi IN ('2','3','4','8','12','23','120','121','123','126','134','138','192','99','130','131','132','135','136','137','140')
+              THEN -ISNULL(ik.net_metre, 0)
+            ELSE 0
+          END
+        )) > 0.0001
+        OR ABS(SUM(
+          CASE
+            WHEN i.irsaliye_tipi IN ('1','5','6','9','11','22','122','124','125','133','139','10','16','17','18','20','21','40','101')
+              THEN ISNULL(ik.adet, 0)
+            WHEN i.irsaliye_tipi IN ('2','3','4','8','12','23','120','121','123','126','134','138','192','99','130','131','132','135','136','137','140')
+              THEN -ISNULL(ik.adet, 0)
+            ELSE 0
+          END
+        )) > 0.0001
       ORDER BY d.kod, m.kod
     `;
 
@@ -267,8 +295,19 @@ export class RaporService {
         SUM(ik.satir_tutari) AS satirTutari,
         MAX(a.aciklamalar)   AS aciklama,
         MAX(ch.ad)           AS cariAd,
-        COUNT(DISTINCT NULLIF(ik.takip_no, '')) AS barkodSayisi
+        SUM(bd.adet)         AS barkodSayisi
       FROM irsaliye_kalem ik
+      CROSS APPLY (
+        SELECT COUNT(DISTINCT x.barkod) AS adet
+        FROM (
+          SELECT NULLIF(ik.takip_no, '') AS barkod
+          UNION ALL
+          SELECT NULLIF(b.barkod, '') AS barkod
+          FROM irsaliye_kalem_barkod b
+          WHERE b.irsaliye_kalem_id = ik.id
+        ) x
+        WHERE x.barkod IS NOT NULL
+      ) bd
       JOIN irsaliye i          ON i.id = ik.irsaliye_id
       JOIN malzeme m           ON m.id = ik.malzeme_id
       LEFT JOIN fason_tipi ft  ON ft.id = i.fason_tipi_id
@@ -389,10 +428,26 @@ export class RaporService {
           AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
           AND ISNULL(m.tip, 0) <> 6
         GROUP BY d.kod, m.kod, r.kod, ik.parti_no
+        -- Stok mt, kg veya adet üzerinden pozitif olabilir; yalnızca mt'ye bakmak
+        -- kg/adet ile stoğa giren barkodları rapordan düşürüyordu.
         HAVING SUM(
           CASE
             WHEN i.irsaliye_tipi IN ${GIRIS} THEN ISNULL(ik.net_metre,0)
             WHEN i.irsaliye_tipi IN ${CIKIS} THEN -ISNULL(ik.net_metre,0)
+            ELSE 0
+          END
+        ) > 0
+        OR SUM(
+          CASE
+            WHEN i.irsaliye_tipi IN ${GIRIS} THEN ISNULL(ik.net_agirlik,0)
+            WHEN i.irsaliye_tipi IN ${CIKIS} THEN -ISNULL(ik.net_agirlik,0)
+            ELSE 0
+          END
+        ) > 0
+        OR SUM(
+          CASE
+            WHEN i.irsaliye_tipi IN ${GIRIS} THEN ISNULL(ik.adet,0)
+            WHEN i.irsaliye_tipi IN ${CIKIS} THEN -ISNULL(ik.adet,0)
             ELSE 0
           END
         ) > 0
@@ -401,21 +456,44 @@ export class RaporService {
       -- değil: kalan miktar > 0 olduğu sürece barkod listede kalır (kısmi kullanım).
       barkod_kullanim AS (
         SELECT
-          ik2.takip_no AS takipNo,
-          SUM(ISNULL(ik2.net_metre, 0))   AS kullanilanMt,
-          SUM(ISNULL(ik2.net_agirlik, 0)) AS kullanilanKg,
-          SUM(ISNULL(ik2.adet, 0))        AS kullanilanAdet
-        FROM irsaliye_kalem ik2
-        JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
-        JOIN depo d2 ON d2.id = i2.depo_id
-        WHERE i2.tamamlandi = 1
-          AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
-          ${depoKod ? `AND d2.kod = '${depoKod.replace(/'/g, "''")}'` : ''}
-          AND i2.irsaliye_tipi IN ${CIKIS}
-          AND ik2.takip_no IS NOT NULL
-          -- POS satis satirlari mamul barkodu tasiyabilir; ham KK barkodu tuketimi sayilmaz.
-          AND NOT (i2.irsaliye_tipi = '121' AND i2.kayit_yapan = 'POS')
-        GROUP BY ik2.takip_no
+          x.takipNo AS takipNo,
+          SUM(x.kullanilanMt)   AS kullanilanMt,
+          SUM(x.kullanilanKg)   AS kullanilanKg,
+          SUM(x.kullanilanAdet) AS kullanilanAdet
+        FROM (
+          SELECT
+            ik2.takip_no AS takipNo,
+            ISNULL(ik2.net_metre, 0)   AS kullanilanMt,
+            ISNULL(ik2.net_agirlik, 0) AS kullanilanKg,
+            ISNULL(ik2.adet, 0)        AS kullanilanAdet
+          FROM irsaliye_kalem ik2
+          JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
+          JOIN depo d2 ON d2.id = i2.depo_id
+          WHERE i2.tamamlandi = 1
+            AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
+            ${depoKod ? `AND d2.kod = '${depoKod.replace(/'/g, "''")}'` : ''}
+            AND i2.irsaliye_tipi IN ${CIKIS}
+            AND ik2.takip_no IS NOT NULL
+            -- POS satis satirlari mamul barkodu tasiyabilir; ham KK barkodu tuketimi sayilmaz.
+            AND NOT (i2.irsaliye_tipi = '121' AND i2.kayit_yapan = 'POS')
+          UNION ALL
+          SELECT
+            b.barkod AS takipNo,
+            ISNULL(b.mt, 0)   AS kullanilanMt,
+            ISNULL(b.kg, 0)   AS kullanilanKg,
+            ISNULL(b.adet, 0) AS kullanilanAdet
+          FROM irsaliye_kalem_barkod b
+          JOIN irsaliye_kalem ik2 ON ik2.id = b.irsaliye_kalem_id
+          JOIN irsaliye i2 ON i2.id = ik2.irsaliye_id
+          JOIN depo d2 ON d2.id = i2.depo_id
+          WHERE i2.tamamlandi = 1
+            AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
+            ${depoKod ? `AND d2.kod = '${depoKod.replace(/'/g, "''")}'` : ''}
+            AND i2.irsaliye_tipi IN ${CIKIS}
+            AND b.barkod IS NOT NULL
+            AND NOT (i2.irsaliye_tipi = '121' AND i2.kayit_yapan = 'POS')
+        ) x
+        GROUP BY x.takipNo
       )
       SELECT
         d.kod AS depoKod,
@@ -556,7 +634,89 @@ export class RaporService {
         AND (
           (ISNULL(ISNULL(kk.net_metre, ik.net_metre), 0) - ISNULL(bk.kullanilanMt, 0)) > 0
           OR (ISNULL(ISNULL(kk.net_agirlik, ik.net_agirlik), 0) - ISNULL(bk.kullanilanKg, 0)) > 0
-          OR (ISNULL(ISNULL(kk.adet, ik.adet), 0) - ISNULL(bk.kullanilanAdet, 0)) > 0
+          OR (ISNULL(kk.adet, ik.adet) - ISNULL(bk.kullanilanAdet, 0)) > 0
+        )
+
+      UNION ALL
+
+      -- 10-Üretim tek satır + alt tablo: ana satırda takip_no yoktur; her barkod
+      -- detayı ayrı stok satırı olarak gösterilir.
+      SELECT
+        d.kod AS depoKod,
+        d.ad AS depoAd,
+        m.kod AS malzemeKod,
+        m.ad AS malzemeAd,
+        r.id AS varyant1RenkId,
+        r.kod AS renkKod,
+        r.ad AS renkAd,
+        r2.id AS varyant2RenkId,
+        r2.kod AS varyant2RenkKod,
+        r2.ad AS varyant2RenkAd,
+        br.id AS boyahaneRenkId,
+        br.kod AS boyahaneRenkKod,
+        br.ad AS boyahaneRenkAd,
+        ISNULL(NULLIF(b.parti_no, ''), ik.parti_no) AS partiNo,
+        b.barkod AS barkod,
+        kk.top_no AS topNo,
+        ISNULL(kk.net_agirlik, b.kg) AS netKg,
+        ISNULL(kk.net_metre, b.mt) AS netMt,
+        ISNULL(kk.adet, b.adet) AS adet,
+        ISNULL(k.fis_no, i.irsaliye_no) AS fisNo,
+        CASE
+          WHEN ISNULL(ISNULL(kk.net_metre, b.mt), 0) > 0 THEN 'mt'
+          WHEN ISNULL(ISNULL(kk.net_agirlik, b.kg), 0) > 0 THEN 'kg'
+          ELSE 'adet'
+        END AS birim,
+        CASE
+          WHEN ISNULL(ISNULL(kk.net_metre, b.mt), 0) > 0 THEN ISNULL(kk.net_metre, b.mt)
+          WHEN ISNULL(ISNULL(kk.net_agirlik, b.kg), 0) > 0 THEN ISNULL(kk.net_agirlik, b.kg)
+          ELSE ISNULL(kk.adet, b.adet)
+        END AS toplam,
+        CASE
+          WHEN ISNULL(ISNULL(kk.net_metre, b.mt), 0) > 0
+            THEN ISNULL(kk.net_metre, b.mt) - ISNULL(bk.kullanilanMt, 0)
+          WHEN ISNULL(ISNULL(kk.net_agirlik, b.kg), 0) > 0
+            THEN ISNULL(kk.net_agirlik, b.kg) - ISNULL(bk.kullanilanKg, 0)
+          ELSE ISNULL(kk.adet, b.adet) - ISNULL(bk.kullanilanAdet, 0)
+        END AS kalan,
+        ISNULL(ISNULL(kk.net_metre, b.mt), 0) - ISNULL(bk.kullanilanMt, 0) AS kalanMt,
+        ISNULL(ISNULL(kk.net_agirlik, b.kg), 0) - ISNULL(bk.kullanilanKg, 0) AS kalanKg,
+        ISNULL(ISNULL(kk.adet, b.adet), 0) - ISNULL(bk.kullanilanAdet, 0) AS kalanAdet
+      FROM irsaliye_kalem_barkod b
+      JOIN irsaliye_kalem ik ON ik.id = b.irsaliye_kalem_id
+      JOIN irsaliye i ON i.id = ik.irsaliye_id
+      JOIN depo d ON d.id = i.depo_id
+      JOIN malzeme m ON m.id = ik.malzeme_id
+      LEFT JOIN renk r ON r.id = ik.varyant1_renk_id
+      LEFT JOIN renk r2 ON r2.id = ik.varyant2_renk_id
+      LEFT JOIN renk br ON br.id = ik.boyahane_renk_id
+      OUTER APPLY (
+        SELECT TOP 1 kkx.*
+        FROM kalite_kontrol_kalem kkx
+        WHERE kkx.barkod = b.barkod
+        ORDER BY kkx.id DESC
+      ) kk
+      LEFT JOIN kalite_kontrol k ON k.id = kk.fis_id
+      LEFT JOIN barkod_kullanim bk ON bk.takipNo = b.barkod
+      JOIN stok_kalan s ON s.depoKod = d.kod
+        AND s.malzemeKod = m.kod
+        AND ISNULL(s.renkKod,'') = ISNULL(r.kod,'')
+        AND ISNULL(s.partiNo,'') = ISNULL(ISNULL(NULLIF(b.parti_no, ''), ik.parti_no), '')
+      WHERE i.tamamlandi = 1
+        ${depoFiltre}
+        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+        AND ISNULL(m.tip, 0) <> 6
+        AND i.irsaliye_tipi IN ${GIRIS}
+        AND ik.takip_no IS NULL
+        AND b.barkod IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM kalite_kontrol_kalem kk2
+          WHERE kk2.barkod = b.barkod AND kk2.aktarildi = 1 AND kk2.irsaliye_kalem_id IS NOT NULL
+        )
+        AND (
+          (ISNULL(ISNULL(kk.net_metre, b.mt), 0) - ISNULL(bk.kullanilanMt, 0)) > 0
+          OR (ISNULL(ISNULL(kk.net_agirlik, b.kg), 0) - ISNULL(bk.kullanilanKg, 0)) > 0
+          OR (ISNULL(ISNULL(kk.adet, b.adet), 0) - ISNULL(bk.kullanilanAdet, 0)) > 0
         )
       ORDER BY malzemeKod, renkKod, partiNo, topNo
     `);
@@ -613,40 +773,78 @@ export class RaporService {
     };
 
     const rows = await this.prisma.$queryRaw<Row[]>`
-      SELECT
-        i.irsaliye_tarihi AS tarih,
-        i.id              AS irsaliyeId,
-        i.irsaliye_tipi   AS irsaliyeTipi,
-        ft.ad             AS fasonTipiAd,
-        i.irsaliye_no     AS irsaliyeNo,
-        d.kod             AS depoKod,
-        d.ad              AS depoAd,
-        ch.ad             AS cariAd,
-        m.kod             AS malzemeKod,
-        m.ad              AS malzemeAd,
-        r.kod             AS renkKod,
-        r.ad              AS renkAd,
-        ik.parti_no       AS partiNo,
-        ik.brut_agirlik   AS brutAgirlik,
-        ik.net_agirlik    AS netAgirlik,
-        ik.brut_metre     AS brutMetre,
-        ik.net_metre      AS netMetre,
-        ik.adet           AS adet,
-        ik.olcu_birimi    AS olcuBirimi,
-        ik.aciklama       AS aciklama,
-        ik.id             AS sira
-      FROM irsaliye_kalem ik
-      JOIN irsaliye i          ON i.id = ik.irsaliye_id
-      LEFT JOIN fason_tipi ft  ON ft.id = i.fason_tipi_id
-      LEFT JOIN malzeme m      ON m.id = ik.malzeme_id
-      LEFT JOIN depo d         ON d.id = i.depo_id
-      LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
-      LEFT JOIN renk r         ON r.id = ik.varyant1_renk_id
-      WHERE ik.takip_no = ${barkod}
-        AND i.tamamlandi = 1
-        AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
-        AND ISNULL(m.tip, 0) <> 6
-      ORDER BY i.irsaliye_tarihi ASC, i.irsaliye_no ASC, ik.id ASC
+      SELECT * FROM (
+        SELECT
+          i.irsaliye_tarihi AS tarih,
+          i.id              AS irsaliyeId,
+          i.irsaliye_tipi   AS irsaliyeTipi,
+          ft.ad             AS fasonTipiAd,
+          i.irsaliye_no     AS irsaliyeNo,
+          d.kod             AS depoKod,
+          d.ad              AS depoAd,
+          ch.ad             AS cariAd,
+          m.kod             AS malzemeKod,
+          m.ad              AS malzemeAd,
+          r.kod             AS renkKod,
+          r.ad              AS renkAd,
+          ik.parti_no       AS partiNo,
+          ik.brut_agirlik   AS brutAgirlik,
+          ik.net_agirlik    AS netAgirlik,
+          ik.brut_metre     AS brutMetre,
+          ik.net_metre      AS netMetre,
+          ik.adet           AS adet,
+          ik.olcu_birimi    AS olcuBirimi,
+          ik.aciklama       AS aciklama,
+          ik.id             AS sira
+        FROM irsaliye_kalem ik
+        JOIN irsaliye i          ON i.id = ik.irsaliye_id
+        LEFT JOIN fason_tipi ft  ON ft.id = i.fason_tipi_id
+        LEFT JOIN malzeme m      ON m.id = ik.malzeme_id
+        LEFT JOIN depo d         ON d.id = i.depo_id
+        LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
+        LEFT JOIN renk r         ON r.id = ik.varyant1_renk_id
+        WHERE ik.takip_no = ${barkod}
+          AND i.tamamlandi = 1
+          AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+          AND ISNULL(m.tip, 0) <> 6
+        UNION ALL
+        -- 134 tek satır + alt tablo: her ham barkodun çıkışı ayrı satır olarak görünür.
+        SELECT
+          i.irsaliye_tarihi AS tarih,
+          i.id              AS irsaliyeId,
+          i.irsaliye_tipi   AS irsaliyeTipi,
+          ft.ad             AS fasonTipiAd,
+          i.irsaliye_no     AS irsaliyeNo,
+          d.kod             AS depoKod,
+          d.ad              AS depoAd,
+          ch.ad             AS cariAd,
+          m.kod             AS malzemeKod,
+          m.ad              AS malzemeAd,
+          r.kod             AS renkKod,
+          r.ad              AS renkAd,
+          b.parti_no        AS partiNo,
+          CAST(NULL AS decimal(18,4)) AS brutAgirlik,
+          b.kg              AS netAgirlik,
+          CAST(NULL AS decimal(18,4)) AS brutMetre,
+          b.mt              AS netMetre,
+          b.adet            AS adet,
+          COALESCE(b.birim, ik.olcu_birimi) AS olcuBirimi,
+          ik.aciklama       AS aciklama,
+          b.id              AS sira
+        FROM irsaliye_kalem_barkod b
+        JOIN irsaliye_kalem ik ON ik.id = b.irsaliye_kalem_id
+        JOIN irsaliye i          ON i.id = ik.irsaliye_id
+        LEFT JOIN fason_tipi ft  ON ft.id = i.fason_tipi_id
+        LEFT JOIN malzeme m      ON m.id = ik.malzeme_id
+        LEFT JOIN depo d         ON d.id = i.depo_id
+        LEFT JOIN cari_hesap ch  ON ch.id = i.cari_hesap_id
+        LEFT JOIN renk r         ON r.id = ik.varyant1_renk_id
+        WHERE b.barkod = ${barkod}
+          AND i.tamamlandi = 1
+          AND ISNULL(ik.tip, 'Malzeme') <> 'Hizmet'
+          AND ISNULL(m.tip, 0) <> 6
+      ) x
+      ORDER BY x.tarih ASC, x.irsaliyeNo ASC, x.sira ASC
     `;
 
     // KK'dan üretilen barkodlar (11 giriş vb.): barkod kalite_kontrol_kalem'da tutulur,

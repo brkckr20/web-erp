@@ -431,8 +431,25 @@ export class KaliteKontrolService {
       },
       orderBy: { id: 'desc' },
     })
+    // 10-Üretim fişinde barkodlar tek satırın alt tablosunda tutulur.
+    const detaylar = await db.irsaliyeKalemBarkod.findMany({
+      where: {
+        barkod: { in: benzersiz },
+        irsaliyeKalem: {
+          irsaliye: { tamamlandi: true, irsaliyeTipi: { in: STOK_GIRIS_TIPLERI } },
+        },
+      },
+      select: {
+        barkod: true,
+        irsaliyeKalem: { select: { irsaliye: { select: { irsaliyeNo: true, irsaliyeTarihi: true } } } },
+      },
+      orderBy: { id: 'desc' },
+    })
     const map = new Map<string, { irsaliyeNo: string | null; irsaliyeTarihi: Date | null }>()
-    for (const r of rows) {
+    for (const r of [
+      ...rows,
+      ...detaylar.map((d: any) => ({ takipNo: d.barkod, irsaliye: d.irsaliyeKalem.irsaliye })),
+    ]) {
       if (!r.takipNo || map.has(r.takipNo)) continue
       map.set(r.takipNo, {
         irsaliyeNo: r.irsaliye?.irsaliyeNo ?? null,
@@ -450,7 +467,7 @@ export class KaliteKontrolService {
   private async kullanilanBarkodlar(db: any, barkodlar: (string | null | undefined)[]) {
     const benzersiz = [...new Set(barkodlar.filter((b): b is string => !!b && String(b).trim() !== ''))]
     if (benzersiz.length === 0) return []
-    return db.irsaliyeKalem.findMany({
+    const kalemler = await db.irsaliyeKalem.findMany({
       where: {
         takipNo: { in: benzersiz },
         // POS satis satirlarindaki takipNo mamul barkodudur; KK cikis kullanimi sayilmaz.
@@ -458,19 +475,47 @@ export class KaliteKontrolService {
       },
       select: { takipNo: true, irsaliye: { select: { irsaliyeNo: true } } },
     })
+    // Tek satır + alt tablo kayıtlarında (134/10) barkodlar alt tabloda tutulur; kullanım oradan da türetilir.
+    const detaylar = await db.irsaliyeKalemBarkod.findMany({
+      where: {
+        barkod: { in: benzersiz },
+        irsaliyeKalem: {
+          irsaliye: { tamamlandi: true, irsaliyeTipi: { in: BARKOD_KULLANAN_CIKIS_TIPLERI }, NOT: { irsaliyeTipi: '121', kayitYapan: 'POS' } },
+        },
+      },
+      select: { barkod: true, irsaliyeKalem: { select: { irsaliye: { select: { irsaliyeNo: true } } } } },
+    })
+    return [
+      ...kalemler,
+      ...detaylar.map((d: any) => ({ takipNo: d.barkod, irsaliye: d.irsaliyeKalem.irsaliye })),
+    ]
   }
 
   /** Verilen KK barkodlarından giriş fişlerinde (stoğa girmiş) olanları döndürür. */
   private async stogaGirenBarkodlar(db: any, barkodlar: (string | null | undefined)[]) {
     const benzersiz = [...new Set(barkodlar.filter((b): b is string => !!b && String(b).trim() !== ''))]
     if (benzersiz.length === 0) return []
-    return db.irsaliyeKalem.findMany({
+    const kalemler = await db.irsaliyeKalem.findMany({
       where: {
         takipNo: { in: benzersiz },
         irsaliye: { tamamlandi: true, irsaliyeTipi: { in: STOK_GIRIS_TIPLERI } },
       },
       select: { takipNo: true, irsaliye: { select: { irsaliyeNo: true } } },
     })
+    // 10-Üretim fişinde barkodlar tek satırın alt tablosunda tutulur.
+    const detaylar = await db.irsaliyeKalemBarkod.findMany({
+      where: {
+        barkod: { in: benzersiz },
+        irsaliyeKalem: {
+          irsaliye: { tamamlandi: true, irsaliyeTipi: { in: STOK_GIRIS_TIPLERI } },
+        },
+      },
+      select: { barkod: true, irsaliyeKalem: { select: { irsaliye: { select: { irsaliyeNo: true } } } } },
+    })
+    return [
+      ...kalemler,
+      ...detaylar.map((d: any) => ({ takipNo: d.barkod, irsaliye: d.irsaliyeKalem.irsaliye })),
+    ]
   }
 
   private barkodKullanimHatasi(

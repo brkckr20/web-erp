@@ -121,6 +121,7 @@ export interface TahsisKaynakSatir {
   irsaliyeId: number
   fisNo: string
   fisTipi: string
+  fisAltTipi?: string | null
   fisTarihi: string | null
   depoKod: string | null
   depoAd: string | null
@@ -175,6 +176,7 @@ export interface KumasHareketSatiri {
   irsaliyeId: number
   fisNo: string
   fisTipi: string
+  fisAltTipi?: string | null
   fisTarihi: string
   miktar: number
   birim: string | null

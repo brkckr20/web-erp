@@ -50,7 +50,7 @@ function fireHesapla(k: any): Prisma.Decimal | null {
 
 // Kalem verisini yazmaya hazırlar: ilişki alanlarını temizler, fire'ı hesaplar.
 function kalemDataHazirla(k: any): any {
-  const { id: _id, malzeme: _malzeme, irsaliye: _irsaliye, fire: _fire, tahsisler: _tahsisler, stokTahsisleri: _stokTahsisleri, islemler: _islemler, prosesler: _prosesler, uretimHareketId: _uh, uretimHareketBelgeleri: _uhb, ...rest } = k
+  const { id: _id, malzeme: _malzeme, irsaliye: _irsaliye, fire: _fire, tahsisler: _tahsisler, stokTahsisleri: _stokTahsisleri, islemler: _islemler, prosesler: _prosesler, barkodDetaylari: _barkodDetaylari, uretimHareketId: _uh, uretimHareketBelgeleri: _uhb, ...rest } = k
   return { ...rest, fire: fireHesapla(k) }
 }
 
@@ -63,7 +63,36 @@ const kalemInclude = {
   // Serbest ham stoktan sipariş kalemine yapılan elle tahsisler (Tahsis Detayları).
   stokTahsisleri: true,
   islemler: { include: { islem: true } },
+  barkodDetaylari: { orderBy: [{ sira: 'asc' as const }, { id: 'asc' as const }] },
   uretimHareketBelgeleri: { include: { uretimHareket: true } },
+}
+
+// 134-Fasona Çıkış: tek satırın altındaki ham barkod/top detaylarını yazar.
+// Dizi gelmediyse mevcut detaylara dokunulmaz (eski çok satırlı kayıtlar korunur).
+async function barkodDetaylariniYaz(tx: any, irsaliyeKalemId: number, detaylar: any[] | undefined) {
+  if (!Array.isArray(detaylar)) return
+  await tx.irsaliyeKalemBarkod.deleteMany({ where: { irsaliyeKalemId } })
+  const dec = (v: any) => (v == null || v === '' ? null : new Prisma.Decimal(Number(v) || 0))
+  let sira = 0
+  for (const d of detaylar) {
+    sira += 1
+    await tx.irsaliyeKalemBarkod.create({
+      data: {
+        irsaliyeKalemId,
+        sira: d?.sira != null ? Number(d.sira) : sira,
+        barkod: d?.barkod != null ? String(d.barkod).slice(0, 100) : null,
+        partiNo: d?.partiNo != null ? String(d.partiNo).slice(0, 100) : null,
+        topNo: d?.topNo != null ? Number(d.topNo) : null,
+        kg: dec(d?.kg),
+        mt: dec(d?.mt),
+        adet: dec(d?.adet),
+        miktar: dec(d?.miktar),
+        birim: d?.birim != null ? String(d.birim).slice(0, 20) : null,
+        kkFisNo: d?.kkFisNo != null ? String(d.kkFisNo).slice(0, 100) : null,
+        isEmriNo: d?.isEmriNo != null ? String(d.isEmriNo).slice(0, 100) : null,
+      },
+    })
+  }
 }
 
 // Kalem satırına seçilen prosesleri yazar (aynı transaction içinde).
@@ -411,8 +440,21 @@ export class IrsaliyeService {
     const bagliMap = new Map(baglilar.map((k) => [k.id, k]))
 
     // Barkod → KK iş emri (aynı barkod birden fazla KK'da olsa en yenisi geçerli).
+    // 134 tek satırında barkodlar alt tablodadır; onların da iş emri bağı kurulur.
+    const kalemBarkodlari = new Map<number, string[]>()
+    for (const k of fis.kalemler as any[]) {
+      const liste = (k.barkodDetaylari ?? [])
+        .map((b: any) => String(b?.barkod ?? '').trim())
+        .filter((b: string) => b !== '')
+      if (liste.length > 0) kalemBarkodlari.set(k.id, liste)
+    }
     const barkodlar = [
-      ...new Set(fis.kalemler.map((k) => k.takipNo).filter((b): b is string => !!b && b.trim() !== '')),
+      ...new Set(
+        [
+          ...fis.kalemler.map((k) => k.takipNo),
+          ...[...kalemBarkodlari.values()].flat(),
+        ].filter((b): b is string => !!b && b.trim() !== ''),
+      ),
     ]
     const kkKalemler = barkodlar.length
       ? await tx.kaliteKontrolKalem.findMany({
@@ -531,7 +573,11 @@ export class IrsaliyeService {
       const mevcut = k.siparisKalemId != null ? bagliMap.get(k.siparisKalemId) : null
       if (mevcut && (await adayKalemler(mevcut.siparisId, k.malzemeId)).includes(mevcut.id)) continue
 
-      const kkIsEmri = k.takipNo ? barkodIsEmri.get(k.takipNo) : undefined
+      const kkBarkodu =
+        k.takipNo ??
+        kalemBarkodlari.get(k.id)?.find((b) => barkodIsEmri.has(b)) ??
+        null
+      const kkIsEmri = kkBarkodu ? barkodIsEmri.get(kkBarkodu) : undefined
       const siparisNo =
         (await siparisNoBul(kkIsEmri?.id ?? null, kkIsEmri?.no ?? null)) ??
         (await siparisNoBul(varsayilanIsEmriId ?? null, null))
@@ -624,6 +670,7 @@ export class IrsaliyeService {
           })
           await tahsisleriYaz(tx, kalem.id, tahsisler)
           await islemleriYaz(tx, kalem.id, (k as any).prosesler)
+          await barkodDetaylariniYaz(tx, kalem.id, (k as any).barkodDetaylari)
           if ((k as any).uretimHareketId != null) {
             await hizmetBelgeBaglantisiniYaz(tx, {
               kalem: k,
@@ -766,6 +813,7 @@ export class IrsaliyeService {
             await tx.irsaliyeKalemIslem.deleteMany({ where: { irsaliyeKalemId: eski.id } })
             await tahsisleriYaz(tx, eski.id, tahsisler)
             await islemleriYaz(tx, eski.id, (k as any).prosesler)
+            await barkodDetaylariniYaz(tx, eski.id, (k as any).barkodDetaylari)
             if ((k as any).uretimHareketId !== undefined || eski.uretimHareketBelgeleri.length > 0) {
               await hizmetBelgeBaglantisiniYaz(tx, {
                 kalem: k,
@@ -782,6 +830,7 @@ export class IrsaliyeService {
             })
             await tahsisleriYaz(tx, kalem.id, tahsisler)
             await islemleriYaz(tx, kalem.id, (k as any).prosesler)
+            await barkodDetaylariniYaz(tx, kalem.id, (k as any).barkodDetaylari)
             if ((k as any).uretimHareketId != null) {
               await hizmetBelgeBaglantisiniYaz(tx, {
                 kalem: k,
@@ -964,6 +1013,7 @@ export class IrsaliyeService {
       }
       const kalem = await tx.irsaliyeKalem.create({ data: kalemDataHazirla(dto) as any })
       await islemleriYaz(tx, kalem.id, (dto as any).prosesler)
+      await barkodDetaylariniYaz(tx, kalem.id, (dto as any).barkodDetaylari)
       if (dto.uretimHareketId != null && fis) {
         await hizmetBelgeBaglantisiniYaz(tx, {
           kalem: dto,
@@ -993,6 +1043,7 @@ export class IrsaliyeService {
         await tx.irsaliyeKalemIslem.deleteMany({ where: { irsaliyeKalemId: id } })
         await islemleriYaz(tx, id, (dto as any).prosesler)
       }
+      await barkodDetaylariniYaz(tx, id, (dto as any).barkodDetaylari)
       if (dto.uretimHareketId !== undefined || (mevcut?.uretimHareketBelgeleri.length ?? 0) > 0) {
         await hizmetBelgeBaglantisiniYaz(tx, {
           kalem: dto,

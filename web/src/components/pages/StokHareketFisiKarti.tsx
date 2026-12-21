@@ -1,6 +1,6 @@
 'use client'
 
-import { Tabs, Input, Select, DatePicker, Button, App, Tooltip, Popconfirm, Spin, Modal, Dropdown, Checkbox, Popover } from 'antd'
+import { Tabs, Input, Select, DatePicker, Button, App, Tooltip, Popconfirm, Spin, Modal, Dropdown, Checkbox, Popover, Table } from 'antd'
 import type { MenuProps } from 'antd'
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import BarkodDetayModal from '@/components/shared/BarkodDetayModal'
@@ -75,12 +75,35 @@ interface FisKartiProps {
   onBarkodEkstresi?: (barkod: string) => void
 }
 
+interface UretimBarkodDetay {
+  key: string
+  barkod: string
+  partiNo: string
+  topNo: number | null
+  kg: number
+  mt: number
+  adet: number
+  miktar: number
+  birim: string
+  kkFisNo: string
+  isEmriNo: string
+  /** Eski çok satırlı kaydın birebir geri yazılabilmesi için kaynak satır. */
+  kaynakSatir?: KalemRow
+}
+
 interface KalemRow {
   key: string
   tip: string
   malzemeKod: string
   malzemeAd: string
   barkod: string
+  partiNo: string
+  uuid?: string | null
+  kalemId?: number | null
+  /** 10-Üretim fişinde KK'dan aktarılan barkodların alt detayları. */
+  barkodDetaylari?: UretimBarkodDetay[]
+  /** Eski çok satırlı 10 kaydı ekranda gruplanmıştır; kaydetmede eski bölme korunur. */
+  eskiCokSatir?: boolean
   ebat?: string | null
   mamulKod?: string | null
   varyant1RenkId: number | null
@@ -111,6 +134,9 @@ const emptyKalem = (): KalemRow => ({
   malzemeKod: '',
   malzemeAd: '',
   barkod: '',
+  partiNo: '',
+  uuid: null,
+  kalemId: null,
   varyant1RenkId: null,
   varyant1RenkKod: '',
   varyant1RenkAd: '',
@@ -132,6 +158,81 @@ const emptyKalem = (): KalemRow => ({
   satirTutari: 0,
   aciklama: '',
 })
+
+const hesapMiktari = (k: Pick<KalemRow, 'hesapBirimi' | 'brutKg' | 'kg' | 'brutMt' | 'mt' | 'adet'>): number => {
+  switch (k.hesapBirimi) {
+    case 'brutKg': return k.brutKg || 0
+    case 'kg': return k.kg || 0
+    case 'brutMt': return k.brutMt || 0
+    case 'mt': return k.mt || 0
+    case 'adet': return k.adet || 0
+    default: return 0
+  }
+}
+
+const kkFisNoFromAciklama = (aciklama: string | null | undefined): string =>
+  (String(aciklama ?? '').match(/KK\s*:\s*([^\s|]+)/)?.[1] ?? '').trim()
+
+// Eski 10-Üretim kayıtları KK'dan satır satır gelmişti. Ekranda malzeme + KK fişi
+// bazında gruplanır; kaydetmede her detay kendi eski satırına birebir açılır.
+function eskiUretimSatirlariniGrupla(rows: KalemRow[]): KalemRow[] {
+  const anahtar = (r: KalemRow): string | null => {
+    if (r.barkodDetaylari?.length) return null
+    const kkFisNo = kkFisNoFromAciklama(r.aciklama)
+    if (!kkFisNo) return null
+    return [
+      r.malzemeKod, kkFisNo, r.hesapBirimi,
+      r.varyant1RenkId ?? '', r.varyant2RenkId ?? '', r.boyahaneRenkId ?? '',
+    ].join('||')
+  }
+  const gruplar = new Map<string, KalemRow[]>()
+  for (const r of rows) {
+    const k = anahtar(r)
+    if (!k) continue
+    const arr = gruplar.get(k) ?? []
+    arr.push(r)
+    gruplar.set(k, arr)
+  }
+  const yazilan = new Set<string>()
+  const sonuc: KalemRow[] = []
+  for (const r of rows) {
+    const k = anahtar(r)
+    if (!k) { sonuc.push(r); continue }
+    const grp = gruplar.get(k) ?? []
+    if (grp.length === 1) { sonuc.push(r); continue }
+    if (yazilan.has(k)) continue
+    yazilan.add(k)
+    const ilk = { ...grp[0] }
+    const toplam = (alan: keyof KalemRow) =>
+      Number(grp.reduce((s, x) => s + (Number(x[alan]) || 0), 0).toFixed(4))
+    ilk.kg = toplam('kg')
+    ilk.brutKg = toplam('brutKg')
+    ilk.mt = toplam('mt')
+    ilk.brutMt = toplam('brutMt')
+    ilk.adet = toplam('adet')
+    ilk.satirTutari = toplam('satirTutari')
+    ilk.barkod = `${grp.length} barkod`
+    ilk.partiNo = ''
+    ilk.eskiCokSatir = true
+    const kkFisNo = kkFisNoFromAciklama(grp[0].aciklama)
+    ilk.barkodDetaylari = grp.map((x) => ({
+      key: `eski-${x.key}`,
+      barkod: x.barkod || '',
+      partiNo: x.partiNo || '',
+      topNo: null,
+      kg: x.kg || 0,
+      mt: x.mt || 0,
+      adet: x.adet || 0,
+      miktar: hesapMiktari(x),
+      birim: x.hesapBirimi || '',
+      kkFisNo,
+      isEmriNo: '',
+      kaynakSatir: { ...x, barkodDetaylari: undefined, eskiCokSatir: false },
+    }))
+    sonuc.push(ilk)
+  }
+  return sonuc
+}
 
 const fisTipiMap: Record<string, string> = {
   '10': '10-Üretim Fişi',
@@ -192,11 +293,15 @@ const parseTR = (s: string) => {
   return parseFloat(s.replace(/\./g, '').replace(',', '.')) || 0
 }
 
-function TurkishNumberInput({ value, onChange, className, onEnter }: { value: number; onChange: (v: number) => void; className?: string; onEnter?: () => void }) {
+function TurkishNumberInput({ value, onChange, className, onEnter, readOnly }: { value: number; onChange: (v: number) => void; className?: string; onEnter?: () => void; readOnly?: boolean }) {
   const [focused, setFocused] = useState(false)
   const [draft, setDraft] = useState('')
 
   const display = focused ? draft : formatTR(value)
+
+  if (readOnly) {
+    return <div className={`${className ?? ''} !flex !items-center !px-1 !text-[12px] !tabular-nums`}>{formatTR(value)}</div>
+  }
 
   return (
     <Input
@@ -405,6 +510,22 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             malzemeKod: (k as any).malzeme?.kod ?? (k.malzemeId != null ? String(k.malzemeId) : ''),
             malzemeAd: (k as any).malzeme?.ad ?? '',
             barkod: (k as any).takipNo ?? (k as any).malzeme?.barkod ?? '',
+            partiNo: k.partiNo ?? '',
+            uuid: k.uuid ?? null,
+            kalemId: k.id,
+            barkodDetaylari: (k.barkodDetaylari ?? []).map((d) => ({
+              key: `api-${d.id}`,
+              barkod: d.barkod ?? '',
+              partiNo: d.partiNo ?? '',
+              topNo: d.topNo ?? null,
+              kg: Number(d.kg) || 0,
+              mt: Number(d.mt) || 0,
+              adet: Number(d.adet) || 0,
+              miktar: Number(d.miktar) || 0,
+              birim: d.birim ?? '',
+              kkFisNo: d.kkFisNo ?? '',
+              isEmriNo: d.isEmriNo ?? '',
+            })),
             varyant1RenkId: k.varyant1RenkId ?? k.varyant1Renk?.id ?? null,
             varyant1RenkKod: k.varyant1Renk?.kod ?? '',
             varyant1RenkAd: k.varyant1Renk?.ad ?? '',
@@ -428,7 +549,8 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             satirTutari: Number(k.satirTutari) || 0,
             aciklama: k.aciklama ?? '',
           }))
-          setKalemler(rows.length > 0 ? rows : [])
+          const gorunecek = f.irsaliyeTipi === '10' ? eskiUretimSatirlariniGrupla(rows) : rows
+          setKalemler(gorunecek.length > 0 ? gorunecek : [])
         })
         .catch((err) => message.error('Fiş yüklenemedi: ' + (err?.message || err)))
         .finally(() => {
@@ -443,16 +565,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
     }
   }, [id, fisTipi, temizle])
 
-  const hesapMiktariGetir = (k: KalemRow): number => {
-    switch (k.hesapBirimi) {
-      case 'brutKg': return k.brutKg || 0
-      case 'kg': return k.kg || 0
-      case 'brutMt': return k.brutMt || 0
-      case 'mt': return k.mt || 0
-      case 'adet': return k.adet || 0
-      default: return 0
-    }
-  }
+  const hesapMiktariGetir = (k: KalemRow): number => hesapMiktari(k)
 
   const updateKalem = (key: string, patch: Partial<KalemRow>) => {
     setKalemler((prev) =>
@@ -513,29 +626,77 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
     try {
       const cariList = await cariHesapIdBul(cariKod)
       const depoList = await depoIdBul(depoKod)
-      const kalemPayload = await Promise.all(
-        gecerliKalemler.map(async (k) => {
-          const malzeme = await malzemeApi.list().then((l) => l.find((m) => m.kod === k.malzemeKod))
-          return {
-            malzemeId: malzeme?.id ?? null,
-            brutAgirlik: k.brutKg,
-            netAgirlik: k.kg,
-            brutMetre: k.brutMt,
-            netMetre: k.mt,
-            adet: k.adet,
-            olcuBirimi: k.hesapBirimi || null,
-            birimFiyat: k.birimFiyat,
-            doviz: k.doviz || null,
-            kdv: k.kdv || null,
-            satirTutari: k.satirTutari,
-            aciklama: k.aciklama || null,
-            takipNo: k.barkod || null,
-            varyant1RenkId: k.varyant1RenkId ?? null,
-            varyant2RenkId: k.varyant2RenkId ?? null,
-            boyahaneRenkId: k.boyahaneRenkId ?? null,
+      const malzemeListesi = await malzemeApi.list()
+      const kalemPayload: any[] = []
+      for (const k of gecerliKalemler) {
+        const malzemeId = malzemeListesi.find((m) => m.kod === k.malzemeKod)?.id ?? null
+        const satirPayload = (r: KalemRow) => ({
+          malzemeId,
+          brutAgirlik: r.brutKg,
+          netAgirlik: r.kg,
+          brutMetre: r.brutMt,
+          netMetre: r.mt,
+          adet: r.adet,
+          olcuBirimi: r.hesapBirimi || null,
+          birimFiyat: r.birimFiyat,
+          doviz: r.doviz || null,
+          kdv: r.kdv || null,
+          satirTutari: r.satirTutari,
+          aciklama: r.aciklama || null,
+          takipNo: r.barkod || null,
+          partiNo: r.partiNo || null,
+          uuid: r.uuid ?? null,
+          varyant1RenkId: r.varyant1RenkId ?? null,
+          varyant2RenkId: r.varyant2RenkId ?? null,
+          boyahaneRenkId: r.boyahaneRenkId ?? null,
+        })
+
+        // Eski çok satırlı 10 kaydı: ekranda gruplu görünür, kaydetmede eski satırlara birebir açılır.
+        if (fisTipi === '10' && k.eskiCokSatir && (k.barkodDetaylari?.length ?? 0) > 0) {
+          for (const d of k.barkodDetaylari ?? []) {
+            kalemPayload.push(satirPayload(d.kaynakSatir ?? k))
           }
-        }),
-      )
+          continue
+        }
+
+        // Yeni 10 kaydı: tek satır + alt tabloda KK barkod detayları.
+        if (fisTipi === '10' && (k.barkodDetaylari?.length ?? 0) > 0) {
+          const detaylar = k.barkodDetaylari ?? []
+          const detayToplam = (alan: 'kg' | 'mt' | 'adet' | 'miktar') =>
+            Number(detaylar.reduce((s, d) => s + (Number(d[alan]) || 0), 0).toFixed(4))
+          kalemPayload.push({
+            ...satirPayload(k),
+            takipNo: null,
+            partiNo: null,
+            olcuBirimi: detaylar[0]?.birim || k.hesapBirimi || null,
+            brutAgirlik: detayToplam('kg'),
+            netAgirlik: detayToplam('kg'),
+            brutMetre: detayToplam('mt'),
+            netMetre: detayToplam('mt'),
+            adet: detayToplam('adet'),
+            miktar: detayToplam('miktar'),
+            barkodDetaylari: detaylar.map((d, idx) => ({
+              sira: idx + 1,
+              barkod: d.barkod || null,
+              partiNo: d.partiNo || null,
+              topNo: d.topNo ?? null,
+              kg: d.kg,
+              mt: d.mt,
+              adet: d.adet,
+              miktar: d.miktar,
+              birim: d.birim || null,
+              kkFisNo: d.kkFisNo || null,
+              isEmriNo: d.isEmriNo || null,
+            })),
+          })
+          continue
+        }
+
+        kalemPayload.push({
+          ...satirPayload(k),
+          ...(fisTipi === '10' ? { barkodDetaylari: [] } : {}),
+        })
+      }
 
       // e-İrsaliye alanları yalnızca çıkış tipli fişlerde gönderilir.
       // Durum/ETTN/e-İrsaliye numarası yalnızca e-İrsaliye Oluştur/Gönder ile
@@ -677,28 +838,109 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
   }
 
   const handleKKSecimiEkle = (secimler: KKSelectRow[]) => {
-    const yeniKalemler: KalemRow[] = secimler.map((s) => ({
-      ...emptyKalem(),
-      malzemeKod: s.malzemeKod,
-      malzemeAd: s.malzemeAd,
-      barkod: s.barkod,
-      kg: s.kg,
-      mt: s.mt,
-      adet: s.adet,
-      aciklama: `KK:${s.kkFisNo}`,
-    }))
-    // Aynı malzemenin farklı topları ayrı satırdır; tekilleştirme barkod bazlı yapılır.
-    const anahtar = (k: KalemRow) => `${k.malzemeKod}|${k.barkod}`
-    const varOlan = new Set(kalemler.filter((k) => k.malzemeKod).map(anahtar))
-    const eklenecek = yeniKalemler.filter((k) => !varOlan.has(anahtar(k)))
-    if (eklenecek.length === 0) {
+    // Malzeme + KK fişi + iş emri aynı olan toplar tek satırda toplanır; her top
+    // satırın alt tablosunda ayrı bir barkod detayıdır.
+    const gruplar = new Map<string, { malzemeKod: string; malzemeAd: string; kkFisNo: string; isEmriNo: string; detaylar: UretimBarkodDetay[] }>()
+    for (const s of secimler) {
+      const kg = Number(s.kg) || 0
+      const mt = Number(s.mt) || 0
+      const adet = Number(s.adet) || 0
+      const birim = kg > 0 ? 'kg' : mt > 0 ? 'mt' : 'adet'
+      const miktar = birim === 'kg' ? kg : birim === 'mt' ? mt : adet
+      const isEmriNo = s.isEmriNo ?? ''
+      const anahtar = `${s.malzemeKod}|${s.kkFisNo}|${isEmriNo}`
+      const grup = gruplar.get(anahtar) ?? {
+        malzemeKod: s.malzemeKod,
+        malzemeAd: s.malzemeAd,
+        kkFisNo: s.kkFisNo,
+        isEmriNo,
+        detaylar: [],
+      }
+      grup.detaylar.push({
+        key: `kk-${s.kkKalemId}-${s.barkod}`,
+        barkod: s.barkod,
+        partiNo: '',
+        topNo: null,
+        kg,
+        mt,
+        adet,
+        miktar,
+        birim,
+        kkFisNo: s.kkFisNo,
+        isEmriNo,
+      })
+      gruplar.set(anahtar, grup)
+    }
+
+    let eklenecek = 0
+    let atlanan = 0
+    const yeniKalemler = [...kalemler]
+    // Barkod tekildir: eski çok satırlı kayıtlar dahil tüm mevcut detaylarla çakışma engellenir.
+    const varOlan = new Set<string>()
+    for (const k of yeniKalemler) {
+      if (!(k.barkodDetaylari?.length ?? 0) && k.barkod) varOlan.add(k.barkod)
+      for (const d of k.barkodDetaylari ?? []) varOlan.add(d.barkod)
+    }
+    for (const grup of gruplar.values()) {
+      const mevcutIndex = yeniKalemler.findIndex(
+        (k) =>
+          !k.eskiCokSatir &&
+          (k.barkodDetaylari?.length ?? 0) > 0 &&
+          k.malzemeKod === grup.malzemeKod &&
+          (k.barkodDetaylari?.[0]?.kkFisNo ?? '') === grup.kkFisNo &&
+          (k.barkodDetaylari?.[0]?.isEmriNo ?? '') === grup.isEmriNo,
+      )
+      const mevcut = mevcutIndex >= 0 ? yeniKalemler[mevcutIndex] : null
+      const yeniDetaylar: UretimBarkodDetay[] = []
+      for (const d of grup.detaylar) {
+        if (varOlan.has(d.barkod)) {
+          atlanan += 1
+          continue
+        }
+        varOlan.add(d.barkod)
+        yeniDetaylar.push(d)
+      }
+      if (yeniDetaylar.length === 0) continue
+      eklenecek += yeniDetaylar.length
+      const toplam = (alan: 'kg' | 'mt' | 'adet') =>
+        Number(yeniDetaylar.reduce((s, d) => s + d[alan], 0).toFixed(4))
+      if (mevcut) {
+        yeniKalemler[mevcutIndex] = {
+          ...mevcut,
+          barkodDetaylari: [...(mevcut.barkodDetaylari ?? []), ...yeniDetaylar],
+          kg: Number((mevcut.kg + toplam('kg')).toFixed(4)),
+          brutKg: Number((mevcut.brutKg + toplam('kg')).toFixed(4)),
+          mt: Number((mevcut.mt + toplam('mt')).toFixed(4)),
+          brutMt: Number((mevcut.brutMt + toplam('mt')).toFixed(4)),
+          adet: Number((mevcut.adet + toplam('adet')).toFixed(4)),
+          barkod: `${(mevcut.barkodDetaylari?.length ?? 0) + yeniDetaylar.length} barkod`,
+        }
+      } else {
+        const ilk = yeniDetaylar[0]
+        yeniKalemler.push({
+          ...emptyKalem(),
+          malzemeKod: grup.malzemeKod,
+          malzemeAd: grup.malzemeAd,
+          barkod: `${yeniDetaylar.length} barkod`,
+          hesapBirimi: ilk.birim || 'kg',
+          kg: toplam('kg'),
+          brutKg: toplam('kg'),
+          mt: toplam('mt'),
+          brutMt: toplam('mt'),
+          adet: toplam('adet'),
+          aciklama: `KK:${grup.kkFisNo}`,
+          barkodDetaylari: yeniDetaylar,
+        })
+      }
+    }
+
+    if (eklenecek === 0) {
       message.info('Seçilen kalemler zaten listede mevcut')
       return
     }
-    setKalemler((prev) => [...prev, ...eklenecek])
-    const atlanan = yeniKalemler.length - eklenecek.length
+    setKalemler(yeniKalemler)
     if (atlanan > 0) {
-      message.info(`${eklenecek.length} kalem aktarıldı, ${atlanan} kalem listede zaten vardı`)
+      message.info(`${eklenecek} kalem aktarıldı, ${atlanan} kalem listede zaten vardı`)
     }
   }
 
@@ -753,6 +995,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
   const gridApiRef1 = useRef<GridApi<KalemRow> | null>(null)
   const gridApiRef2 = useRef<GridApi<KalemRow> | null>(null)
   const [barkodDetay, setBarkodDetay] = useState<{ open: boolean; rowKey: string | null; rows: DepoBarkodSatir[] }>({ open: false, rowKey: null, rows: [] })
+  const [uretimBarkodDetay, setUretimBarkodDetay] = useState<{ open: boolean; row: KalemRow | null }>({ open: false, row: null })
 
   const getActiveApi = useCallback(() => {
     return (isCikis || isGiris) ? gridApiRef1.current : gridApiRef2.current
@@ -979,6 +1222,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         <TurkishNumberInput
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { brutKg: val })}
+          readOnly={!!p.data.barkodDetaylari?.length}
           onEnter={() => p.node.rowIndex != null && focusNextCell('brutKg', p.node.rowIndex)}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
@@ -990,6 +1234,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         <TurkishNumberInput
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { kg: val })}
+          readOnly={!!p.data.barkodDetaylari?.length}
           onEnter={() => p.node.rowIndex != null && focusNextCell('kg', p.node.rowIndex)}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
@@ -1001,6 +1246,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         <TurkishNumberInput
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { brutMt: val })}
+          readOnly={!!p.data.barkodDetaylari?.length}
           onEnter={() => p.node.rowIndex != null && focusNextCell('brutMt', p.node.rowIndex)}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
@@ -1012,6 +1258,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         <TurkishNumberInput
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { mt: val })}
+          readOnly={!!p.data.barkodDetaylari?.length}
           onEnter={() => p.node.rowIndex != null && focusNextCell('mt', p.node.rowIndex)}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
@@ -1023,6 +1270,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         <TurkishNumberInput
           value={p.value}
           onChange={(val) => updateKalem(p.data.key, { adet: val })}
+          readOnly={!!p.data.barkodDetaylari?.length}
           onEnter={() => p.node.rowIndex != null && focusNextCell('adet', p.node.rowIndex)}
           className="!w-full !h-full !text-[12px] kalem-input"
         />
@@ -1035,6 +1283,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
           size="small"
           value={p.data.hesapBirimi}
           onChange={(val) => updateKalem(p.data.key, { hesapBirimi: val })}
+          disabled={!!p.data.barkodDetaylari?.length}
           variant="borderless"
           className="!w-full !h-full !text-[12px] kalem-select"
           popupMatchSelectWidth={false}
@@ -1382,9 +1631,13 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
   ]
 
   const acBarkodDetay = () => {
-    const api = activeGridApi()
+    const api = getActiveApi()
     const row = api?.getSelectedRows?.()?.[0] as KalemRow | undefined
     if (!row) { message.warning('Satır seçin'); return }
+    if ((row.barkodDetaylari?.length ?? 0) > 0) {
+      setUretimBarkodDetay({ open: true, row })
+      return
+    }
     const barkodlar = (row.barkod || '').split('|').map((x) => x.trim()).filter(Boolean)
     const rows: DepoBarkodSatir[] = (barkodlar.length > 0 ? barkodlar : [row.barkod || '']).map((b, i) => ({
       depoKod: depoKod || '',
@@ -1543,6 +1796,37 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
               setBarkodDetay({ open: false, rowKey: null, rows: [] })
             }}
           />
+          <Modal
+            open={uretimBarkodDetay.open}
+            onCancel={() => setUretimBarkodDetay({ open: false, row: null })}
+            width="90vw"
+            title={`Barkod Detayları — ${uretimBarkodDetay.row?.malzemeKod ?? '-'}${uretimBarkodDetay.row?.malzemeAd ? ` · ${uretimBarkodDetay.row.malzemeAd}` : ''}`}
+            footer={[
+              <Button key="kapat" onClick={() => setUretimBarkodDetay({ open: false, row: null })} className="!text-[12px]">
+                Kapat
+              </Button>,
+            ]}
+          >
+            <Table
+              size="small"
+              rowKey={(r) => r.key}
+              dataSource={uretimBarkodDetay.row?.barkodDetaylari ?? []}
+              pagination={false}
+              scroll={{ y: 360 }}
+              columns={[
+                { title: 'Barkod', dataIndex: 'barkod', width: 150 },
+                { title: 'Parti/Lot', dataIndex: 'partiNo', width: 120, render: (v: string) => v || '-' },
+                { title: 'Top', dataIndex: 'topNo', width: 70, align: 'right', render: (v: number | null) => v ?? '-' },
+                { title: 'KK Fiş No', dataIndex: 'kkFisNo', width: 120, render: (v: string) => v || '-' },
+                { title: 'İş Emri No', dataIndex: 'isEmriNo', width: 130, render: (v: string) => v || '-' },
+                { title: 'Kg', dataIndex: 'kg', width: 90, align: 'right', render: (v: number) => (Number(v) || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+                { title: 'Mt', dataIndex: 'mt', width: 90, align: 'right', render: (v: number) => (Number(v) || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+                { title: 'Adet', dataIndex: 'adet', width: 80, align: 'right', render: (v: number) => (Number(v) || 0).toLocaleString('tr-TR') },
+                { title: 'Miktar', dataIndex: 'miktar', width: 100, align: 'right', render: (v: number) => (Number(v) || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+                { title: 'Birim', dataIndex: 'birim', width: 70 },
+              ]}
+            />
+          </Modal>
       </div>
       <div className="!flex-1 !min-h-0 !flex !flex-col">
         <Tabs

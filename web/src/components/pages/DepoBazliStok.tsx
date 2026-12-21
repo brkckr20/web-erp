@@ -34,7 +34,7 @@ export default function DepoBazliStok({ onStokEkstresi }: { onStokEkstresi?: (ma
   }, [])
 
   const filtrelenmis = useMemo(() => {
-    let rows = satirlar.filter((r) => Math.abs(r.brutKg) > 0.0001 || Math.abs(r.kg) > 0.0001 || Math.abs(r.brutMt) > 0.0001 || Math.abs(r.mt) > 0.0001 || Math.abs(r.adet) > 0.0001)
+    let rows = satirlar.filter((r) => Math.abs(r.kg) > 0.0001 || Math.abs(r.mt) > 0.0001 || Math.abs(r.adet) > 0.0001)
     if (depoFiltre.length > 0) rows = rows.filter((r) => depoFiltre.includes(r.depoKod))
     const q = arama.trim().toLowerCase()
     if (q) {
@@ -60,7 +60,7 @@ export default function DepoBazliStok({ onStokEkstresi }: { onStokEkstresi?: (ma
   })
 
   const columns = useMemo<ColDef<DepoBazliStokSatir>[]>(() => {
-    const aktif = (f: keyof DepoBazliStokSatir) => satirlar.some((s) => Math.abs((s[f] as number) ?? 0) > 0.0001)
+    const aktif = (f: keyof DepoBazliStokSatir) => filtrelenmis.some((s) => Math.abs((s[f] as number) ?? 0) > 0.0001)
     const dinamik: ColDef<DepoBazliStokSatir>[] = []
     if (aktif('brutKg')) dinamik.push(miktarCol('brutKg', 'Brüt KG'))
     if (aktif('kg')) dinamik.push(miktarCol('kg', 'KG'))
@@ -75,7 +75,7 @@ export default function DepoBazliStok({ onStokEkstresi }: { onStokEkstresi?: (ma
       { headerName: 'Malzeme Adı', field: 'malzemeAd', flex: 1, minWidth: 160, resizable: true },
       ...dinamik,
     ]
-  }, [satirlar])
+  }, [filtrelenmis])
 
   return (
     <div className="!p-3 !flex !flex-col !h-full">

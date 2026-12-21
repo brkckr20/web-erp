@@ -61,6 +61,7 @@ export interface KaliteKontrolKalemFormData {
   isEmriNo?: string | null
   isEmriKg?: number
   isEmriMt?: number
+  isEmriAdet?: number
   hatalar?: { hataKodu: string; hataAdi: string; miktar?: number | null; aciklama?: string | null }[]
 }
 

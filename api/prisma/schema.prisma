@@ -1113,6 +1113,8 @@ model IrsaliyeKalem {
   stokTahsisleri    StokTahsis[] @relation("KalemStokTahsisleri")
   // Kalem satırına seçilen boyahane prosesleri (İşlem kartları, sıra yok).
   islemler          IrsaliyeKalemIslem[] @relation("KalemIslemleri")
+  // 134-Fasona Çıkış: tek satırın altındaki ham barkod/top detayları (5 barkod → 1 satır).
+  barkodDetaylari   IrsaliyeKalemBarkod[] @relation("KalemBarkodlari")
   // Bu kaleme bağlanan üretim hareketleri (hizmet sevki / gelen fiş bağlantısı).
   uretimHareketBelgeleri UretimHareketBelge[] @relation("UretimHareketBelgeIrsaliyeKalem")
 
@@ -1165,6 +1167,30 @@ model StokTahsis {
   @@index([siparisKalemId, malzemeId])
   @@index([malzemeId])
   @@map("stok_tahsis")
+}
+
+model IrsaliyeKalemBarkod {
+  id              Int      @id @default(autoincrement())
+  irsaliyeKalemId Int      @map("irsaliye_kalem_id")
+  irsaliyeKalem   IrsaliyeKalem @relation("KalemBarkodlari", fields: [irsaliyeKalemId], references: [id], onDelete: Cascade)
+  sira            Int?
+  barkod          String?  @db.VarChar(100)
+  partiNo         String?  @map("parti_no") @db.VarChar(100)
+  topNo           Int?     @map("top_no")
+  kg              Decimal? @db.Decimal(18, 4)
+  mt              Decimal? @db.Decimal(18, 4)
+  adet            Decimal? @db.Decimal(18, 4)
+  // Bu barkodun satıra katkısı (hesap biriminde) ve birimi (kg/mt/adet).
+  miktar          Decimal? @db.Decimal(18, 4)
+  birim           String?  @db.VarChar(20)
+  // 10-Üretim fişine KK'dan elle aktarımda barkodun geldiği KK fişi / iş emri.
+  kkFisNo         String?  @map("kk_fis_no") @db.VarChar(100)
+  isEmriNo        String?  @map("is_emri_no") @db.VarChar(100)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([irsaliyeKalemId])
+  @@index([barkod])
+  @@map("irsaliye_kalem_barkod")
 }
 
 model IrsaliyeKalemIslem {
@@ -1477,6 +1503,7 @@ model KaliteKontrolKalem {
   isEmriNo          String?  @map("is_emri_no") @db.VarChar(100)
   isEmriKg          Decimal? @map("is_emri_kg") @db.Decimal(18, 4)
   isEmriMt          Decimal? @map("is_emri_mt") @db.Decimal(18, 4)
+  isEmriAdet        Decimal? @map("is_emri_adet") @db.Decimal(18, 4)
   // Bu KK topu 11-Fasondan Giriş kalemine aktarıldı mı? Transfer kümülatiftir:
   // yalnızca aktarıldı=true satırların toplamı kaynak 11 kalemine yazılır.
   aktarildi         Boolean  @default(false) @map("aktarildi")

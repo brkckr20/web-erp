@@ -442,6 +442,7 @@ export class EIrsaliyeService {
             varyant1Renk: true,
             varyant2Renk: true,
             boyahaneRenk: true,
+            barkodDetaylari: true,
             uretimHareketBelgeleri: {
               include: {
                 uretimHareket: { select: { modelKod: true, modelAd: true, renkAd: true, beden: true } },
@@ -467,10 +468,14 @@ export class EIrsaliyeService {
     }
 
     // Sipariş kalemi doğrudan bağlı değilse (örn. 140 barkodla seçilmiş satır),
-    // barkod (takip_no) üzerinden KK -> iş emri -> sipariş no'yu bul.
-    const eksik = fis.kalemler.filter((k: any) => !k.siparis && k.takipNo)
+    // barkod (takip_no veya 134 alt tablo barkodu) üzerinden KK -> iş emri -> sipariş no'yu bul.
+    const kalemBarkodlari = (k: any): string[] => [
+      k.takipNo ? String(k.takipNo) : '',
+      ...((k.barkodDetaylari ?? []) as any[]).map((b) => (b?.barkod ? String(b.barkod) : '')),
+    ].filter(Boolean)
+    const eksik = fis.kalemler.filter((k: any) => !k.siparis && kalemBarkodlari(k).length > 0)
     if (eksik.length > 0) {
-      const barkodlar = [...new Set(eksik.map((k: any) => String(k.takipNo)).filter(Boolean))]
+      const barkodlar = [...new Set(eksik.flatMap((k: any) => kalemBarkodlari(k)))]
       if (barkodlar.length > 0) {
         const kkRows = await this.prisma.$queryRaw<{ barkod: string; siparisNo: string | null; musteriOrderNo: string | null }[]>`
           SELECT
@@ -486,8 +491,9 @@ export class EIrsaliyeService {
         `
         const sipByBarkod = new Map(kkRows.filter((r) => r.siparisNo).map((r) => [r.barkod, { siparisNo: r.siparisNo, musteriOrderNo: r.musteriOrderNo }]))
         for (const k of fis.kalemler as any[]) {
-          if (!k.siparis && k.takipNo) {
-            const s = sipByBarkod.get(String(k.takipNo))
+          if (!k.siparis) {
+            const barkod = kalemBarkodlari(k).find((b) => sipByBarkod.has(b))
+            const s = barkod ? sipByBarkod.get(barkod) : null
             if (s) k.siparis = s
           }
         }

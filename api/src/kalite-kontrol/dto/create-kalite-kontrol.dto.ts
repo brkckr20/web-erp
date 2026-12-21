@@ -15,6 +15,7 @@ export class CreateKaliteKontrolKalemDto {
   isEmriNo?: string
   isEmriKg?: number
   isEmriMt?: number
+  isEmriAdet?: number
 }
 
 export class UpdateKaliteKontrolKalemDto extends CreateKaliteKontrolKalemDto {}

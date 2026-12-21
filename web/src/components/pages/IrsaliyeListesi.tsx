@@ -21,6 +21,7 @@ interface IrsaliyeRow {
   key: string
   id: number
   irsaliyeTipi: string
+  fasonTipi: string
   irsaliyeNo: string
   irsaliyeTarih: string
   cariHesap: string
@@ -53,6 +54,7 @@ const mapIrsaliye = (i: Irsaliye): IrsaliyeRow => {
     key: String(i.id),
     id: i.id,
     irsaliyeTipi: i.irsaliyeTipi,
+    fasonTipi: i.fasonTipi?.ad ?? '',
     irsaliyeNo: i.irsaliyeNo,
     irsaliyeTarih: formatTarih(i.irsaliyeTarihi),
     cariHesap: i.cariHesap?.ad ?? '',
@@ -526,6 +528,10 @@ export default function IrsaliyeListesi({ mod = 'satis', kategori, onNew, onSele
     {
       headerName: 'İrsaliye Tipi', field: 'irsaliyeTipi', width: 150, resizable: true,
       valueFormatter: (p) => irsaliyeTipiMap[p.value as string] || p.value,
+    },
+    {
+      headerName: 'Fiş Alt Tipi', field: 'fasonTipi', width: 140, resizable: true,
+      valueFormatter: (p) => p.value || '-',
     },
     {
       headerName: 'İrsaliye No', field: 'irsaliyeNo', width: 90, resizable: true,

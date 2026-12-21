@@ -97,6 +97,21 @@ export interface IrsaliyeKalem {
   istenenGram?: number | string | null
   ebat?: string | null
   topSayisi?: number | null
+  /** 134-Fasona Çıkış: tek satırın altındaki ham barkod/top detayları. */
+  barkodDetaylari?: {
+    id?: number
+    sira?: number | null
+    barkod?: string | null
+    partiNo?: string | null
+    topNo?: number | null
+    kg?: number | string | null
+    mt?: number | string | null
+    adet?: number | string | null
+    miktar?: number | string | null
+    birim?: string | null
+    kkFisNo?: string | null
+    isEmriNo?: string | null
+  }[]
   /** Fason fire'ı: sunucu hesaplar (brüt − net), readonly. */
   fire?: number | null
   /** Kalite kontrol gerekmez mi? (11-Fasondan Giriş). true ise kalem "Kalite Bekleyen" listesine girmez. */

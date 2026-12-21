@@ -463,6 +463,21 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
         <FormField label="Kumaş Üretim Tipi">
           <Select size="small" value={form.kumasUretimTipi || null} onChange={(v) => set('kumasUretimTipi', v ?? '')} className="!w-[100px] !text-[11px]" options={kumasUretimTipiOptions} allowClear />
         </FormField>
+        <FormField label="Tedarik Hesaplama Birimi" wide>
+          <Select
+            size="small"
+            value={form.hesapBirimi || undefined}
+            onChange={(v) => set('hesapBirimi', v ?? null)}
+            placeholder="Seçiniz"
+            allowClear
+            className="!w-[110px] !text-[11px]"
+            options={[
+              { value: 'kg', label: 'Kg' },
+              { value: 'mt', label: 'Mt' },
+              { value: 'adet', label: 'Adet' },
+            ]}
+          />
+        </FormField>
         <FormField label="Maliyet Grubu">
           <SearchableMaliyetGrupSelect tur="kumas" value={form.maliyetGrupKodu} onChange={(kod) => set('maliyetGrupKodu', kod || null)} />
         </FormField>
@@ -644,10 +659,10 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
   )
 }
 
-function FormField({ label, children }: { label: string; children: React.ReactNode }) {
+function FormField({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="!flex !items-center !gap-2">
-      <label className="!text-[10px] !font-semibold !uppercase !w-28 !text-right !shrink-0 !text-[#333]">
+      <label className={`!text-[10px] !font-semibold !uppercase !w-28 !text-right !shrink-0 !text-[#333] ${wide ? '!leading-tight' : ''}`}>
         {label}
       </label>
       {children}

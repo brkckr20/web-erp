@@ -12,7 +12,7 @@ import { depoApi, type Depo } from '@/lib/depo-api'
 import type { StokFisiBaslangicKalem } from '@/data/modules'
 import type { IrsaliyeBaslangicKalem } from './IrsaliyeKarti'
 import { fasonTipiApi, type FasonTipi } from '@/lib/fason-tipi-api'
-import { acilacakBarkodlar, isBarkodGrup, type BarkodListeSatir } from '@/lib/barkod-kumule'
+import { acilacakBarkodlar, barkodGrupKey, isBarkodGrup, type BarkodListeSatir } from '@/lib/barkod-kumule'
 
 interface Props {
   onBarkodEkstresi?: (barkod: string) => void
@@ -97,25 +97,52 @@ function toStokKalemleri(rows: DepoBarkodSatir[]): StokFisiBaslangicKalem[] {
 }
 
 function toIrsaliyeKalemleri(rows: DepoBarkodSatir[]): IrsaliyeBaslangicKalem[] {
-  return rows.map((r) => {
-    const birim = r.birim
+  // Aynı depo/malzeme/renk/parti/birim barkodları 134'te tek satır + alt tablo olarak taşınır.
+  const gruplar = new Map<string, DepoBarkodSatir[]>()
+  for (const r of rows) {
+    const anahtar = barkodGrupKey(r)
+    const grup = gruplar.get(anahtar) ?? []
+    grup.push(r)
+    gruplar.set(anahtar, grup)
+  }
+  return [...gruplar.values()].map((grup) => {
+    const ilk = grup[0]
+    const toplam = (alan: 'kg' | 'mt' | 'adet' | 'kalan') =>
+      Number(grup.reduce((s, r) => s + (Number(r[alan]) || 0), 0).toFixed(4))
+    const birim = ilk.birim
     return {
-      malzemeKod: r.malzemeKod,
-      malzemeAd: r.malzemeAd,
-      miktar: r.kalan,
-      brutMiktar: r.kalan,
-      netKg: birim === 'kg' ? r.kalan : r.kg,
-      netMt: birim === 'mt' ? r.kalan : r.mt,
-      adet: birim === 'adet' ? r.kalan : r.adet,
+      malzemeKod: ilk.malzemeKod,
+      malzemeAd: ilk.malzemeAd,
+      miktar: toplam('kalan'),
+      brutMiktar: toplam('kalan'),
+      netKg: toplam('kg'),
+      netMt: toplam('mt'),
+      adet: toplam('adet'),
       birim: birim === 'mt' ? 'MT' : birim === 'adet' ? 'AD' : 'KG',
-      barkod: r.barkod ?? undefined,
-      partiNo: r.partiNo ?? undefined,
-      varyant1RenkId: r.varyant1RenkId ?? null,
-      varyant1RenkKod: r.renkKod ?? null,
-      varyant1RenkAd: r.renkAd ?? null,
-      depoKod: r.depoKod ?? null,
-      aciklama: r.barkod ? `Barkod: ${r.barkod}` : '',
+      barkod: grup.length === 1 ? (ilk.barkod ?? undefined) : undefined,
+      barkodDetaylari: grup.length > 1
+        ? grup.map((r) => ({
+            barkod: r.barkod ?? '',
+            partiNo: r.partiNo ?? '',
+            topNo: r.topNo ?? null,
+            kg: Number(r.kg) || 0,
+            mt: Number(r.mt) || 0,
+            adet: Number(r.adet) || 0,
+            miktar: Number(r.kalan) || 0,
+            birim: r.birim,
+          }))
+        : undefined,
+      partiNo: ilk.partiNo ?? undefined,
+      varyant1RenkId: ilk.varyant1RenkId ?? null,
+      varyant1RenkKod: ilk.renkKod ?? null,
+      varyant1RenkAd: ilk.renkAd ?? null,
+      boyahaneRenkId: ilk.boyahaneRenkId ?? null,
+      boyahaneRenkKod: ilk.boyahaneRenkKod ?? '',
+      boyahaneRenkAd: ilk.boyahaneRenkAd ?? '',
+      depoKod: ilk.depoKod ?? null,
+      aciklama: grup.length > 1 ? `${grup.length} barkod` : (ilk.barkod ? `Barkod: ${ilk.barkod}` : ''),
       siparisKalemId: null,
+      topSayisi: grup.length,
     }
   })
 }
@@ -155,6 +182,8 @@ export default function BarkodStokRaporu({ onBarkodEkstresi, onOpenMalzemeYoneti
     { headerName: 'Malzeme', field: 'malzemeKod', width: 120 },
     { headerName: 'Malzeme Adı', field: 'malzemeAd', flex: 1, minWidth: 180 },
     { headerName: 'Renk', width: 130, valueGetter: (p) => [p.data?.renkKod, p.data?.renkAd].filter(Boolean).join(' - ') || '-' },
+    { headerName: 'Boyahane Renk Kodu', field: 'boyahaneRenkKod', width: 130, valueFormatter: (p) => p.value || '-' },
+    { headerName: 'Boyahane Renk Adı', field: 'boyahaneRenkAd', width: 160, valueFormatter: (p) => p.value || '-' },
     { headerName: 'Parti', field: 'partiNo', width: 100 },
     { headerName: 'Barkod', width: 160, valueGetter: (p) => isBarkodGrup(p.data as BarkodListeSatir) ? `${(p.data as any)._count} barkod` : (p.data?.barkod ?? '-') },
     { headerName: 'Top No', field: 'topNo', width: 80, type: 'rightAligned' },
