@@ -1718,6 +1718,7 @@ model ReceteKalem {
   variant1          String?  @map("variant_1") @db.VarChar(100)
   variant2          String?  @map("variant_2") @db.VarChar(100)
   suslemeSecimi     String?  @map("susleme_secimi") @db.VarChar(200)
+  malzemeRenk       String?  @map("malzeme_renk") @db.VarChar(100)
   kesilecek         Boolean? @map("kesilecek")
   anaKumas          String?  @map("ana_kumas") @db.VarChar(200)
   tedarikHesaplanmayacak Boolean? @map("tedarik_hesaplanmayacak")

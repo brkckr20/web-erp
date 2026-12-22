@@ -145,6 +145,7 @@ interface AksesuarRow {
   islem: string
   bedenSecimi: string
   miktarBolen: string
+  malzemeRenk: string
   kullanimYeriKodlari: string[]
   renkIds: number[]
   renkAdlar: string[]
@@ -401,7 +402,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           if (k.tip === 5) {
             nRows.push({ ...shared, ...renkAlanlari, suslemeId: k.suslemeId ?? undefined, suslemeKodu: k.susleme?.kod ?? '', suslemeAdi: k.susleme?.ad ?? '' })
           } else if (k.tip === 4) {
-            aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
+            aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false', malzemeRenk: k.malzemeRenk ?? '' })
           } else if (k.tip === 3) {
             iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
           } else {
@@ -513,7 +514,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           ...aksesuarKalemler.map((k) => ({ tip: 4 as const, row: k })),
           ...nakisKalemler.map((k) => ({ tip: 5 as const, row: k })),
         ]
-        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeriKodlari' in row && (row.kullanimYeriKodlari?.length ?? 0) > 0) || ('suslemeId' in row && row.suslemeId) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0))
+        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeriKodlari' in row && (row.kullanimYeriKodlari?.length ?? 0) > 0) || ('suslemeId' in row && row.suslemeId) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0) || ('malzemeRenk' in row && !!row.malzemeRenk))
 
         if (kaydedilecek.length > 0) {
           if (!aktifRecete) {
@@ -535,6 +536,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               if ('kullanimYeriKodlari' in row) payload.kullanimYeriKodlari = row.kullanimYeriKodlari ?? []
               if ('suslemeId' in row) payload.suslemeId = row.suslemeId ?? null
               if ('miktarBolen' in row) payload.miktarBolen = row.miktarBolen === 'true'
+              if ('malzemeRenk' in row) payload.malzemeRenk = row.malzemeRenk || null
               if ('renkIds' in row) payload.renkIds = row.renkIds ?? []
 
               if (row.backendId) {
@@ -571,7 +573,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                 if (k.tip === 5) {
                   nRows.push({ ...shared, ...renkAlanlari, suslemeId: k.suslemeId ?? undefined, suslemeKodu: k.susleme?.kod ?? '', suslemeAdi: k.susleme?.ad ?? '' })
                 } else if (k.tip === 4) {
-                  aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false' })
+                  aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false', malzemeRenk: k.malzemeRenk ?? '' })
                 } else if (k.tip === 3) {
                   iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
                 } else {
@@ -731,6 +733,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       islem: '',
       bedenSecimi: '',
       miktarBolen: 'false',
+      malzemeRenk: '',
       kullanimYeriKodlari: [],
       renkIds: [],
       renkAdlar: [],
@@ -1797,6 +1800,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     },
     { headerName: 'Aksesuar Adı', field: 'aksesuarAdi', width: 150 },
     { headerName: 'Açıklama', field: 'aciklama', width: 150, editable: true, cellEditor: 'agTextCellEditor' },
+    { headerName: 'Malzeme Renk', field: 'malzemeRenk', width: 140, editable: true, cellEditor: 'agTextCellEditor' },
     {
       headerName: 'İşlem', field: 'islem', width: 130,
       cellRenderer: (p: any) =>

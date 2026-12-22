@@ -27,6 +27,7 @@ export interface ReceteKalem {
   variant1: string | null
   variant2: string | null
   suslemeSecimi: string | null
+  malzemeRenk: string | null
   kesilecek: boolean | null
   anaKumas: string | null
   tedarikHesaplanmayacak: boolean | null
@@ -71,6 +72,7 @@ export interface CreateKalem {
   variant1?: string
   variant2?: string
   suslemeSecimi?: string
+  malzemeRenk?: string
   kesilecek?: boolean
   anaKumas?: string
   tedarikHesaplanmayacak?: boolean

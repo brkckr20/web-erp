@@ -9,6 +9,7 @@ export class UpdateKalemDto {
   variant1?: string
   variant2?: string
   suslemeSecimi?: string
+  malzemeRenk?: string
   kesilecek?: boolean
   anaKumas?: string
   tedarikHesaplanmayacak?: boolean
