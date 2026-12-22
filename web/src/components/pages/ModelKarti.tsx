@@ -145,7 +145,7 @@ interface AksesuarRow {
   islem: string
   bedenSecimi: string
   miktarBolen: string
-  malzemeRenk: string
+  malzemeOzellik: string
   kullanimYeriKodlari: string[]
   renkIds: number[]
   renkAdlar: string[]
@@ -402,7 +402,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           if (k.tip === 5) {
             nRows.push({ ...shared, ...renkAlanlari, suslemeId: k.suslemeId ?? undefined, suslemeKodu: k.susleme?.kod ?? '', suslemeAdi: k.susleme?.ad ?? '' })
           } else if (k.tip === 4) {
-            aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false', malzemeRenk: k.malzemeRenk ?? '' })
+            aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false', malzemeOzellik: k.malzemeOzellik ?? '' })
           } else if (k.tip === 3) {
             iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
           } else {
@@ -514,7 +514,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           ...aksesuarKalemler.map((k) => ({ tip: 4 as const, row: k })),
           ...nakisKalemler.map((k) => ({ tip: 5 as const, row: k })),
         ]
-        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeriKodlari' in row && (row.kullanimYeriKodlari?.length ?? 0) > 0) || ('suslemeId' in row && row.suslemeId) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0) || ('malzemeRenk' in row && !!row.malzemeRenk))
+        const kaydedilecek = tumKalemler.filter(({ row }) => row.backendId || row.malzemeId || row.aciklama || row.islem || row.variant1 || ('variant2' in row && row.variant2) || ('kullanimYeriKodlari' in row && (row.kullanimYeriKodlari?.length ?? 0) > 0) || ('suslemeId' in row && row.suslemeId) || ('suslemeSecimi' in row && row.suslemeSecimi) || ('renkIds' in row && (row.renkIds?.length ?? 0) > 0) || ('malzemeOzellik' in row && !!row.malzemeOzellik))
 
         if (kaydedilecek.length > 0) {
           if (!aktifRecete) {
@@ -536,7 +536,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               if ('kullanimYeriKodlari' in row) payload.kullanimYeriKodlari = row.kullanimYeriKodlari ?? []
               if ('suslemeId' in row) payload.suslemeId = row.suslemeId ?? null
               if ('miktarBolen' in row) payload.miktarBolen = row.miktarBolen === 'true'
-              if ('malzemeRenk' in row) payload.malzemeRenk = row.malzemeRenk || null
+              if ('malzemeOzellik' in row) payload.malzemeOzellik = row.malzemeOzellik || null
               if ('renkIds' in row) payload.renkIds = row.renkIds ?? []
 
               if (row.backendId) {
@@ -573,7 +573,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                 if (k.tip === 5) {
                   nRows.push({ ...shared, ...renkAlanlari, suslemeId: k.suslemeId ?? undefined, suslemeKodu: k.susleme?.kod ?? '', suslemeAdi: k.susleme?.ad ?? '' })
                 } else if (k.tip === 4) {
-                  aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false', malzemeRenk: k.malzemeRenk ?? '' })
+                  aRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, aksesuarKodu: k.malzeme?.kod ?? '', aksesuarAdi: k.malzeme?.ad ?? '', miktarBolen: k.miktarBolen ? 'true' : 'false', malzemeOzellik: k.malzemeOzellik ?? '' })
                 } else if (k.tip === 3) {
                   iRows.push({ ...shared, ...renkAlanlari, malzemeId: k.malzemeId ?? undefined, iplikKodu: k.malzeme?.kod ?? '', iplikAdi: k.malzeme?.ad ?? '' })
                 } else {
@@ -733,7 +733,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       islem: '',
       bedenSecimi: '',
       miktarBolen: 'false',
-      malzemeRenk: '',
+      malzemeOzellik: '',
       kullanimYeriKodlari: [],
       renkIds: [],
       renkAdlar: [],
@@ -1641,7 +1641,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             tip={1}
             placeholder="Kullanım yeri"
             value={p.data.kullanimYeriKodlari}
-            className="!w-full !h-full !text-[11px]"
+            className="kullanim-yeri-select !w-full !h-full !text-[11px]"
             onChange={(kodlar) => {
               updateKumasKalem(p.data.key, { kullanimYeriKodlari: kodlar })
             }}
@@ -1760,7 +1760,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             tip={1}
             placeholder="Kullanım yeri"
             value={p.data.kullanimYeriKodlari}
-            className="!w-full !h-full !text-[11px]"
+            className="kullanim-yeri-select !w-full !h-full !text-[11px]"
             onChange={(kodlar) => {
               updateIplikKalem(p.data.key, { kullanimYeriKodlari: kodlar })
             }}
@@ -1800,7 +1800,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     },
     { headerName: 'Aksesuar Adı', field: 'aksesuarAdi', width: 150 },
     { headerName: 'Açıklama', field: 'aciklama', width: 150, editable: true, cellEditor: 'agTextCellEditor' },
-    { headerName: 'Malzeme Renk', field: 'malzemeRenk', width: 140, editable: true, cellEditor: 'agTextCellEditor' },
+    { headerName: 'Malzeme Özellik', field: 'malzemeOzellik', width: 140, editable: true, cellEditor: 'agTextCellEditor' },
     {
       headerName: 'İşlem', field: 'islem', width: 130,
       cellRenderer: (p: any) =>
@@ -1897,7 +1897,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             tip={1}
             placeholder="Kullanım yeri"
             value={p.data.kullanimYeriKodlari}
-            className="!w-full !h-full !text-[11px]"
+            className="kullanim-yeri-select !w-full !h-full !text-[11px]"
             onChange={(kodlar) => {
               updateAksesuarKalem(p.data.key, { kullanimYeriKodlari: kodlar })
             }}
@@ -1953,7 +1953,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
 
   const kumasContent = (
     <div className="!flex !flex-col !h-full">
-      <style>{`.ag-cell-focus { border: none !important; outline: none !important; } .kumas-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .kumas-grid .ag-cell { display: flex; align-items: center; }`}</style>
+      <style>{`.ag-cell-focus { border: none !important; outline: none !important; } .kumas-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .kumas-grid .ag-cell { display: flex; align-items: center; } .kumas-grid .kullanim-yeri-select { height: 100% !important; align-items: center !important; padding-block: 0 !important; } .kumas-grid .kullanim-yeri-select .ant-select-placeholder { top: 50% !important; transform: translateY(-50%) !important; line-height: normal !important; }`}</style>
       <div className="!flex !items-center !justify-end !px-2 !py-1 !gap-1">
         <Button size="small" icon={<DownloadOutlined />} onClick={() => exportCsv(kumasGridApiRef.current, 'Kumas')} className="!text-[11px] !h-7">Excel</Button>
         <Popover
@@ -2001,7 +2001,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
 
   const iplikContent = (
     <div className="!flex !flex-col !h-full">
-      <style>{`.iplik-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .iplik-grid .ag-cell { display: flex; align-items: center; }`}</style>
+      <style>{`.iplik-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .iplik-grid .ag-cell { display: flex; align-items: center; } .iplik-grid .kullanim-yeri-select { height: 100% !important; align-items: center !important; padding-block: 0 !important; } .iplik-grid .kullanim-yeri-select .ant-select-placeholder { top: 50% !important; transform: translateY(-50%) !important; line-height: normal !important; }`}</style>
       <div className="!flex !items-center !justify-end !px-2 !py-1 !gap-1">
         <Button size="small" icon={<DownloadOutlined />} onClick={() => exportCsv(iplikGridApiRef.current, 'Iplik')} className="!text-[11px] !h-7">Excel</Button>
         <Popover
@@ -2049,7 +2049,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
 
   const aksesuarContent = (
     <div className="!flex !flex-col !h-full">
-      <style>{`.aksesuar-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .aksesuar-grid .ag-cell { display: flex; align-items: center; }`}</style>
+      <style>{`.aksesuar-grid .ant-select-selector { border: none !important; box-shadow: none !important; } .aksesuar-grid .ag-cell { display: flex; align-items: center; } .aksesuar-grid .kullanim-yeri-select { height: 100% !important; align-items: center !important; padding-block: 0 !important; } .aksesuar-grid .kullanim-yeri-select .ant-select-placeholder { top: 50% !important; transform: translateY(-50%) !important; line-height: normal !important; }`}</style>
       <div className="!flex !items-center !justify-end !px-2 !py-1 !gap-1">
         <Button size="small" icon={<DownloadOutlined />} onClick={() => exportCsv(aksesuarGridApiRef.current, 'Aksesuar')} className="!text-[11px] !h-7">Excel</Button>
         <Popover

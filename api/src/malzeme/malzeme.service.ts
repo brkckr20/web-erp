@@ -97,6 +97,89 @@ export class MalzemeService {
     return data
   }
 
+  private readonly aksesuarTipAlanlari: Record<string, string[]> = {
+    'ara karton': ['cinsi', 'ebat', 'marka'],
+    'askı': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1'],
+    'çıt çıt': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'ozellik1', 'ozellik2', 'marka'],
+    'dantel': ['cinsi', 'desenKodu', 'ebat'],
+    'ekstrafor': ['cinsi', 'renk', 'ozellik1', 'ebat'],
+    'fermuar': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'ozellik1', 'ozellik2', 'ozellik3'],
+    'genel': ['cinsi', 'ebat', 'renk', 'ozellik1'],
+    'grogren': ['cinsi', 'renk', 'ebat', 'ozellik1'],
+    'kordon': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ozellik3'],
+    'kursör': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ureticiKodu'],
+    'etiket': ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'derece', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
+    'paket kartı': ['cinsi', 'renk', 'ureticiKodu', 'ebat', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
+    'kapaklı poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'kapak', 'micron', 'adetAgirlik', 'ozellik1', 'ozellik2'],
+    'koli': ['ebat', 'ozellik1'],
+    'kutu': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'ozellik3', 'ozellik4'],
+    'lastik': ['cinsi', 'ebat', 'renk', 'ozellik1'],
+    'ponpon': ['cinsi', 'ebat'],
+    'poşet': ['cinsi', 'enOlcu', 'boyOlcu', 'renk', 'ozellik1', 'ozellik2', 'micron', 'adetAgirlik'],
+    'püskül': ['cinsi', 'ebat'],
+    'pvc çanta': ['cinsi', 'ebat', 'renk', 'ozellik1', 'ozellik2', 'micron'],
+    'saçak': ['cinsi', 'ebat', 'model'],
+    'saten kurdela': ['cinsi', 'ebat', 'renk', 'ozellik1'],
+    'sticker': ['cinsi', 'ebat', 'renk', 'marka', 'ozellik1', 'ozellik2', 'ozellik3'],
+  }
+  private readonly aksesuarVarsayilanAlanlar = ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1']
+  private readonly aksesuarAlanMap: Record<string, string> = {
+    cinsi: 'cinsi',
+    renk: 'renk',
+    ebat: 'ebat',
+    desenKodu: 'desenKodu',
+    ureticiKodu: 'ureticiUrunKodu',
+    marka: 'markaId',
+    ozellik1: 'ozellik1',
+    ozellik2: 'ozellik2',
+    ozellik3: 'ozellik3',
+    ozellik4: 'ozellik4',
+    derece: 'derece',
+    enOlcu: 'enOlcu',
+    boyOlcu: 'boyOlcu',
+    kapak: 'kapak',
+    micron: 'micron',
+    adetAgirlik: 'adetAgirlik',
+    model: 'model',
+  }
+
+  private mukerrerDeger(v: unknown) {
+    if (v == null) return null
+    if (typeof v === 'string') {
+      const t = v.trim()
+      return t === '' ? null : t
+    }
+    return v
+  }
+
+  private async aksesuarMukerrerKontrol(veri: any, haricId?: number) {
+    if (Number(veri.tip) !== 4) return
+    const tipId = veri.aksesuarTipiId ?? null
+    let alanlar = this.aksesuarVarsayilanAlanlar
+    if (tipId != null) {
+      const tip = await this.prisma.aksesuarTipi.findUnique({ where: { id: Number(tipId) }, select: { ad: true } })
+      const ad = (tip?.ad ?? '').trim().toLocaleLowerCase('tr')
+      if (ad && this.aksesuarTipAlanlari[ad]) alanlar = this.aksesuarTipAlanlari[ad]
+    }
+    const alanlarDb = [...new Set(alanlar.map((a) => this.aksesuarAlanMap[a]).filter(Boolean))]
+    const select: Record<string, boolean> = { id: true, kod: true }
+    for (const f of alanlarDb) select[f] = true
+    const adaylar = await this.prisma.malzeme.findMany({
+      where: {
+        tip: 4,
+        ...(tipId != null ? { aksesuarTipiId: Number(tipId) } : { aksesuarTipiId: null }),
+        ...(haricId ? { id: { not: haricId } } : {}),
+      },
+      select: select as any,
+    })
+    const mevcut = adaylar.find((m: any) =>
+      alanlarDb.every((f) => this.mukerrerDeger(m[f]) === this.mukerrerDeger(veri[f])),
+    )
+    if (mevcut) {
+      throw new BadRequestException(`Aynı özelliklere sahip aksesuar zaten kayıtlı: ${mevcut.kod}`)
+    }
+  }
+
   private async ureticiKoduKontrol(kod: string | null | undefined) {
     if (kod == null) return
     const cari = await this.prisma.cariHesap.findUnique({ where: { kod }, select: { id: true } })
@@ -135,6 +218,7 @@ export class MalzemeService {
     data.adetAgirlik = this.hesaplaAdetAgirlik(data.enOlcu, data.boyOlcu, data.micron)
     await this.ureticiKoduKontrol(data.ureticiFirmaKodu)
     await this.maliyetGrupKoduKontrol(data.maliyetGrupKodu)
+    await this.aksesuarMukerrerKontrol(data)
     if (!data.maliyetGrupKodu && Number(data.tip) === 2) {
       const kumasGrubu = await this.prisma.maliyetGrup.findFirst({ where: { tur: 'kumas', kullanimda: true }, orderBy: { kod: 'asc' }, select: { kod: true } })
       if (kumasGrubu) data.maliyetGrupKodu = kumasGrubu.kod
@@ -153,6 +237,7 @@ export class MalzemeService {
     data.adetAgirlik = this.hesaplaAdetAgirlik(en, boy, micron)
     await this.ureticiKoduKontrol(data.ureticiFirmaKodu)
     await this.maliyetGrupKoduKontrol(data.maliyetGrupKodu)
+    await this.aksesuarMukerrerKontrol({ ...mevcut, ...data }, id)
     return this.prisma.malzeme.update({ where: { id }, data })
   }
 

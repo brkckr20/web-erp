@@ -74,6 +74,33 @@ const TIP_ALANLARI: Record<string, string[]> = {
   'Sticker': ['cinsi', 'ebat', 'renk', 'marka', 'ozellik1', 'ozellik2', 'ozellik3'],
 }
 const VARSAYILAN_TIP_ALANLARI = ['cinsi', 'renk', 'ebat', 'ureticiKodu', 'marka', 'ozellik1']
+const MUKERRER_ALAN_MAP: Record<string, string> = {
+  cinsi: 'cinsi',
+  renk: 'renk',
+  ebat: 'ebat',
+  desenKodu: 'desenKodu',
+  ureticiKodu: 'ureticiUrunKodu',
+  marka: 'markaId',
+  ozellik1: 'ozellik1',
+  ozellik2: 'ozellik2',
+  ozellik3: 'ozellik3',
+  ozellik4: 'ozellik4',
+  derece: 'derece',
+  enOlcu: 'enOlcu',
+  boyOlcu: 'boyOlcu',
+  kapak: 'kapak',
+  micron: 'micron',
+  adetAgirlik: 'adetAgirlik',
+  model: 'model',
+}
+const mukerrerDeger = (v: unknown) => {
+  if (v == null) return null
+  if (typeof v === 'string') {
+    const t = v.trim()
+    return t === '' ? null : t
+  }
+  return v
+}
 const normalizeTipAd = (ad: string) => ad.trim().toLocaleLowerCase('tr')
 const TIP_ALANLARI_NORMALIZE = Object.fromEntries(
   Object.entries(TIP_ALANLARI).map(([ad, alanlar]) => [normalizeTipAd(ad), alanlar]),
@@ -397,8 +424,27 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
     temizle()
   }
 
+  const checkDuplicate = async () => {
+    const tipId = selectedTipId ?? form.aksesuarTipiId ?? null
+    const list = await aksesuarApi.list()
+    return list.find((m) => {
+      if (id && m.id === id) return false
+      if ((m.aksesuarTipiId ?? null) !== tipId) return false
+      return fields.every((f) => {
+        const key = MUKERRER_ALAN_MAP[f]
+        if (!key) return true
+        return mukerrerDeger((m as any)[key]) === mukerrerDeger((form as any)[key])
+      })
+    })
+  }
+
   const handleKaydet = async () => {
     if (!form.ad.trim()) { message.warning('Ad alanı zorunludur'); return }
+    const mevcut = await checkDuplicate()
+    if (mevcut) {
+      message.error(`Aynı özelliklere sahip aksesuar zaten kayıtlı: ${mevcut.kod}`)
+      return
+    }
     setSaving(true)
     try {
       let currentId = id

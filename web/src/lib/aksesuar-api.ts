@@ -4,6 +4,7 @@ import { api } from './api'
 import type { Malzeme } from './malzeme-api'
 
 export interface Aksesuar extends Malzeme {
+  aksesuarTipiId?: number | null
   aksesuarTipiAd?: string | null
 }
 
