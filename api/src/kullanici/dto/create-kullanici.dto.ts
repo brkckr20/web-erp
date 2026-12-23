@@ -8,11 +8,17 @@ export class KullaniciSeriDto {
 export class KullaniciTasarimDto {
   ad: string
   xsltDosyaAdi: string
+  belgeTuru?: string | null
   irsaliyeTipi?: string | null
   fasonTipiId?: number | null
   varsayilan?: boolean
   sira?: number
   aktif?: boolean
+}
+
+export class KullaniciDepoDto {
+  depoId: number
+  varsayilan?: boolean
 }
 
 export class CreateKullaniciDto {
@@ -39,5 +45,6 @@ export class CreateKullaniciDto {
   hizmetSunucusu?: boolean
   seriler?: KullaniciSeriDto[]
   tasarimlar?: KullaniciTasarimDto[]
+  depolar?: KullaniciDepoDto[]
   rolIdler?: number[]
 }

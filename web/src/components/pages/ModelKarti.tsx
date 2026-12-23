@@ -21,6 +21,7 @@ import SearchableKumasGrupSelect from '@/components/shared/SearchableKumasGrupSe
 import SearchableIslemMultiSelect from '@/components/shared/SearchableIslemMultiSelect'
 import SearchableSuslemeSelect from '@/components/shared/SearchableSuslemeSelect'
 import SearchableRotaSelect from '@/components/shared/SearchableRotaSelect'
+import RichTextEditor from '@/components/shared/RichTextEditor'
 import { malzemeApi } from '@/lib/malzeme-api'
 import { type Renk } from '@/lib/renk-api'
 import { fetchRenkList } from '@/components/shared/SearchableRenkSelect'
@@ -57,7 +58,7 @@ type KolonGrid = 'kumas' | 'iplik' | 'aksesuar' | 'nakis'
 const tabClass =
   '!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 ' +
   '[&_.ant-tabs-body-holder]:!flex [&_.ant-tabs-body-holder]:!flex-col [&_.ant-tabs-body-holder]:!flex-1 [&_.ant-tabs-body-holder]:!min-h-0 ' +
-  '[&_.ant-tabs-body]:!flex-1 [&_.ant-tabs-body]:!min-h-0 [&_.ant-tabs-tabpane]:!h-full ' +
+  '[&_.ant-tabs-body]:!flex-1 [&_.ant-tabs-body]:!min-h-0 [&_.ant-tabs-content]:!h-full [&_.ant-tabs-content]:!min-h-0 ' +
   '[&_.ant-tabs-nav]:!mb-2 [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 ' +
   '[&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] ' +
   '[&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] ' +
@@ -66,7 +67,7 @@ const tabClass =
 const innerTabClass =
   '!flex-1 !flex !flex-col !min-h-0 ' +
   '[&_.ant-tabs-body-holder]:!flex [&_.ant-tabs-body-holder]:!flex-col [&_.ant-tabs-body-holder]:!flex-1 [&_.ant-tabs-body-holder]:!min-h-0 ' +
-  '[&_.ant-tabs-body]:!flex-1 [&_.ant-tabs-body]:!min-h-0 [&_.ant-tabs-tabpane]:!h-full ' +
+  '[&_.ant-tabs-body]:!flex-1 [&_.ant-tabs-body]:!min-h-0 [&_.ant-tabs-content]:!h-full [&_.ant-tabs-content]:!min-h-0 ' +
   '[&_.ant-tabs-nav]:!mb-0 [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 ' +
   '[&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] ' +
   '[&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] ' +
@@ -293,6 +294,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     id: 0,
     kod: '',
     ad: '',
+    aciklama: null,
     kullanimda: true,
     tip: 5,
     malzemeTuru: null,
@@ -2337,6 +2339,19 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     </div>
   )
 
+  const aciklamaContent = (
+    <div className="!p-3 !h-full !flex !flex-col !min-h-0">
+      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-2 !shrink-0">Model Açıklaması</div>
+      <div className="!flex-1 !flex !flex-col !min-h-0 !border !border-gray-200 !rounded-sm !overflow-hidden">
+        <RichTextEditor
+          value={model?.aciklama ?? ''}
+          onChange={(html) => set('aciklama', html)}
+          placeholder="Model ile ilgili açıklama yazın..."
+        />
+      </div>
+    </div>
+  )
+
   return (
     <div className="!h-full !flex !flex-col">
       <div className="!bg-white !border !border-gray-200 !rounded-sm !flex-1 !flex !flex-col !overflow-hidden">
@@ -2361,6 +2376,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
             className={tabClass}
             items={[
               { key: 'genel', label: 'Genel', children: genelContent },
+              { key: 'aciklama', label: 'Açıklama', children: aciklamaContent },
               { key: 'olcu', label: 'Ölçü Tablosu', children: olcuContent },
               { key: 'recete', label: 'Reçete Detayı', children: receteContent },
               { key: 'sticker', label: 'Sticker Detayları', children: stickerContent },

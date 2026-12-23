@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Tabs, Input, Checkbox, Row, Col, Select, App, Spin, Button } from 'antd'
+import { Tabs, Input, Checkbox, Row, Col, Select, App, Spin, Button, Radio } from 'antd'
 import { SearchOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import { kullaniciApi } from '@/lib/kullanici-api'
@@ -10,6 +10,7 @@ import { rolApi } from '@/lib/rol-api'
 import { posApi, type PosTerminal } from '@/lib/pos-api'
 import { masrafYeriApi, type MasrafYeri } from '@/lib/masraf-yeri-api'
 import { fasonTipiApi, type FasonTipi } from '@/lib/fason-tipi-api'
+import { depoApi, type Depo } from '@/lib/depo-api'
 import { irsaliyeFisTipiEtiketi } from '@/data/irsaliye-fis-tipleri'
 import { useKirli } from '@/lib/kirli'
 import { hataMetni } from '@/lib/hata'
@@ -17,12 +18,19 @@ import { hataMetni } from '@/lib/hata'
 const belgeTuruOptions = [
   { value: 'E_IRSALIYE', label: 'e-İrsaliye' },
   { value: 'E_ARSIV', label: 'e-Arşiv' },
+  { value: 'E_FATURA', label: 'e-Fatura' },
 ]
 
 const bosSeri: KullaniciSeri = { belgeTuru: 'E_IRSALIYE', seri: '', sonSira: 0, sonYil: null, aktif: true }
+const tasarimBelgeTuruOptions = [
+  { value: 'E_IRSALIYE', label: 'e-İrsaliye' },
+  { value: 'E_FATURA', label: 'e-Fatura' },
+]
+
 const bosTasarim: KullaniciTasarim = {
   ad: '',
   xsltDosyaAdi: 'Default.xslt',
+  belgeTuru: 'E_IRSALIYE',
   irsaliyeTipi: null,
   fasonTipiId: null,
   varsayilan: false,
@@ -61,6 +69,7 @@ const emptyData: CreateKullanici = {
   hizmetSunucusu: false,
   seriler: [],
   tasarimlar: [],
+  depolar: [],
   rolIdler: [],
 }
 
@@ -87,6 +96,7 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
   const [rolSecenekleri, setRolSecenekleri] = useState<{ id: number; ad: string }[]>([])
   const [masrafYerleri, setMasrafYerleri] = useState<MasrafYeri[]>([])
   const [fasonTipleri, setFasonTipleri] = useState<FasonTipi[]>([])
+  const [depolar, setDepolar] = useState<Depo[]>([])
   const masrafYeriSecenekleri = useMemo(
     () => masrafYerleri.filter((m) => m.kullanimda).map((m) => ({ value: m.kod, label: `${m.kod} - ${m.ad}` })),
     [masrafYerleri],
@@ -114,6 +124,7 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
       .catch(() => setRolSecenekleri([]))
     masrafYeriApi.list().then(setMasrafYerleri).catch(() => setMasrafYerleri([]))
     fasonTipiApi.list().then(setFasonTipleri).catch(() => setFasonTipleri([]))
+    depoApi.list().then((liste) => setDepolar(liste.filter((d) => d.durum))).catch(() => setDepolar([]))
   }, [])
 
   useEffect(() => {
@@ -157,6 +168,7 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
         hizmetSunucusu: data.hizmetSunucusu,
         seriler: data.seriler ?? [],
         tasarimlar: data.tasarimlar ?? [],
+        depolar: (data.depolar ?? []).map((d) => ({ depoId: d.depoId, varsayilan: d.varsayilan === true })),
         rolIdler: (data.roller ?? []).map((r) => r.rol.id),
       })
     } catch {
@@ -172,6 +184,23 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
 
   const seriler = form.seriler ?? []
   const tasarimlar = form.tasarimlar ?? []
+  const depoAtamalari = form.depolar ?? []
+  const depoAtandi = (depoId: number) => depoAtamalari.some((d) => d.depoId === depoId)
+  const varsayilanDepoVar = depoAtamalari.some((d) => d.varsayilan === true)
+
+  const setDepoAtama = (depoId: number, atandi: boolean) =>
+    setForm((prev) => {
+      const mevcut = prev.depolar ?? []
+      if (!atandi) return { ...prev, depolar: mevcut.filter((d) => d.depoId !== depoId) }
+      if (mevcut.some((d) => d.depoId === depoId)) return prev
+      return { ...prev, depolar: [...mevcut, { depoId, varsayilan: false }] }
+    })
+
+  const setVarsayilanDepo = (depoId: number | null) =>
+    setForm((prev) => ({
+      ...prev,
+      depolar: (prev.depolar ?? []).map((d) => ({ ...d, varsayilan: depoId != null && d.depoId === depoId })),
+    }))
 
   const setSeri = (index: number, patch: Partial<KullaniciSeri>) =>
     setForm((prev) => ({
@@ -180,15 +209,29 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
     }))
 
   const setTasarim = (index: number, patch: Partial<KullaniciTasarim>) =>
-    setForm((prev) => ({
-      ...prev,
-      tasarimlar: (prev.tasarimlar ?? []).map((t, i) => {
-        if (i !== index) {
-          return patch.varsayilan === true ? { ...t, varsayilan: false } : t
-        }
-        return { ...t, ...patch }
-      }),
-    }))
+    setForm((prev) => {
+      const liste = prev.tasarimlar ?? []
+      const hedef = liste[index]
+      const hedefTuru = String(patch.belgeTuru ?? hedef?.belgeTuru ?? 'E_IRSALIYE')
+      const varsayilanYap = patch.varsayilan === true || (patch.belgeTuru != null && (patch.varsayilan ?? hedef?.varsayilan) === true)
+      return {
+        ...prev,
+        tasarimlar: liste.map((t, i) => {
+          if (i === index) {
+            const guncel = { ...t, ...patch, belgeTuru: hedefTuru }
+            if (hedefTuru === 'E_FATURA') {
+              guncel.irsaliyeTipi = null
+              guncel.fasonTipiId = null
+            }
+            return guncel
+          }
+          if (varsayilanYap && String(t.belgeTuru ?? 'E_IRSALIYE') === hedefTuru) {
+            return { ...t, varsayilan: false }
+          }
+          return t
+        }),
+      }
+    })
 
   const seriEkle = () =>
     setForm((prev) => ({ ...prev, seriler: [...(prev.seriler ?? []), { ...bosSeri }] }))
@@ -197,10 +240,16 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
     setForm((prev) => ({ ...prev, seriler: (prev.seriler ?? []).filter((_, i) => i !== index) }))
 
   const tasarimEkle = () =>
-    setForm((prev) => ({
-      ...prev,
-      tasarimlar: [...(prev.tasarimlar ?? []), { ...bosTasarim, varsayilan: (prev.tasarimlar ?? []).length === 0 }],
-    }))
+    setForm((prev) => {
+      const liste = prev.tasarimlar ?? []
+      const eIrsaliyeVarsayilanVar = liste.some(
+        (t) => String(t.belgeTuru ?? 'E_IRSALIYE') === 'E_IRSALIYE' && t.varsayilan === true,
+      )
+      return {
+        ...prev,
+        tasarimlar: [...liste, { ...bosTasarim, varsayilan: !eIrsaliyeVarsayilanVar }],
+      }
+    })
 
   const tasarimSil = (index: number) =>
     setForm((prev) => ({ ...prev, tasarimlar: (prev.tasarimlar ?? []).filter((_, i) => i !== index) }))
@@ -246,20 +295,30 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
         }))
       const tasarimPayload = tasarimlar
         .filter((t) => String(t.ad ?? '').trim() || String(t.xsltDosyaAdi ?? '').trim())
-        .map((t, i) => ({
-          ad: String(t.ad ?? '').trim(),
-          xsltDosyaAdi: String(t.xsltDosyaAdi ?? '').trim(),
-          irsaliyeTipi: String(t.irsaliyeTipi ?? '').trim() || null,
-          fasonTipiId: t.fasonTipiId ?? null,
-          varsayilan: t.varsayilan === true,
-          sira: i,
-          aktif: t.aktif !== false,
-        }))
+        .map((t, i) => {
+          const belgeTuru = String(t.belgeTuru ?? 'E_IRSALIYE').trim().toUpperCase()
+          const eFatura = belgeTuru === 'E_FATURA'
+          return {
+            ad: String(t.ad ?? '').trim(),
+            xsltDosyaAdi: String(t.xsltDosyaAdi ?? '').trim(),
+            belgeTuru,
+            irsaliyeTipi: eFatura ? null : String(t.irsaliyeTipi ?? '').trim() || null,
+            fasonTipiId: eFatura ? null : (t.fasonTipiId ?? null),
+            varsayilan: t.varsayilan === true,
+            sira: i,
+            aktif: t.aktif !== false,
+          }
+        })
+      const depoPayload = depoAtamalari.map((d) => ({
+        depoId: d.depoId,
+        varsayilan: d.varsayilan === true,
+      }))
       const payload = {
         ...form,
         sifre: String(form.sifre ?? '').trim() || undefined,
         seriler: seriPayload,
         tasarimlar: tasarimPayload,
+        depolar: depoPayload,
       }
 
       if (id) {
@@ -485,6 +544,54 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
                 ),
               },
               {
+                key: 'depolar',
+                label: 'Depolar',
+                children: (
+                  <div className="!border !border-gray-200 !rounded-sm !p-3">
+                    <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Kullanıcı Depoları</div>
+                    <div className="!text-[10px] !text-[#6b7280] !mb-3">
+                      Kullanıcıya birden fazla depo atanabilir. Varsayılan depo, kullanıcının yeni fişlerinde otomatik seçilir.
+                      Depo ataması yapılmazsa fiş ekranlarında tüm aktif depolar listelenir.
+                    </div>
+                    <div className="!space-y-1.5">
+                      <div className="!flex !items-center !gap-4 !pb-1 !border-b !border-gray-200">
+                        <span className="!text-[10px] !font-semibold !text-[#333] !uppercase !w-64">Depo</span>
+                        <Radio checked={!varsayilanDepoVar} onChange={() => setVarsayilanDepo(null)} className="!text-[11px]">
+                          Varsayılan yok
+                        </Radio>
+                      </div>
+                      {depolar.length === 0 ? (
+                        <div className="!text-[11px] !text-[#6b7280]">Aktif depo bulunamadı.</div>
+                      ) : (
+                        depolar.map((d) => {
+                          const atandi = depoAtandi(d.id)
+                          const varsayilan = depoAtamalari.some((x) => x.depoId === d.id && x.varsayilan === true)
+                          return (
+                            <div key={d.id} className="!flex !items-center !gap-4 !border-b !border-gray-100 !pb-1">
+                              <Checkbox
+                                checked={atandi}
+                                onChange={(e) => setDepoAtama(d.id, e.target.checked)}
+                                className="!text-[11px] !w-64"
+                              >
+                                {d.kod} - {d.ad}
+                              </Checkbox>
+                              <Radio
+                                checked={varsayilan}
+                                disabled={!atandi}
+                                onChange={() => setVarsayilanDepo(d.id)}
+                                className="!text-[11px]"
+                              >
+                                Varsayılan
+                              </Radio>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </div>
+                ),
+              },
+              {
                 key: 'ebelge',
                 label: 'e-Belge',
                 children: (
@@ -532,9 +639,9 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
                     </div>
 
                     <div className="!border !border-gray-200 !rounded-sm !p-3">
-                      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">e-İrsaliye Tasarımları</div>
+                      <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">e-Belge Tasarımları</div>
                       <div className="!text-[10px] !text-[#6b7280] !mb-2">
-                        XSLT dosya adı serbest metindir; dosyalar web/public/xslt altında olmalıdır. Fiş tipi / fiş alt tipi boş bırakılırsa tüm fişlerde geçerli olur; varsayılan tasarım fişte otomatik seçilir.
+                        XSLT dosya adı serbest metindir; dosyalar web/public/xslt altında olmalıdır. Fiş tipi / fiş alt tipi boş bırakılırsa tüm fişlerde geçerli olur; varsayılan tasarım fişte otomatik seçilir. e-Fatura tasarımlarında ek kapsam yoktur.
                       </div>
                       <div className="!space-y-1.5">
                         {tasarimlar.map((t, index) => (
@@ -546,29 +653,40 @@ export default function KullaniciKarti({ isNew, kod, onKirliChange }: KullaniciK
                               onChange={(e) => setTasarim(index, { ad: e.target.value })}
                               className="!w-44 !text-[11px]"
                             />
+                            <Select
+                              size="small"
+                              value={t.belgeTuru ?? 'E_IRSALIYE'}
+                              options={tasarimBelgeTuruOptions}
+                              onChange={(v) => setTasarim(index, { belgeTuru: v })}
+                              className="!w-28 !text-[11px]"
+                            />
                             <Input
                               size="small"
                               value={t.xsltDosyaAdi}
-                              placeholder="Default.xslt"
+                              placeholder={t.belgeTuru === 'E_FATURA' ? 'IhracatFaturasi.xslt' : 'Default.xslt'}
                               onChange={(e) => setTasarim(index, { xsltDosyaAdi: e.target.value })}
                               className="!w-52 !text-[11px]"
                             />
-                            <Select
-                              size="small"
-                              value={t.irsaliyeTipi ?? ''}
-                              options={eIrsaliyeTipiOptions}
-                              onChange={(v) => setTasarim(index, { irsaliyeTipi: v || null })}
-                              placeholder="Fiş tipi"
-                              className="!w-48 !text-[11px]"
-                            />
-                            <Select
-                              size="small"
-                              value={t.fasonTipiId != null ? String(t.fasonTipiId) : ''}
-                              options={fasonTipiSecenekleri}
-                              onChange={(v) => setTasarim(index, { fasonTipiId: v ? Number(v) : null })}
-                              placeholder="Fiş alt tipi"
-                              className="!w-36 !text-[11px]"
-                            />
+                            {t.belgeTuru !== 'E_FATURA' && (
+                              <>
+                                <Select
+                                  size="small"
+                                  value={t.irsaliyeTipi ?? ''}
+                                  options={eIrsaliyeTipiOptions}
+                                  onChange={(v) => setTasarim(index, { irsaliyeTipi: v || null })}
+                                  placeholder="Fiş tipi"
+                                  className="!w-48 !text-[11px]"
+                                />
+                                <Select
+                                  size="small"
+                                  value={t.fasonTipiId != null ? String(t.fasonTipiId) : ''}
+                                  options={fasonTipiSecenekleri}
+                                  onChange={(v) => setTasarim(index, { fasonTipiId: v ? Number(v) : null })}
+                                  placeholder="Fiş alt tipi"
+                                  className="!w-36 !text-[11px]"
+                                />
+                              </>
+                            )}
                             <Checkbox
                               checked={t.varsayilan === true}
                               onChange={(e) => setTasarim(index, { varsayilan: e.target.checked })}

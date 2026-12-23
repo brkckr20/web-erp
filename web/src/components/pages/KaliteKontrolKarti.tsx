@@ -25,6 +25,7 @@ import DataGrid from '@/components/shared/DataGrid'
 import { incrementBarkod } from '@/lib/barkod'
 import { sablonApi, type Sablon } from '@/lib/sablon-api'
 import { useAuth } from '@/context/AuthContext'
+import { depoApi } from '@/lib/depo-api'
 import { kolonSecimiApi, type KolonKaydi } from '@/lib/kolon-secimi-api'
 import { applyKolonDurumu } from '@/lib/kolon-durumu'
 
@@ -370,6 +371,25 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
         .then((res) => setFisNo(res.fisNo))
         .catch(() => setFisNo('00000001'))
       temizle()
+    }
+  }, [propId, temizle])
+
+  useEffect(() => {
+    if (propId) return
+    let active = true
+    depoApi
+      .atananlar()
+      .then((res) => {
+        if (!active || !res.varsayilanDepoKod) return
+        const vd = res.depolar.find((d) => d.kod === res.varsayilanDepoKod)
+        if (!vd) return
+        setDepoKod((prev) => prev || vd.kod)
+        setDepoId((prev) => prev ?? vd.id)
+        temizle()
+      })
+      .catch(() => {})
+    return () => {
+      active = false
     }
   }, [propId, temizle])
 
@@ -750,7 +770,6 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
       message.warning('Bu satırda barkod yok — önce depo seçip satırı kaydedin')
       return
     }
-    const kaydedilecek = id == null
     modal.confirm({
       title: 'Barkod Yazdır',
       content: (
@@ -761,25 +780,30 @@ export default function KaliteKontrolKarti({ id: propId, onDeleted, active = tru
           <div>
             Malzeme: {row.malzemeKod} {row.malzemeAd}
           </div>
-          {kaydedilecek && (
-            <div className="!mt-1 !text-[#f57c00]">
-              Fiş henüz kaydedilmedi — yazdırmadan önce kaydedilecek.
-            </div>
-          )}
+          <div className="!mt-1 !text-[#f57c00]">
+            Yazdırmadan önce fiş kaydedilecek.
+          </div>
         </div>
       ),
-      okText: kaydedilecek ? 'Kaydet ve Barkod Yazdır' : 'Barkod Yazdır',
+      okText: 'Kaydet ve Barkod Yazdır',
       cancelText: 'Vazgeç',
       onOk: async () => {
         let hedef = row
-        if (id == null) {
-          const savedId = await handleKaydet()
-          if (savedId == null) return
-          // Sunucu yeni satırlara topNo atar → güncel satırı bul (barkod tekil).
-          const guncel = await kaliteKontrolApi.get(savedId).catch(() => null)
-          const eslesen = guncel?.kalemler?.find((k) => k.barkod === row.barkod)
-          if (eslesen) {
-            hedef = { ...row, topNo: eslesen.topNo ?? row.topNo }
+        const savedId = await handleKaydet()
+        if (savedId == null) return
+        // Sunucu yeni satırlara topNo atar → güncel satırı bul (kalemId veya barkod).
+        const guncel = await kaliteKontrolApi.get(savedId).catch(() => null)
+        const eslesen = guncel?.kalemler?.find(
+          (k) =>
+            (row.kalemId != null && k.id === row.kalemId) ||
+            (!!row.barkod && k.barkod === row.barkod),
+        )
+        if (eslesen) {
+          hedef = {
+            ...row,
+            kalemId: eslesen.id ?? row.kalemId,
+            barkod: eslesen.barkod ?? row.barkod,
+            topNo: eslesen.topNo ?? row.topNo,
           }
         }
         const sablon = await etiketSablonGetir(hedef.barkod)

@@ -6,6 +6,7 @@ import { stokTipiTamamlandi } from '../irsaliye/irsaliye.service'
 import { CreateFaturaDto } from './dto/create-fatura.dto'
 import { UpdateFaturaDto } from './dto/create-fatura.dto'
 import { hizmetBelgeBaglantisiniYaz } from '../uretim-hareket/hizmet-baglanti'
+import { E_FATURA_GONDERILDI } from './e-fatura.service'
 
 function padNo(n: number): string {
   return n.toString().padStart(8, '0')
@@ -475,6 +476,9 @@ export class FaturaService {
 
   async update(id: number, dto: UpdateFaturaDto) {
     const mevcut = await this.findOne(id)
+    if (mevcut.eFaturaDurum === E_FATURA_GONDERILDI) {
+      throw new BadRequestException('Gönderilmiş e-Faturası bulunan fatura güncellenemez')
+    }
     const faturaTipi = dto.faturaTipi ?? mevcut.faturaTipi
     const cariHesapIdGelen = dto.cariHesapId ?? mevcut.cariHesapId
     this.dogrulaCariHesap(faturaTipi, cariHesapIdGelen)
@@ -638,7 +642,10 @@ export class FaturaService {
   }
 
   async remove(id: number) {
-    await this.findOne(id)
+    const mevcut = await this.findOne(id)
+    if (mevcut.eFaturaDurum === E_FATURA_GONDERILDI) {
+      throw new BadRequestException('Gönderilmiş e-Faturası bulunan fatura silinemez')
+    }
     const bagliKurFarki = await this.prisma.fatura.findFirst({
       where: { kaynakFaturaId: id },
       select: { faturaNo: true },

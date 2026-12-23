@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query, ParseIntPipe } from '@nestjs/common'
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, ParseIntPipe, Request } from '@nestjs/common'
 import { DepoService } from './depo.service'
 import { CreateDepoDto } from './dto/create-depo.dto'
 import { UpdateDepoDto } from './dto/update-depo.dto'
@@ -10,6 +10,11 @@ export class DepoController {
   @Get()
   findAll() {
     return this.depoService.findAll()
+  }
+
+  @Get('atananlar')
+  atananlar(@Request() req: any) {
+    return this.depoService.atananlar(req.user.id)
   }
 
   @Get('by-kod/:kod')

@@ -12,6 +12,29 @@ export class DepoService {
     return this.prisma.depo.findMany({ orderBy: { kod: 'asc' } })
   }
 
+  // Oturumdaki kullanıcının fiş ekranlarında seçebileceği depolar.
+  // Atama yapılmışsa yalnızca atanan aktif depolar; yoksa tüm aktif depolar.
+  async atananlar(kullaniciId: number) {
+    const atamalar = await this.prisma.kullaniciDepo.findMany({
+      where: { kullaniciId },
+      include: { depo: true },
+      orderBy: [{ varsayilan: 'desc' }, { depo: { kod: 'asc' } }],
+    })
+    if (atamalar.length > 0) {
+      const aktif = atamalar.filter((a) => a.depo.durum)
+      const varsayilan = aktif.find((a) => a.varsayilan)
+      return {
+        depolar: aktif.map((a) => a.depo),
+        varsayilanDepoKod: varsayilan?.depo.kod ?? null,
+      }
+    }
+    const depolar = await this.prisma.depo.findMany({
+      where: { durum: true },
+      orderBy: { kod: 'asc' },
+    })
+    return { depolar, varsayilanDepoKod: null }
+  }
+
   async findOne(id: number) {
     const depo = await this.prisma.depo.findUnique({ where: { id } })
     if (!depo) throw new NotFoundException('Depo bulunamadı')

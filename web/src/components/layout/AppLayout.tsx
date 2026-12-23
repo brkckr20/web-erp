@@ -121,6 +121,7 @@ const KesimKarti = dinamikEkran(() => import('@/components/pages/KesimKarti'))
 const IadeTalepleri = dinamikEkran(() => import('@/components/pages/IadeTalepleri'))
 const KumasPlanlama = dinamikEkran(() => import('@/components/pages/KumasPlanlama'))
 const KumasTedarikRaporu = dinamikEkran(() => import('@/components/pages/KumasTedarikRaporu'))
+const BarkodRaporu = dinamikEkran(() => import('@/components/pages/BarkodRaporu'))
 const IplikPlanlama = dinamikEkran(() => import('@/components/pages/IplikPlanlama'))
 const AksesuarPlanlama = dinamikEkran(() => import('@/components/pages/AksesuarPlanlama'))
 const IrsaliyeListesi = dinamikEkran(() => import('@/components/pages/IrsaliyeListesi'))
@@ -2243,6 +2244,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <KumasPlanlama
           onYeniSatinalmaSiparis={openYeniSatinalmaSiparis}
           onFasonTalimat={openFasonTalimat}
+          onMalAlimIrsaliye={(kalemler) => openYeniIrsaliye('1', null, kalemler)}
           onIsEmriAc={openIsEmriKarti}
           onUretimeCikis={openUretimeCikis}
           onHareketDetayAc={(irsaliyeId, fisTipi, fisNo) => {
@@ -2291,6 +2293,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key === 'kumas-tedarik-raporu') {
       return <KumasTedarikRaporu />
+    }
+    if (tab.key === 'barkod-raporu') {
+      return <BarkodRaporu />
     }
     if (tab.key === 'kesim-emri') {
       return <KesimKarti onKirliChange={(b) => setKirli(tab.key, b)} />

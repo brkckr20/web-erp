@@ -1268,4 +1268,121 @@ export class RaporService {
     };
     return { tarih: bas, satirlar, toplam: toplamSatir };
   }
+
+  async barkodRaporu() {
+    const rows = await this.prisma.$queryRaw<
+      {
+        siparisNo: string;
+        modelAd: string;
+        sticker1: string;
+        sticker2: string;
+        sticker3: string;
+        sticker4: string;
+        sticker5: string;
+        sticker6: string;
+        sticker7: string;
+        sticker8: string;
+        sticker9: string;
+        sticker10: string;
+        renkBedenAciklama: string;
+        varyant1Kod: string;
+        varyant1Ad: string;
+        beden: string;
+        barkod: string;
+        adet: unknown;
+      }[]
+    >`
+      SELECT
+        s.siparis_no AS siparisNo,
+        ISNULL(m.ad, '') AS modelAd,
+        ISNULL(st.sticker1, '') AS sticker1,
+        ISNULL(st.sticker2, '') AS sticker2,
+        ISNULL(st.sticker3, '') AS sticker3,
+        ISNULL(st.sticker4, '') AS sticker4,
+        ISNULL(st.sticker5, '') AS sticker5,
+        ISNULL(st.sticker6, '') AS sticker6,
+        ISNULL(st.sticker7, '') AS sticker7,
+        ISNULL(st.sticker8, '') AS sticker8,
+        ISNULL(st.sticker9, '') AS sticker9,
+        ISNULL(st.sticker10, '') AS sticker10,
+        ISNULL(rb.aciklama, '') AS renkBedenAciklama,
+        ISNULL(v1.varyant1Kod, '') AS varyant1Kod,
+        ISNULL(v1.varyant1Ad, '') AS varyant1Ad,
+        ISNULL(b.kod, '') AS beden,
+        ISNULL(rb.barkod, '') AS barkod,
+        ISNULL(rb.miktar, 0) AS adet
+      FROM siparis s
+      JOIN siparis_kalem sk ON sk.siparis_id = s.id
+      JOIN siparis_renk sr ON sr.siparis_kalem_id = sk.id
+      JOIN siparis_renk_beden rb ON rb.siparis_renk_id = sr.id
+      LEFT JOIN malzeme m ON m.id = sk.malzeme_id
+      LEFT JOIN beden b ON b.id = rb.beden_id
+      OUTER APPLY (
+        SELECT
+          MAX(CASE WHEN x.sira = 1 THEN x.deger END) AS sticker1,
+          MAX(CASE WHEN x.sira = 2 THEN x.deger END) AS sticker2,
+          MAX(CASE WHEN x.sira = 3 THEN x.deger END) AS sticker3,
+          MAX(CASE WHEN x.sira = 4 THEN x.deger END) AS sticker4,
+          MAX(CASE WHEN x.sira = 5 THEN x.deger END) AS sticker5,
+          MAX(CASE WHEN x.sira = 6 THEN x.deger END) AS sticker6,
+          MAX(CASE WHEN x.sira = 7 THEN x.deger END) AS sticker7,
+          MAX(CASE WHEN x.sira = 8 THEN x.deger END) AS sticker8,
+          MAX(CASE WHEN x.sira = 9 THEN x.deger END) AS sticker9,
+          MAX(CASE WHEN x.sira = 10 THEN x.deger END) AS sticker10
+        FROM (
+          SELECT
+            y.sira,
+            y.deger,
+            ROW_NUMBER() OVER (PARTITION BY y.sira ORDER BY y.oncelik) AS rn
+          FROM (
+            SELECT os.sira, os.deger, 0 AS oncelik
+            FROM siparis_sticker os
+            WHERE os.siparis_renk_beden_id = rb.id
+            UNION ALL
+            SELECT ms.sira, ms.deger, 1 AS oncelik
+            FROM malzeme_sticker_sablon ms
+            WHERE ms.malzeme_id = sk.malzeme_id AND ms.beden_id = rb.beden_id
+          ) y
+          WHERE NULLIF(LTRIM(RTRIM(y.deger)), '') IS NOT NULL
+        ) x
+        WHERE x.rn = 1
+      ) st
+      OUTER APPLY (
+        SELECT TOP 1
+          COALESCE(r.kod, bd.kod, '') AS varyant1Kod,
+          COALESCE(r.ad, bd.ad, '') AS varyant1Ad
+        FROM siparis_renk_kumas_grup skg
+        LEFT JOIN malzeme_kumas_grup mkg
+          ON mkg.malzeme_id = sk.malzeme_id AND mkg.kumas_grup_id = skg.kumas_grup_id
+        LEFT JOIN renk r ON r.id = skg.renk_id
+        LEFT JOIN baski_desen bd ON bd.id = skg.desen_id
+        WHERE skg.siparis_renk_id = sr.id
+          AND (skg.renk_id IS NOT NULL OR skg.desen_id IS NOT NULL)
+        ORDER BY ISNULL(mkg.sira, 2147483647), skg.kumas_grup_id, skg.id
+      ) v1
+      WHERE ISNULL(rb.miktar, 0) > 0
+      ORDER BY s.siparis_no DESC, sk.sira, sr.sira, rb.sira, rb.id
+    `;
+
+    return rows.map((r) => ({
+      siparisNo: r.siparisNo ?? '',
+      modelAd: r.modelAd ?? '',
+      sticker1: r.sticker1 ?? '',
+      sticker2: r.sticker2 ?? '',
+      sticker3: r.sticker3 ?? '',
+      sticker4: r.sticker4 ?? '',
+      sticker5: r.sticker5 ?? '',
+      sticker6: r.sticker6 ?? '',
+      sticker7: r.sticker7 ?? '',
+      sticker8: r.sticker8 ?? '',
+      sticker9: r.sticker9 ?? '',
+      sticker10: r.sticker10 ?? '',
+      renkBedenAciklama: r.renkBedenAciklama ?? '',
+      varyant1Kod: r.varyant1Kod ?? '',
+      varyant1Ad: r.varyant1Ad ?? '',
+      beden: r.beden ?? '',
+      barkod: r.barkod ?? '',
+      adet: Number(r.adet) || 0,
+    }));
+  }
 }

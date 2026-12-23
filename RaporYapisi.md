@@ -89,6 +89,8 @@ Kullanıcı şablon editöründe sorguları tanımlar:
 |---|---|---|
 | Tek satır | `{{sorgu.kolon}}` | `{{baslik.fis_no}}` |
 | Çok satır | `{{#each sorgu}}...{{/each}}` | Tablo satırları |
+| Filtreli çok satır | `{{#each sorgu filtre=kolon}}...{{/each}}` | İç içe döngüde üst satırın `kolon` değerine göre süzme (ör. `filtre=kalem_id`) |
+| Koşullu blok | `{{#varsa sorgu filtre=kolon}}...{{/varsa}}` | Satır varsa içerik bir kez basılır, yoksa blok (başlık/tablo) tamamen gizlenir |
 | Boş sonuç | `{{sorgu.kolon}}` → boş string | `{{baslik.fis_no}}` → "" |
 
 ### Parametre Geçirme Kuralları
@@ -133,6 +135,8 @@ select irsaliye_no, cari_adi from irsaliye where id = @id
 3. HTML'i parse et
    - {{sorgu.kolon}} → tek satır sonucundan değer al
    - {{#each sorgu}}...{{/each}} → çok satır sonucu için döngü
+   - {{#each sorgu filtre=kolon}}...{{/each}} → üst döngü satırındaki `kolon` değerine göre süzülmüş döngü
+   - {{#varsa sorgu filtre=kolon}}...{{/varsa}} → satır varsa bir kez bas, yoksa bloğu tamamen atla
 4. Sayfa ayarlarını uygula
    - @page CSS'i ekle (size, margin)
 5. Puppeteer ile PDF üret

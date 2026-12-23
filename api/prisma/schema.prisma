@@ -146,6 +146,7 @@ model Depo {
   rafi              DepoRaf[] @relation("DepoRafDepo")
   posTerminaller    PosTerminal[] @relation("PosTerminalDepo")
   muhasebeEntegrasyonTanimlari MuhasebeEntegrasyonTanimi[] @relation("DepoMuhasebeEntegrasyon")
+  kullanicilar      KullaniciDepo[] @relation("KullaniciDepoDepo")
 
   @@index([ilId])
   @@index([ilceId])
@@ -233,9 +234,30 @@ model Kullanici {
   seriler           KullaniciSeri[]
   tasarimlar        KullaniciTasarim[]
   roller            KullaniciRol[]
+  depolar           KullaniciDepo[] @relation("KullaniciDepoKullanici")
   posTerminal       PosTerminal? @relation("KullaniciPosTerminal", fields: [posTerminalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("kullanici")
+}
+
+// Kullanıcıya atanmış depolar; biri varsayılan olarak işaretlenebilir.
+// Varsayılan depo, kullanıcının yeni fişlerinde otomatik seçilir.
+model KullaniciDepo {
+  id          Int       @id @default(autoincrement())
+  kullaniciId Int       @map("kullanici_id")
+  kullanici   Kullanici @relation("KullaniciDepoKullanici", fields: [kullaniciId], references: [id], onDelete: Cascade)
+
+  depoId      Int       @map("depo_id")
+  depo        Depo      @relation("KullaniciDepoDepo", fields: [depoId], references: [id], onDelete: Cascade)
+
+  varsayilan  Boolean   @default(false)
+
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@unique([kullaniciId, depoId])
+  @@index([depoId])
+  @@map("kullanici_depo")
 }
 
 // e-Belge numaratörü: seri kullanıcıya ve belge türüne bağlıdır.
@@ -269,6 +291,8 @@ model KullaniciTasarim {
 
   ad           String    @db.NVarChar(100)
   xsltDosyaAdi String    @map("xslt_dosya_adi") @db.NVarChar(200)
+  // Belge türü: E_IRSALIYE / E_FATURA. e-Fatura tasarımlarında ek kapsam yoktur.
+  belgeTuru    String    @default("E_IRSALIYE") @map("belge_turu") @db.VarChar(20)
   // Tasarım kapsamı: boş irsaliyeTipi = tüm fiş tipleri, boş fasonTipiId = tüm alt tipler.
   irsaliyeTipi String?   @map("irsaliye_tipi") @db.VarChar(10)
   fasonTipiId  Int?      @map("fason_tipi_id")
@@ -281,6 +305,7 @@ model KullaniciTasarim {
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   @@index([kullaniciId])
+  @@index([kullaniciId, belgeTuru])
   @@index([kullaniciId, irsaliyeTipi])
   @@index([fasonTipiId])
   @@map("kullanici_tasarim")
@@ -291,7 +316,7 @@ model Malzeme {
   kod               String   @unique @db.VarChar(50)
   ad                String   @db.VarChar(200)
   ozelKod           String?  @map("ozel_kod") @db.VarChar(50)
-  aciklama          String?  @db.NVarChar(500)
+  aciklama          String?  @db.NVarChar(MAX)
   kullanimda        Boolean  @default(true)
 
   tip               Int      @default(1)
@@ -1266,7 +1291,16 @@ model Fatura {
   masrafYeriId      Int?     @map("masraf_yeri_id")
   masrafYeriRef     MasrafYeri? @relation("FaturaMasrafYeri", fields: [masrafYeriId], references: [id])
 
+  // e-Fatura / e-Arşiv gönderim bilgileri (yalnız 120/121 satış faturaları).
+  eFaturaDurum      String?  @map("e_fatura_durum") @db.VarChar(30)
+  ettnNo            String?  @map("ettn_no") @db.VarChar(50)
+  eFaturaNo         String?  @map("e_fatura_no") @db.VarChar(50)
+  eFaturaTuru       String?  @map("e_fatura_turu") @db.VarChar(30)
+  xsltDosyaAdi      String?  @map("xslt_dosya_adi") @db.VarChar(200)
+  eFaturaXml        String?  @map("e_fatura_xml") @db.NVarChar(MAX)
+
   kalemler          FaturaKalem[] @relation("FaturaKalemleri")
+  eFaturaLoglari    EFaturaLog[] @relation("EFaturaLoglari")
 
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
@@ -1276,6 +1310,25 @@ model Fatura {
   @@index([kaynakFaturaId])
   @@index([createdAt])
   @@map("fatura")
+}
+
+model EFaturaLog {
+  id          Int      @id @default(autoincrement())
+  faturaId    Int      @map("fatura_id")
+  fatura      Fatura   @relation("EFaturaLoglari", fields: [faturaId], references: [id], onDelete: Cascade)
+
+  islem       String   @db.VarChar(30)
+  durum       String?  @db.VarChar(30)
+  ettnNo      String?  @map("ettn_no") @db.VarChar(50)
+  eFaturaNo   String?  @map("e_fatura_no") @db.VarChar(50)
+  mesaj       String?  @db.NVarChar(1000)
+  kullaniciId Int?     @map("kullanici_id")
+  kullaniciAd String?  @map("kullanici_ad") @db.NVarChar(200)
+
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([faturaId])
+  @@map("e_fatura_log")
 }
 
 model FaturaKalem {

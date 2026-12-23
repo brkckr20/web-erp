@@ -60,7 +60,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'stok/barkod-stok-raporu': { aciklama: 'Barkod bazında stok miktarları.', detay: 'Depo, malzeme, varyant rengi, boyahane renk kodu/adı, parti ve barkod kırılımında kalan kg/mt/adet gösterilir. Stok mt, kg veya adet üzerinden pozitif olabilir. Sağ tık ile barkod ekstresi açılır; seçili barkodlar Malzeme Yönetimi veya Satış/Dağıtım fişlerine aktarılır. 134’e aktarımda aynı depo + malzeme + renk + parti + birim barkodları tek satır + alt tablo olarak kümüle edilir; boyahane renk bilgisi de taşınır.' },
   'stok/barkod-ekstresi': { aciklama: 'Tek bir barkodun hareket ekstresi.' },
 
-  'siparis/model-kartlari': { aciklama: 'Ürün modeli tanımları; model kumaş grupları, beden kırılımı ve reçete (kumaş/iplik/aksesuar) girişi.', detay: 'Reçete satırlarında çoklu renk seçimi kumaş, iplik ve aksesuar tiplerinde yapılabilir; seçilen renkler model reçetesine kaydedilir. Kullanım Yeri alanı da çoklu seçimdir (ör. kumaş kesimde kullanılıp dikime gönderilebilir) ve her üç gridde tutulur. Nakış sekmesinde Süsleme Kartları’ndan seçim + renk seçimi yapılır; bir ürüne birden fazla nakış satırı eklenebilir. Aksesuar sekmesindeki reçete satırlarında serbest metin “Malzeme Özellik” alanı bulunur; yalnız bilgi/rapor amaçlıdır, Excel çıktısına kolon olarak yansır.' },
+  'siparis/model-kartlari': { aciklama: 'Ürün modeli tanımları; model kumaş grupları, beden kırılımı ve reçete (kumaş/iplik/aksesuar) girişi.', detay: 'Genel sekmesinden sonraki “Açıklama” sekmesinde zengin metin (kalın, italik, altı çizili, üstü çizili, listeler) olarak model açıklaması girilir; `malzeme.aciklama` alanında NVarChar(MAX) saklanır. Reçete satırlarında çoklu renk seçimi kumaş, iplik ve aksesuar tiplerinde yapılabilir; seçilen renkler model reçetesine kaydedilir. Kullanım Yeri alanı da çoklu seçimdir (ör. kumaş kesimde kullanılıp dikime gönderilebilir) ve her üç gridde tutulur. Nakış sekmesinde Süsleme Kartları’ndan seçim + renk seçimi yapılır; bir ürüne birden fazla nakış satırı eklenebilir. Aksesuar sekmesindeki reçete satırlarında serbest metin “Malzeme Özellik” alanı bulunur; yalnız bilgi/rapor amaçlıdır, Excel çıktısına kolon olarak yansır.' },
   'siparis/renk-kartlari': { aciklama: 'Müşteri renk tanımları.' },
   'siparis/boyahane-renk-kartlari': { aciklama: 'Boyahane hedef renkleri.' },
   'siparis/baski-desen-kartlari': { aciklama: 'Baskı desen tanımları.' },
@@ -72,7 +72,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'siparis/islem-kartlari': { aciklama: 'İşlem/proses kartları.' },
   'siparis/rota-tanimlari': { aciklama: 'Üretim rotası ve operasyon sırası; operasyon birim fiyatları.' },
   'siparis/susleme-kartlari': { aciklama: 'Süsleme (nakış/baskı) kartları; model reçetesindeki nakış satırları buradan seçilir.', detay: 'Kod, ad, müşteri firma, 4mm vuruş, vuruş, hedef vuruş, birim fiyat, döviz, kesim fiyat, Aplika-1…10 ve açıklama tutulur. Reçetede yalnız süsleme seçilir; vuruş, fiyat ve aplika bilgileri raporlarda karttan çözülür. Vuruş sayıları tam sayıdır ve binlik ayraçla gösterilir.' },
-  'siparis/siparis-girisi': { aciklama: 'Sipariş girişi; model, renk, beden, kumaş grubu ve sticker.', detay: 'Sipariş → kalem → renk → beden kırılımıyla miktar ve fiyat girilir; her beden için barkod/sticker üretilir.' },
+  'siparis/siparis-girisi': { aciklama: 'Sipariş girişi; model, renk, beden, kumaş grubu ve sticker.', detay: 'Sipariş → kalem → renk → beden kırılımıyla miktar ve fiyat girilir; her beden için barkod/sticker üretilir. Sipariş Formu şablonunda her modelin renk/beden matrisinin altında o modele ait Kumaş İhtiyacı ve Aksesuar İhtiyacı tabloları (tedarik_ihtiyac) basılır; hesap güncel değilse satırda Guncel Degil notu görünür.' },
   'siparis/model-maliyet-calismalari': { aciklama: 'Model maliyet çalışmaları; hammadde, işçilik ve genel gider ile planlanan maliyet.', detay: 'İşçilik bölümündeki “Nakışları Getir”, model reçetesindeki nakışları renk bazında toplar, renk başına ortalamayı hesaplar ve onayla işçilik satırına ekler. Süsleme fiyatları Süsleme Kartları’ndan gelir. Listede sağ tık menüsü: Yeni, Düzenle, Sil, Yenile.' },
   'siparis/fason-hareket': { aciklama: 'Fason hareket fişleri; talimat, çıkış ve giriş zinciri.', detay: '202 fason talimatı → 134 fasona çıkış → 11 fasondan giriş akışı; gelen/giden/kalan bakiye bu zincirden hesaplanır. 134 çıkışında seçilen çoklu ham barkod/toplar tek satırın altında (`irsaliye_kalem_barkod`) tutulur; 11 girişine miktar/top toplamı aktarılır ve yeni KK barkodlarıyla devam edilir. 202-Fason Talimatı form/rapor şablonları bu ekran adı altında listelenir.' },
   'siparis/kumas-tedarik': { aciklama: 'Kumaş tedarik ihtiyaç ve karşılama ekranı.' },
@@ -85,6 +85,11 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'siparis/iade-talepleri': { aciklama: 'İade talepleri ve onay durumları.' },
   'siparis/uretim-hareket': { aciklama: 'Üretim hareket fişleri; rota operasyonlarına göre giden/gelen adet.', detay: 'Her operasyon için giden/gelen miktar, kalite ve birim fiyat kaydedilir; hizmet sevki irsaliye kalemine bağlanır. Hareket listesi tarih aralığına göre filtrelenebilir ve kolon başlıkları sürüklenerek genişletilebilir.' },
   'siparis/kumas-tedarik-raporu': { aciklama: 'Kumaş tedarik durum raporu.' },
+  'siparis/barkod-raporu': {
+    aciklama: 'Sipariş bazlı renk-beden barkod, sticker ve adet listesi.',
+    detay:
+      'Satır = sipariş renk-beden (miktar > 0). Kolonlar: Sipariş No, Model Adı, Sticker-1…10 (siparişte doluysa sipariş sticker değeri, boşsa model sticker şablonu), Renk Beden Açıklama, Varyant-1 Kod/Ad (sipariş girişindeki ilk dolu kumaş grubu rengi; desen ise desen kod/adı), Beden, Renk Beden Barkod, Adet. Grid kolon filtreleri, kolon ayarları ve Excel aktarımı DataGrid üzerinden çalışır.',
+  },
 
   'uretim/is-emri-tanimlari': { aciklama: 'İş emri tanımları; sipariş no, malzeme ve kg/mt/adet.' },
 
@@ -109,7 +114,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'satis/satis-kumas-faturalari': { aciklama: 'Kumaş satış faturaları.' },
   'satis/satis-iplik-faturalari': { aciklama: 'İplik satış faturaları.' },
   'satis/satis-aksesuar-faturalari': { aciklama: 'Aksesuar satış faturaları.' },
-  'satis/satis-faturalari': { aciklama: 'Genel satış faturaları.', detay: 'Dövizli faturada döviz cinsi ve kur girilir. 127-Verilen Kur Farkı Faturası dövizli satış faturasından seçilerek kesilir; kaynak kur, yeni kur ve KDV kaynaktan alınır, tek hizmet satırı otomatik oluşur. Alınan kur farkı faturası 107 tipiyle satın alma faturalarında kesilir; entegrasyonda KUR_FARKI hesap tipi (yoksa 646/656) kullanılır.' },
+  'satis/satis-faturalari': { aciklama: 'Genel satış faturaları.', detay: 'Dövizli faturada döviz cinsi ve kur girilir. 127-Verilen Kur Farkı Faturası dövizli satış faturasından seçilerek kesilir; kaynak kur, yeni kur ve KDV kaynaktan alınır, tek hizmet satırı otomatik oluşur. Alınan kur farkı faturası 107 tipiyle satın alma faturalarında kesilir; entegrasyonda KUR_FARKI hesap tipi (yoksa 646/656) kullanılır. 120/121 faturalarda kart sekmelidir (Genel + e-Fatura); e-Fatura sekmesinde durum, belge no, ETTN ve XSLT gösterilir. Sağ tık e-Fatura İşlemleri veya araç çubuğu e-Fatura düğmesiyle oluştur/yeniden oluştur, görüntüle (XSLT önizleme + QR), gönder (simülasyon), belge no sıfırla ve boşa düşür (iptal) işlemleri yapılır; tür şirket e-Fatura etiketine göre E_FATURA veya E_ARSIV olur, numara kullanıcının E_FATURA serisinden alınır.' },
 
   'pos/pos-satis': { aciklama: 'POS satış ekranı; barkod okutma, sepet, iade, değişim ve iptal.', detay: 'Terminal/kasa bağlamı kullanıcıdan gelir; satış 121 irsaliyesi üretir. İade ve değişim kaynak satış kalemine bağlanır.' },
   'pos/pos-terminaller': { aciklama: 'POS terminali tanımları; bağlı depo ve kasa.' },
@@ -137,7 +142,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
 
   'ayarlar/il-tanimlari': { aciklama: 'İl tanımları; plaka kodu ve il adı (81 il).', detay: 'Plaka kodu aynı zamanda il kaydının kimliğidir. Adres formlarındaki Şehir/İl seçimleri bu listeden gelir. Bir il, bağlı ilçeler veya adres kayıtları varken silinemez.' },
   'ayarlar/ilce-tanimlari': { aciklama: 'İlçe tanımları; ile bağlı ilçe listesi ve il filtresi.', detay: 'İlçe seçimleri ile göre filtrelenir; adres formlarında il seçildikten sonra o ile bağlı ilçeler listelenir. Aynı ilde aynı ilçe adı tekrar edemez; adres kayıtlarında kullanılan ilçe silinemez.' },
-  'ayarlar/kullanici-tanimlari': { aciklama: 'Kullanıcı kartları; rol, e-Belge serileri ve e-İrsaliye tasarımları.', detay: 'Kullanıcıya seri, rol ve fiş tipi + fason alt tipi kapsamında e-İrsaliye tasarımları atanır.' },
+  'ayarlar/kullanici-tanimlari': { aciklama: 'Kullanıcı kartları; rol, depolar, e-Belge serileri ve e-Belge tasarımları.', detay: 'Kullanıcıya seri, rol, depo ataması ve belge türü bazlı tasarımlar atanır. Depo ataması yapılırsa fiş ekranlarında yalnız atanan aktif depolar listelenir; biri varsayılan depo olarak seçilir. Tasarımlarda belge türü (e-İrsaliye/e-Fatura) seçilir; e-İrsaliye tasarımında fiş tipi + fason alt tipi kapsamı vardır, e-Fatura tasarımında ek kapsam yoktur. Varsayılan tasarım her belge türünde ilgili belgede otomatik seçilir.' },
   'ayarlar/rol-yonetimi': { aciklama: 'Rol ve ekran izinleri.' },
   'ayarlar/sirket-tanimlari': { aciklama: 'Şirket bilgileri; ünvan, adres, IBAN ve web.', detay: 'Adres satırlarındaki İl ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; il seçilmeden ilçe seçilemez.' },
   'ayarlar/log-takibi': { aciklama: 'Audit log görüntüleme; tablo, tarih ve kullanıcı filtreleri.' },
@@ -422,8 +427,9 @@ const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
       { ad: 'Cari Hesap Kodu', anahtar: 'cariHesapKodu', tip: 'select', neYapar: 'Kullanıcıya bağlı cari hesap.' },
       { ad: 'Kasa Kodu', anahtar: 'kasaKodu', tip: 'select', neYapar: 'Varsayılan kasa.' },
       { ad: 'POS Terminali', anahtar: 'posTerminalId', tip: 'select', neYapar: 'Kullanıcının POS kasa noktası.' },
+      { ad: 'Kullanıcı Depoları', anahtar: 'depolar', tip: 'grid-kolonu', neYapar: 'Kullanıcının fiş ekranlarında görebileceği depolar ve varsayılan depo seçimi; boşsa tüm aktif depolar listelenir.' },
       { ad: 'e-Belge Serileri', anahtar: 'seriler', tip: 'grid-kolonu', neYapar: 'e-Fatura/e-İrsaliye numara serileri.' },
-      { ad: 'e-İrsaliye Tasarımları', anahtar: 'tasarimlar', tip: 'grid-kolonu', neYapar: 'Fiş tipi ve fason alt tipi kapsamında XSLT tasarımları; varsayılan seçimi.' },
+      { ad: 'e-Belge Tasarımları', anahtar: 'tasarimlar', tip: 'grid-kolonu', neYapar: 'Belge türü (e-İrsaliye/e-Fatura) ve XSLT tasarımları; e-İrsaliyede fiş tipi + fason alt tipi kapsamı, varsayılan seçimi.' },
     ],
     butonlar: [
       { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni kullanıcı kartı açar.' },

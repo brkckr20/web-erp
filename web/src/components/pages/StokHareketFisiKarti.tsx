@@ -446,9 +446,13 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
         const varsayilan = tasarimlar.find((t) => t.varsayilan) ?? tasarimlar[0]
         if (varsayilan) {
           setEIrsaliye((prev) => (prev.xsltDosyaAdi ? prev : { ...prev, xsltDosyaAdi: varsayilan.xsltDosyaAdi }))
-          // Varsayılan tasarım otomatik dolar; kullanıcı değişikliği sayılmaz.
-          temizle()
         }
+        const varsayilanDepoKod = (k.depolar ?? []).find((d) => d.varsayilan && d.depo?.durum)?.depo?.kod
+        if (varsayilanDepoKod) {
+          setDepoKod((prev) => prev || varsayilanDepoKod)
+        }
+        // Varsayılan tasarım/depo otomatik dolar; kullanıcı değişikliği sayılmaz.
+        if (varsayilan || varsayilanDepoKod) temizle()
       })
       .catch(() => {
         /* tasarım yoksa boş kalır; kullanıcı elle yazar */

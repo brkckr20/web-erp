@@ -38,8 +38,14 @@ export interface Depo {
 export type CreateDepo = Omit<Depo, 'id'>
 export type UpdateDepo = Partial<CreateDepo>
 
+export interface AtananDepolar {
+  depolar: Depo[]
+  varsayilanDepoKod: string | null
+}
+
 export const depoApi = {
   list: () => api.get<Depo[]>('/depo'),
+  atananlar: () => api.get<AtananDepolar>('/depo/atananlar'),
   getById: (id: number) => api.get<Depo>(`/depo/${id}`),
   getByKod: (kod: string) => api.get<Depo>(`/depo/by-kod/${encodeURIComponent(kod)}`),
   create: (dto: CreateDepo) => api.post<Depo>('/depo', dto),

@@ -721,11 +721,15 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             (a.sira ?? 0) - (b.sira ?? 0) ||
             a.ad.localeCompare(b.ad, 'tr'),
         )[0]
+        const varsayilanDepoKod = (k.depolar ?? []).find((d) => d.varsayilan && d.depo?.durum)?.depo?.kod
         if (secili) {
           setEIrsaliye((prev) => (prev.xsltDosyaAdi ? prev : { ...prev, xsltDosyaAdi: secili.xsltDosyaAdi }))
-          // Varsayılan tasarım otomatik dolar; kullanıcı değişikliği sayılmaz.
-          temizle()
         }
+        if (varsayilanDepoKod) {
+          setDepoKod((prev) => prev || varsayilanDepoKod)
+        }
+        // Varsayılan tasarım/depo otomatik dolar; kullanıcı değişikliği sayılmaz.
+        if (secili || varsayilanDepoKod) temizle()
       })
       .catch(() => {})
     return () => {

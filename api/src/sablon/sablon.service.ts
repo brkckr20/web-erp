@@ -310,8 +310,12 @@ export class SablonService {
   }
 
   private bindEach(tpl: string, sorguSonuclari: Record<string, any[]>, kapsam: any[], barkodImg = new Map<string, string>()): string {
-    const acilis = /\{\{#each\s+(\w+)\}\}/g
-    const eslesme = acilis.exec(tpl)
+    const acilisEach = /\{\{#each\s+(\w+)((?:\s+\w+=(?:"[^"]*"|[^\s}]+))*)\s*\}\}/g
+    const acilisVarsa = /\{\{#varsa\s+(\w+)((?:\s+\w+=(?:"[^"]*"|[^\s}]+))*)\s*\}\}/g
+    const eachEslesme = acilisEach.exec(tpl)
+    const varsaEslesme = acilisVarsa.exec(tpl)
+    const eslesme =
+      eachEslesme && (!varsaEslesme || eachEslesme.index <= varsaEslesme.index) ? eachEslesme : varsaEslesme
     if (!eslesme) {
       // each yok: önce matris/kesim etiketleri, sonra kapsam doluysa yalın {{kolon}} çözülür
       const matrisli = this.bindMatris(tpl, sorguSonuclari)
@@ -350,11 +354,58 @@ export class SablonService {
       })
     }
 
+    const blokTipi = eachEslesme && eslesme === eachEslesme ? 'each' : 'varsa'
     const blokAdi = eslesme[1]
+    // Opsiyonel parametreler: filtre=<kolon> (kapsamdaki değere göre iç sorguyu süzer)
+    const params: Record<string, string> = {}
+    const paramRegex = /(\w+)=("[^"]*"|[^\s}]+)/g
+    let pm: RegExpExecArray | null
+    while ((pm = paramRegex.exec(eslesme[2] ?? '')) !== null) {
+      params[pm[1]] = pm[2].replace(/^"|"$/g, '')
+    }
+    const filtreKolon = params['filtre']
+    let filtreDeger: any = null
+    if (filtreKolon) {
+      for (let i = kapsam.length - 1; i >= 0; i--) {
+        if (kapsam[i][filtreKolon] != null) {
+          filtreDeger = kapsam[i][filtreKolon]
+          break
+        }
+      }
+    }
     const blokBaslangic = eslesme.index + eslesme[0].length
+
+    if (blokTipi === 'varsa') {
+      // Koşullu blok: filtreli (veya filtresiz) sorgu satırı varsa içerik bir kez basılır, yoksa tamamen atlanır.
+      let derinlik = 1
+      const tarama = /\{\{#varsa\s+\w+(?:\s+\w+=(?:"[^"]*"|[^\s}]+))*\s*\}\}|\{\{\/varsa\}\}/g
+      tarama.lastIndex = blokBaslangic
+      let blokBitis = -1
+      let taramaEslesme: RegExpExecArray | null
+      while ((taramaEslesme = tarama.exec(tpl)) !== null) {
+        if (taramaEslesme[0].startsWith('{{#varsa')) derinlik++
+        else derinlik--
+        if (derinlik === 0) {
+          blokBitis = taramaEslesme.index
+          break
+        }
+      }
+      if (blokBitis === -1) return tpl
+      const on = tpl.slice(0, eslesme.index)
+      const ic = tpl.slice(blokBaslangic, blokBitis)
+      const son = tpl.slice(blokBitis + '{{/varsa}}'.length)
+      const tumSatirlar = sorguSonuclari[blokAdi] || []
+      const satirlar =
+        filtreKolon && filtreDeger != null
+          ? tumSatirlar.filter((r: any) => String(r[filtreKolon]) === String(filtreDeger))
+          : tumSatirlar
+      const govde = satirlar.length > 0 ? this.bindEach(ic, sorguSonuclari, kapsam, barkodImg) : ''
+      return this.bindEach(on, sorguSonuclari, kapsam, barkodImg) + govde + this.bindEach(son, sorguSonuclari, kapsam, barkodImg)
+    }
+
     // Dengeli kapama: iç içe each'leri sayarak eşleşen {{/each}} bulunur
     let derinlik = 1
-    const tarama = /\{\{#each\s+\w+\}\}|\{\{\/each\}\}/g
+    const tarama = /\{\{#each\s+\w+(?:\s+\w+=(?:"[^"]*"|[^\s}]+))*\s*\}\}|\{\{\/each\}\}/g
     tarama.lastIndex = blokBaslangic
     let blokBitis = -1
     let taramaEslesme: RegExpExecArray | null
@@ -371,7 +422,11 @@ export class SablonService {
     const on = tpl.slice(0, eslesme.index)
     const ic = tpl.slice(blokBaslangic, blokBitis)
     const son = tpl.slice(blokBitis + '{{/each}}'.length)
-    const satirlar = sorguSonuclari[blokAdi] || []
+    const tumSatirlar = sorguSonuclari[blokAdi] || []
+    const satirlar =
+      filtreKolon && filtreDeger != null
+        ? tumSatirlar.filter((r: any) => String(r[filtreKolon]) === String(filtreDeger))
+        : tumSatirlar
     const genisletilmis = satirlar
       .map((satir: any) => this.bindEach(ic, sorguSonuclari, [...kapsam, satir], barkodImg))
       .join('')

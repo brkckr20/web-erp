@@ -17,7 +17,7 @@ export default function SearchableDepoSelect(props: SearchableDepoSelectProps) {
       {...props}
       searchLabel={(d) => `${d.kod} - ${d.ad}`}
       fetchList={async () =>
-        (await depoApi.list()).map((d) => ({ id: d.id, kod: d.kod, ad: d.ad } as Depo))
+        (await depoApi.atananlar()).depolar.map((d) => ({ id: d.id, kod: d.kod, ad: d.ad } as Depo))
       }
     />
   )

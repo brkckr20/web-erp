@@ -30,6 +30,11 @@ export class RaporController {
     return this.raporService.malzemeStokEkstresi(malzemeKod);
   }
 
+  @Get('barkod-raporu')
+  barkodRaporu() {
+    return this.raporService.barkodRaporu();
+  }
+
   @Get('barkod-ekstresi/:barkod')
   barkodEkstresi(@Param('barkod') barkod: string) {
     return this.raporService.barkodEkstresi(barkod);

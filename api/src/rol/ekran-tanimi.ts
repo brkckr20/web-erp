@@ -83,6 +83,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
       { key: 'iplik-planlama', ad: 'İplik Planlama' },
       { key: 'aksesuar-planlama', ad: 'Aksesuar Planlama' },
       { key: 'kumas-tedarik-raporu', ad: 'Kumaş Tedarik Raporu' },
+      { key: 'barkod-raporu', ad: 'Barkod Raporu' },
     ],
   },
   {

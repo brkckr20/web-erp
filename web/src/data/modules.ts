@@ -154,6 +154,7 @@ export const modules: Module[] = [
         title: 'Raporlar',
         items: [
           { key: 'kumas-tedarik-raporu', label: 'Kumaş Tedarik Raporu' },
+          { key: 'barkod-raporu', label: 'Barkod Raporu' },
         ],
       },
     ],

@@ -15,6 +15,7 @@ export interface KullaniciTasarim {
   kullaniciId?: number
   ad: string
   xsltDosyaAdi: string
+  belgeTuru?: string | null
   irsaliyeTipi?: string | null
   fasonTipiId?: number | null
   varsayilan: boolean
@@ -24,6 +25,12 @@ export interface KullaniciTasarim {
 
 export interface KullaniciRol {
   rol: { id: number; ad: string; aktif: boolean }
+}
+
+export interface KullaniciDepo {
+  depoId: number
+  varsayilan: boolean
+  depo?: { id: number; kod: string; ad: string; durum: boolean }
 }
 
 export interface Kullanici {
@@ -50,6 +57,7 @@ export interface Kullanici {
   hizmetSunucusu: boolean
   seriler?: KullaniciSeri[]
   tasarimlar?: KullaniciTasarim[]
+  depolar?: KullaniciDepo[]
   roller?: KullaniciRol[]
   rolIdler?: number[]
 }

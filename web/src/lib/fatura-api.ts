@@ -47,6 +47,11 @@ export interface Fatura {
   kalemler?: FaturaKalem[]
   irsaliyeler?: { id: number; irsaliyeTipi: string; irsaliyeNo: string | null }[]
   muhasebeFis?: FaturaMuhasebeFis | null
+  eFaturaDurum?: string | null
+  ettnNo?: string | null
+  eFaturaNo?: string | null
+  eFaturaTuru?: string | null
+  xsltDosyaAdi?: string | null
 }
 
 export interface FaturaKalem {

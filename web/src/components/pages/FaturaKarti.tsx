@@ -1,13 +1,13 @@
 'use client'
 
-import { Input, DatePicker, Select, Button, App, Spin, Modal, Checkbox, Popconfirm, Tooltip, Popover, Dropdown, Tag } from 'antd'
+import { Input, DatePicker, Select, Button, App, Spin, Modal, Checkbox, Popconfirm, Tooltip, Popover, Dropdown, Tag, Tabs } from 'antd'
 import type { MenuProps } from 'antd'
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { AgGridReact } from 'ag-grid-react'
 import { ModuleRegistry, AllCommunityModule, themeQuartz } from 'ag-grid-community'
 import type { ColDef, GridApi, CellFocusedEvent } from 'ag-grid-community'
 import dayjs from 'dayjs'
-import { PlusOutlined, DeleteOutlined, SettingOutlined, SearchOutlined, LinkOutlined, SwapOutlined } from '@ant-design/icons'
+import { PlusOutlined, DeleteOutlined, SettingOutlined, SearchOutlined, LinkOutlined, SwapOutlined, FileTextOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
 import SearchableDepoSelect from '@/components/shared/SearchableDepoSelect'
@@ -30,6 +30,9 @@ import { applyKolonDurumu } from '@/lib/kolon-durumu'
 import { useKirli } from '@/lib/kirli'
 import { useAuth } from '@/context/AuthContext'
 import RaporSecimModal from '@/components/shared/RaporSecimModal'
+import { eFaturaApi } from '@/lib/e-fatura-api'
+import EFaturaOnizlemeModal from './EFaturaOnizlemeModal'
+import { hataMetni } from '@/lib/hata'
 import { faturaTipiLabelMap } from './FaturaListesi'
 
 ModuleRegistry.registerModules([AllCommunityModule])
@@ -249,6 +252,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   const faturaTipiLabel = faturaTipiLabelMap[faturaTipi] || faturaTipi
   const satinalmaFaturasi = SATINALMA_FATURA_TIPLERI.has(faturaTipi)
   const kurFarkiFaturasi = KUR_FARKI_TIPLERI.has(faturaTipi)
+  const eFaturaDestekli = faturaTipi === '120' || faturaTipi === '121'
   const alinanKurFarki = faturaTipi === '107'
   const [localId, setLocalId] = useState<number | undefined>(propId)
   const id = localId
@@ -267,11 +271,18 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   const [bagliIrsaliyeler, setBagliIrsaliyeler] = useState<{ id: number; irsaliyeTipi: string; irsaliyeNo: string | null }[]>([])
   const [muhasebeFis, setMuhasebeFis] = useState<Fatura['muhasebeFis'] | null>(null)
   const [muhasebeModal, setMuhasebeModal] = useState<Fatura['muhasebeFis'] | null>(null)
+  const [eFatura, setEFatura] = useState({
+    durum: '',
+    ettnNo: '',
+    eFaturaNo: '',
+    eFaturaTuru: '',
+    xsltDosyaAdi: '',
+  })
+  const [eFaturaModalOpen, setEFaturaModalOpen] = useState(false)
   const [aciklama, setAciklama] = useState('')
   const [yetkili, setYetkili] = useState('')
   const [dovizCinsi, setDovizCinsi] = useState('TL')
   const [dovizKuru, setDovizKuru] = useState(0)
-  const [kurTarihi, setKurTarihi] = useState<dayjs.Dayjs | null>(null)
   const [dovizler, setDovizler] = useState<Doviz[]>([])
   const [verilenHizmetler, setVerilenHizmetler] = useState<VerilenHizmet[]>([])
   const [kaynakFaturaId, setKaynakFaturaId] = useState<number | null>(null)
@@ -303,7 +314,6 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     kalemler,
     dovizCinsi,
     dovizKuru,
-    kurTarihi,
     kaynakFaturaId,
   ])
 
@@ -331,7 +341,6 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           setMasrafYeri(f.masrafYeri ?? '')
           setDovizCinsi(f.dovizCinsi || 'TL')
           setDovizKuru(Number(f.dovizKuru) || 0)
-          setKurTarihi(f.kurTarihi ? dayjs(f.kurTarihi) : null)
           setKaynakFaturaId(f.kaynakFaturaId ?? null)
           if (f.kaynakFaturaId) {
             setKaynakFatura(f.kaynakFatura ? ({ ...(f.kaynakFatura as any) } as Fatura) : null)
@@ -345,6 +354,13 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           setDepoKod(f.depo?.kod ?? '')
           setBagliIrsaliyeler(f.irsaliyeler ?? [])
           setMuhasebeFis(f.muhasebeFis ?? null)
+          setEFatura({
+            durum: f.eFaturaDurum ?? '',
+            ettnNo: f.ettnNo ?? '',
+            eFaturaNo: f.eFaturaNo ?? '',
+            eFaturaTuru: f.eFaturaTuru ?? '',
+            xsltDosyaAdi: f.xsltDosyaAdi ?? '',
+          })
           const rows: KalemRow[] = (f.kalemler ?? []).map((k) => ({
             key: Math.random().toString(36).slice(2),
             irsaliyeKalemId: k.irsaliyeKalemId ?? null,
@@ -387,6 +403,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     } else {
       setMuhasebeFis(null)
       setBagliIrsaliyeler([])
+      setEFatura({ durum: '', ettnNo: '', eFaturaNo: '', eFaturaTuru: '', xsltDosyaAdi: '' })
       faturaApi
         .nextFaturaNo(faturaTipi)
         .then((res) => setFaturaNo(res.faturaNo))
@@ -420,6 +437,23 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     dovizApi.list().then((list) => setDovizler(list.filter((d) => d.kullanimda))).catch(() => setDovizler([]))
     verilenHizmetApi.list().then((list) => setVerilenHizmetler(list.filter((v) => v.kullanimda))).catch(() => setVerilenHizmetler([]))
   }, [])
+
+  useEffect(() => {
+    if (propId || !kullanici?.id) return
+    let active = true
+    depoApi
+      .atananlar()
+      .then((res) => {
+        if (!active || !res.varsayilanDepoKod) return
+        const kod = res.varsayilanDepoKod
+        setDepoKod((prev) => prev || kod)
+        temizle()
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [propId, kullanici?.id, temizle])
 
   useEffect(() => {
     if (!kurFarkiFaturasi) return
@@ -579,7 +613,6 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     setKaynakFatura(tam)
     setCariKod(tam.cariHesap?.kod ?? '')
     setDovizCinsi(tam.dovizCinsi ?? 'TL')
-    setKurTarihi(tam.faturaTarihi ? dayjs(tam.faturaTarihi) : faturaTarihi)
     const kur = await kurGetir(tam.dovizCinsi ?? '', tam.faturaTarihi ? dayjs(tam.faturaTarihi) : faturaTarihi, alinanKurFarki ? 'satis' : 'alis')
     setDovizKuru(kur ?? 0)
   }
@@ -885,9 +918,6 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
         dovizKuru: kurFarkiFaturasi
           ? dovizKuru
           : (TL_KODLARI.has((dovizCinsi || '').toUpperCase()) ? null : (dovizKuru || null)),
-        kurTarihi: kurFarkiFaturasi
-          ? (kurTarihi ? kurTarihi.format('YYYY-MM-DD') : null)
-          : (TL_KODLARI.has((dovizCinsi || '').toUpperCase()) ? null : (kurTarihi ? kurTarihi.format('YYYY-MM-DD') : null)),
         kaynakFaturaId: kurFarkiFaturasi ? kaynakFaturaId : null,
       }
       const kalemPayload = gecerliKalemler.map((k) => ({
@@ -1255,6 +1285,14 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
       ),
     },
     {
+      headerName: 'Kur', colId: 'kur', width: 90, type: 'rightAligned',
+      valueGetter: () => (dovizliFatura ? Number(dovizKuru) || 0 : 0),
+      valueFormatter: (p) =>
+        Number(p.value) > 0
+          ? new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(Number(p.value))
+          : '-',
+    },
+    {
       headerName: 'KDV D/H', field: 'kdvDahil', width: 90, cellClass: '!p-0',
       cellRenderer: (p: { data: KalemRow }) => (
         <Select
@@ -1319,7 +1357,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
         />
       ),
     },
-  ], [faturaTipi])
+  ], [faturaTipi, dovizliFatura, dovizKuru])
 
   const focusNextCell = (currentColId: string, rowIndex: number) => {
     const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'irsaliyeNo' && f !== 'satirTutari')
@@ -1453,12 +1491,202 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     setKolonChooserOpen(false)
   }, [persistKolonlar, message])
 
+  const eFaturaDurumUygula = (p: Awaited<ReturnType<typeof eFaturaApi.get>>) => {
+    setEFatura((prev) => ({
+      ...prev,
+      durum: p.eFatura.durum ?? '',
+      ettnNo: p.eFatura.ettnNo ?? '',
+      eFaturaNo: p.eFatura.eFaturaNo ?? '',
+      eFaturaTuru: p.eFatura.eFaturaTuru ?? '',
+      xsltDosyaAdi: p.eFatura.xsltDosyaAdi ?? prev.xsltDosyaAdi,
+    }))
+  }
+
+  const eFaturaTazele = () => {
+    if (!id) return
+    eFaturaApi
+      .get(id)
+      .then(eFaturaDurumUygula)
+      .catch(() => {})
+  }
+
+  // e-Fatura işlemleri sunucudaki kayıtlı fatura üzerinden çalışır; karttaki
+  // durum/no alanları işlem sonrası tazelenir (e-İrsaliye akışıyla aynı).
+  const eFaturaAc = async () => {
+    if (!id) {
+      message.warning('Önce faturayı kaydedin')
+      return
+    }
+    if (kirli) {
+      message.warning('Faturada kaydedilmemiş değişiklikler var, önce kaydedin')
+      return
+    }
+    const iptalMi = eFatura.durum === 'İptal'
+    if (eFatura.eFaturaNo && !iptalMi && eFatura.durum === 'Dosya Gönderildi') {
+      message.warning('Gönderilmiş e-Fatura yeniden oluşturulamaz; belgenin içeriği değiştirilemez')
+      return
+    }
+    const yeniden = !!eFatura.eFaturaNo && !iptalMi
+    try {
+      const p = await eFaturaApi.olustur(id, yeniden ? { yenile: true } : undefined)
+      eFaturaDurumUygula(p)
+      setEFaturaModalOpen(true)
+    } catch (err: unknown) {
+      message.error(hataMetni(err, 'e-Fatura oluşturulamadı'))
+    }
+  }
+
+  const eFaturaGoruntule = () => {
+    if (!id) return
+    if (!eFatura.eFaturaNo || eFatura.durum === 'İptal') {
+      message.warning('Görüntülenecek e-Fatura yok')
+      return
+    }
+    if (kirli) {
+      message.warning('Faturada kaydedilmemiş değişiklikler var, önce kaydedin')
+      return
+    }
+    setEFaturaModalOpen(true)
+  }
+
+  const eFaturaToolbarAc = () => {
+    if (!eFatura.eFaturaNo || eFatura.durum === 'İptal') eFaturaAc()
+    else eFaturaGoruntule()
+  }
+
+  const eFaturaGonder = () => {
+    if (!id) return
+    if (!eFatura.eFaturaNo) {
+      message.warning('Önce e-Fatura oluşturmalısınız')
+      return
+    }
+    if (eFatura.durum === 'İptal') {
+      message.warning('İptal edilmiş e-Fatura gönderilemez; önce yeniden oluşturun')
+      return
+    }
+    const no = eFatura.eFaturaNo
+    modal.confirm({
+      title: 'e-Fatura Gönder',
+      content: `${no} numaralı e-Fatura gönderilsin mi? (simülasyon)`,
+      okText: 'Gönder',
+      cancelText: 'Vazgeç',
+      onOk: async () => {
+        try {
+          const p = await eFaturaApi.gonder(id)
+          eFaturaDurumUygula(p)
+          message.success('e-Fatura gönderildi (simülasyon)')
+        } catch (e) {
+          message.error(hataMetni(e))
+        }
+      },
+    })
+  }
+
+  const eFaturaIptal = () => {
+    if (!id) return
+    if (!eFatura.eFaturaNo) {
+      message.warning('Bu faturada iptal edilecek e-Fatura yok')
+      return
+    }
+    if (eFatura.durum !== 'Dosya Oluşturuldu' && eFatura.durum !== 'Dosya Gönderildi') {
+      message.warning('e-Fatura bu durumda iptal edilemez')
+      return
+    }
+    const no = eFatura.eFaturaNo
+    modal.confirm({
+      title: 'e-Faturayı Boşa Düşür',
+      content: `${no} numaralı e-Fatura iptal edilecek. Belge "İptal" durumunda kalır; yeniden oluşturulursa yeni belge no ve ETTN alınır. Devam?`,
+      okText: 'İptal Et',
+      okButtonProps: { danger: true },
+      cancelText: 'Vazgeç',
+      onOk: async () => {
+        try {
+          const p = await eFaturaApi.iptal(id)
+          eFaturaDurumUygula(p)
+          message.success('e-Fatura iptal edildi')
+        } catch (e) {
+          message.error(hataMetni(e))
+        }
+      },
+    })
+  }
+
+  const eFaturaBelgeNoSifirla = () => {
+    if (!id) return
+    if (!eFatura.eFaturaNo) {
+      message.warning('Bu faturada sıfırlanacak e-Fatura yok')
+      return
+    }
+    if (eFatura.durum !== 'Dosya Oluşturuldu') {
+      message.warning('Yalnızca gönderilmemiş belgenin numarası sıfırlanabilir')
+      return
+    }
+    const no = eFatura.eFaturaNo
+    modal.confirm({
+      title: 'Belge No Sıfırla',
+      content: `${no} numaralı gönderilmemiş belge iptal edilecek ve sayaç 1 geri alınacak; numara bir sonraki e-Fatura'da kullanılacak. Bu numaradan sonra belge varsa işlem yapılamaz. Devam?`,
+      okText: 'Sıfırla',
+      okButtonProps: { danger: true },
+      cancelText: 'Vazgeç',
+      onOk: async () => {
+        try {
+          const p = await eFaturaApi.belgeNoSifirla(id)
+          eFaturaDurumUygula(p)
+          message.success('Belge no sıfırlandı; numara sayaçtan geri alındı')
+        } catch (e) {
+          message.error(hataMetni(e))
+        }
+      },
+    })
+  }
+
+  const eFaturaMenuItems: NonNullable<MenuProps['items']> = [
+    {
+      key: 'e-fatura-goruntule',
+      label: 'e-Fatura Görüntüle',
+      disabled: !eFatura.eFaturaNo || eFatura.durum === 'İptal',
+      onClick: eFaturaGoruntule,
+    },
+    {
+      key: 'e-fatura-olustur',
+      label: eFatura.eFaturaNo && eFatura.durum !== 'İptal' ? 'Yeniden Oluştur' : 'e-Fatura Oluştur',
+      onClick: eFaturaAc,
+    },
+    {
+      key: 'e-fatura-gonder',
+      label: 'Gönder',
+      disabled: !eFatura.eFaturaNo || eFatura.durum === 'Dosya Gönderildi' || eFatura.durum === 'İptal',
+      onClick: eFaturaGonder,
+    },
+    {
+      key: 'e-fatura-belge-no-sifirla',
+      label: 'Belge No Sıfırla',
+      disabled: !eFatura.eFaturaNo || eFatura.durum !== 'Dosya Oluşturuldu',
+      onClick: eFaturaBelgeNoSifirla,
+    },
+    {
+      key: 'e-fatura-iptal',
+      label: 'Boşa Düşür (İptal)',
+      danger: true,
+      disabled: !eFatura.eFaturaNo || eFatura.durum === 'İptal',
+      onClick: eFaturaIptal,
+    },
+  ]
+
   const contextMenuItems: MenuProps['items'] = [
     { key: 'save-columns', label: 'Kolon Durumu Kaydet', onClick: saveKolonlar },
     ...(kurFarkiFaturasi ? [] : [
       { key: 'satir-ekle', label: 'Satır Ekle', icon: <PlusOutlined />, onClick: addKalem },
       { key: 'irsaliye-ekle', label: 'İrsaliye Ekle...', icon: <LinkOutlined />, onClick: openIrsaliyeModal },
     ] as NonNullable<MenuProps['items']>),
+    ...(eFaturaDestekli && id
+      ? [{
+          key: 'e-fatura-islemleri',
+          label: 'e-Fatura İşlemleri',
+          icon: <FileTextOutlined />,
+          children: eFaturaMenuItems,
+        }]
+      : []),
     ...(cariKod && ['11', '22'].includes(faturaTipi)
       ? [{ key: 'hizmet-gelen', label: 'Üretim İşçilik Gelen Fişi Oluştur', onClick: openHizmetAdaylari }]
       : []),
@@ -1524,10 +1752,28 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                 onClick: handleKurFarkiOlustur,
                 hidden: !kurFarkiOlusturabilir,
               },
+              {
+                key: 'e-fatura',
+                label: 'e-Fatura',
+                icon: <FileTextOutlined />,
+                onClick: eFaturaToolbarAc,
+                hidden: !eFaturaDestekli,
+                disabled: !id,
+              },
             ]}
           />
         </div>
-        <div className="!flex-1 !min-h-0 !flex !flex-col">
+        <Tabs
+          defaultActiveKey="genel"
+          size="small"
+          tabBarGutter={2}
+          className={`!flex-1 !flex !flex-col !min-h-0 !overflow-hidden [&_.ant-tabs-body-holder]:!min-h-0 [&_.ant-tabs-body-holder]:!overflow-hidden [&_.ant-tabs-body]:!h-full [&_.ant-tabs-body]:!min-h-0 [&_.ant-tabs-body]:!overflow-hidden [&_.ant-tabs-content]:!h-full [&_.ant-tabs-content]:!min-h-0 [&_.ant-tabs-content]:!overflow-hidden [&_.ant-tabs-nav]:!mb-2 [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-tab]:!text-[12px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden${eFaturaDestekli ? '' : ' [&_.ant-tabs-nav]:!hidden'}`}
+          items={[
+            {
+              key: 'genel',
+              label: 'Genel',
+              children: (
+                <div className="!flex !flex-col !h-full">
           <div className="!flex-shrink-0 !space-y-1.5">
             <div className="!flex !gap-2">
               <div className="!shrink-0 !border !border-gray-200 !rounded-sm !p-2">
@@ -1549,99 +1795,6 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                     <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Belge No</div>
                     <Input size="small" value={belgeNo} onChange={(e) => setBelgeNo(e.target.value)} className="!w-48 !text-[12px]" />
                   </div>
-                  {!kurFarkiFaturasi && (
-                    <div className="!flex !items-center !gap-3">
-                      <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Döviz Cinsi</div>
-                      <Select
-                        size="small"
-                        showSearch
-                        optionFilterProp="label"
-                        value={dovizCinsi || 'TL'}
-                        options={[
-                          { value: 'TL', label: 'TL' },
-                          ...dovizler.map((d) => ({ value: d.kod, label: `${d.kod} - ${d.ad}` })),
-                        ]}
-                        onChange={async (val) => {
-                          setDovizCinsi(val)
-                          if (TL_KODLARI.has((val || '').toUpperCase())) {
-                            setDovizKuru(0)
-                            setKurTarihi(null)
-                          } else {
-                            setKurTarihi(faturaTarihi)
-                            const kur = await kurGetir(val, faturaTarihi)
-                            if (kur) setDovizKuru(kur)
-                          }
-                        }}
-                        className="!w-48 !text-[12px]"
-                      />
-                    </div>
-                  )}
-                  {!kurFarkiFaturasi && dovizliFatura && (
-                    <>
-                      <div className="!flex !items-center !gap-3">
-                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur</div>
-                        <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
-                      </div>
-                      <div className="!flex !items-center !gap-3">
-                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur Tarihi</div>
-                        <DatePicker
-                          size="small"
-                          value={kurTarihi}
-                          onChange={async (d) => {
-                            setKurTarihi(d)
-                            if (d) {
-                              const kur = await kurGetir(dovizCinsi, d)
-                              if (kur) setDovizKuru(kur)
-                            }
-                          }}
-                          format="DD.MM.YYYY"
-                          className="!w-48 !text-[12px]"
-                        />
-                      </div>
-                    </>
-                  )}
-                  {kurFarkiFaturasi && (
-                    <>
-                      <div className="!flex !items-center !gap-3">
-                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Döviz Cinsi</div>
-                        <Input size="small" value={kaynakFatura?.dovizCinsi ?? dovizCinsi} readOnly className="!w-48 !text-[12px]" />
-                      </div>
-                      <div className="!flex !items-center !gap-3">
-                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kaynak Kur</div>
-                        <Input size="small" value={formatTR(Number(kaynakFatura?.dovizKuru ?? 0))} readOnly className="!w-48 !text-[12px]" />
-                      </div>
-                      <div className="!flex !items-center !gap-3">
-                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Yeni Kur</div>
-                        <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
-                      </div>
-                      <div className="!flex !items-center !gap-3">
-                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur Tarihi</div>
-                        <DatePicker
-                          size="small"
-                          value={kurTarihi}
-                          onChange={async (d) => {
-                            setKurTarihi(d)
-                            if (d && kaynakFatura) {
-                              const kur = await kurGetir(kaynakFatura.dovizCinsi ?? '', d, alinanKurFarki ? 'satis' : 'alis')
-                              if (kur) setDovizKuru(kur)
-                            }
-                          }}
-                          format="DD.MM.YYYY"
-                          className="!w-48 !text-[12px]"
-                        />
-                      </div>
-                      {kurFarkiOzet && (
-                        <div className="!flex !items-center !gap-3">
-                          <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur Farkı</div>
-                          <div className={`!text-[12px] ${kurFarkiOzet.farkMatrah <= 0 ? '!text-red-600 !font-semibold' : '!text-[#333]'}`}>
-                            {kurFarkiOzet.farkMatrah <= 0
-                              ? 'Negatif/sıfır fark — iade faturası kullanılmalıdır'
-                              : `Matrah: ${formatTR(Math.round(kurFarkiOzet.farkMatrah * 100) / 100)} ${kaynakFatura?.dovizCinsi ?? ''} · KDV: ${formatTR(Math.round(kurFarkiOzet.kdv * 100) / 100)} · Toplam: ${formatTR(Math.round(kurFarkiOzet.brut * 100) / 100)} TL`}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
                   <div className="!flex !items-center !gap-3">
                     <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Açıklama</div>
                     <Input size="small" value={aciklama} onChange={(e) => setAciklama(e.target.value)} className="!w-48 !text-[12px]" />
@@ -1671,7 +1824,8 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                 </div>
               </div>
 
-              <div className="!flex-1 !border !border-gray-200 !rounded-sm !p-2">
+              <div className="!flex-1 !flex !flex-col !gap-1.5">
+              <div className="!border !border-gray-200 !rounded-sm !p-2">
                 <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Cari Hesap Bilgileri</div>
                 <div className="!space-y-0.5">
                   {kurFarkiFaturasi ? (
@@ -1705,6 +1859,70 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                     <Input size="small" value={yetkili} onChange={(e) => setYetkili(e.target.value)} className="!w-48 !text-[11px]" />
                   </div>
                 </div>
+              </div>
+
+              <div className="!shrink-0 !border !border-gray-200 !rounded-sm !p-2">
+                <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Döviz Bilgileri</div>
+                <div className="!space-y-0.5">
+                  {!kurFarkiFaturasi && (
+                    <div className="!flex !items-center !gap-3">
+                      <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Döviz Cinsi</div>
+                      <Select
+                        size="small"
+                        showSearch
+                        optionFilterProp="label"
+                        value={dovizCinsi || 'TL'}
+                        options={[
+                          { value: 'TL', label: 'TL' },
+                          ...dovizler.map((d) => ({ value: d.kod, label: `${d.kod} - ${d.ad}` })),
+                        ]}
+                        onChange={async (val) => {
+                          setDovizCinsi(val)
+                          if (TL_KODLARI.has((val || '').toUpperCase())) {
+                            setDovizKuru(0)
+                          } else {
+                            const kur = await kurGetir(val, faturaTarihi)
+                            if (kur) setDovizKuru(kur)
+                          }
+                        }}
+                        className="!w-48 !text-[12px]"
+                      />
+                    </div>
+                  )}
+                  {!kurFarkiFaturasi && dovizliFatura && (
+                    <div className="!flex !items-center !gap-3">
+                      <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur</div>
+                      <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
+                    </div>
+                  )}
+                  {kurFarkiFaturasi && (
+                    <>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Döviz Cinsi</div>
+                        <Input size="small" value={kaynakFatura?.dovizCinsi ?? dovizCinsi} readOnly className="!w-48 !text-[12px]" />
+                      </div>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kaynak Kur</div>
+                        <Input size="small" value={formatTR(Number(kaynakFatura?.dovizKuru ?? 0))} readOnly className="!w-48 !text-[12px]" />
+                      </div>
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Yeni Kur</div>
+                        <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
+                      </div>
+                      {kurFarkiOzet && (
+                        <div className="!flex !items-center !gap-3">
+                          <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur Farkı</div>
+                          <div className={`!text-[12px] ${kurFarkiOzet.farkMatrah <= 0 ? '!text-red-600 !font-semibold' : '!text-[#333]'}`}>
+                            {kurFarkiOzet.farkMatrah <= 0
+                              ? 'Negatif/sıfır fark — iade faturası kullanılmalıdır'
+                              : `Matrah: ${formatTR(Math.round(kurFarkiOzet.farkMatrah * 100) / 100)} ${kaynakFatura?.dovizCinsi ?? ''} · KDV: ${formatTR(Math.round(kurFarkiOzet.kdv * 100) / 100)} · Toplam: ${formatTR(Math.round(kurFarkiOzet.brut * 100) / 100)} TL`}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
               </div>
 
               {(bagliIrsaliyeler.length > 0 || muhasebeFis) && (
@@ -1818,7 +2036,63 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
               </div>
             </div>
           </div>
-        </div>
+                </div>
+              ),
+            },
+            ...(eFaturaDestekli
+              ? [{
+                  key: 'e-fatura',
+                  label: 'e-Fatura',
+                  children: (
+                    <div className="!h-full !overflow-auto !p-2">
+                      <div className="!flex !gap-2">
+                        <div className="!shrink-0 !border !border-gray-200 !rounded-sm !p-2">
+                          <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">e-Fatura Bilgileri</div>
+                          <div className="!space-y-0.5">
+                            <div className="!flex !items-center !gap-3">
+                              <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Durum</div>
+                              {eFatura.durum ? (
+                                <Tag
+                                  color={eFatura.durum === 'Dosya Gönderildi' ? 'green' : eFatura.durum === 'İptal' ? 'red' : 'blue'}
+                                  className="!text-[11px] !m-0"
+                                >
+                                  {eFatura.durum}
+                                </Tag>
+                              ) : (
+                                <span className="!text-[12px] !text-[#9ca3af]">-</span>
+                              )}
+                            </div>
+                            <div className="!flex !items-center !gap-3">
+                              <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Tür</div>
+                              <span className="!text-[12px]">
+                                {eFatura.eFaturaTuru === 'E_FATURA' ? 'e-Fatura' : eFatura.eFaturaTuru === 'E_ARSIV' ? 'e-Arşiv' : '-'}
+                              </span>
+                            </div>
+                            <div className="!flex !items-center !gap-3">
+                              <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Belge No</div>
+                              <Input size="small" readOnly value={eFatura.eFaturaNo} placeholder="-" className="!w-48 !text-[12px] !bg-[#f5f5f5]" />
+                            </div>
+                            <div className="!flex !items-center !gap-3">
+                              <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">ETTN No</div>
+                              <Input size="small" readOnly value={eFatura.ettnNo} placeholder="-" className="!w-72 !text-[12px] !bg-[#f5f5f5]" />
+                            </div>
+                            <div className="!flex !items-center !gap-3">
+                              <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">XSLT Dosya Adı</div>
+                              <Input size="small" readOnly value={eFatura.xsltDosyaAdi} placeholder="-" className="!w-48 !text-[12px] !bg-[#f5f5f5]" />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="!flex-1 !text-[12px] !text-[#6b7280]">
+                          Oluşturma, gönderme, belge no sıfırlama ve boşa düşürme işlemleri için satırlar üzerinde sağ tık menüsündeki <span className="!font-semibold !text-[#333]">e-Fatura İşlemleri</span> veya araç çubuğundaki <span className="!font-semibold !text-[#333]">e-Fatura</span> düğmesini kullanın.
+                        </div>
+                      </div>
+                    </div>
+                  ),
+                }]
+              : []),
+          ]}
+        />
       </div>
 
       <Modal
@@ -1943,6 +2217,14 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
         parametreler={id ? { id } : undefined}
         onCancel={() => setRaporModalAcik(false)}
       />
+      {eFaturaDestekli && (
+        <EFaturaOnizlemeModal
+          open={eFaturaModalOpen}
+          fisId={id ?? null}
+          onClose={() => setEFaturaModalOpen(false)}
+          onChanged={eFaturaTazele}
+        />
+      )}
     </Spin>
   )
 }

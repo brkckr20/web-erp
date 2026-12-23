@@ -2,10 +2,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 import { PrismaService } from '../prisma/prisma.service'
-import { CreateKullaniciDto, KullaniciSeriDto, KullaniciTasarimDto } from './dto/create-kullanici.dto'
+import { CreateKullaniciDto, KullaniciDepoDto, KullaniciSeriDto, KullaniciTasarimDto } from './dto/create-kullanici.dto'
 import { UpdateKullaniciDto } from './dto/update-kullanici.dto'
 
-const BELGE_TURLERI = ['E_IRSALIYE', 'E_ARSIV']
+const BELGE_TURLERI = ['E_IRSALIYE', 'E_ARSIV', 'E_FATURA']
+const TASARIM_BELGE_TURLERI = ['E_IRSALIYE', 'E_FATURA']
 const BCRYPT_ROUNDS = 12
 
 async function sifreHazirla(sifre?: string | null): Promise<string | undefined> {
@@ -23,14 +24,18 @@ function sifresiz<T extends { sifre?: string | null }>(k: T): Omit<T, 'sifre'> {
 
 const kullaniciInclude: Prisma.KullaniciInclude = {
   seriler: { orderBy: [{ belgeTuru: 'asc' }, { seri: 'asc' }] },
-  tasarimlar: { orderBy: [{ irsaliyeTipi: 'asc' }, { fasonTipiId: 'asc' }, { varsayilan: 'desc' }, { sira: 'asc' }, { ad: 'asc' }] },
+  tasarimlar: { orderBy: [{ belgeTuru: 'asc' }, { irsaliyeTipi: 'asc' }, { fasonTipiId: 'asc' }, { varsayilan: 'desc' }, { sira: 'asc' }, { ad: 'asc' }] },
+  depolar: {
+    orderBy: [{ varsayilan: 'desc' }, { depoId: 'asc' }],
+    include: { depo: { select: { id: true, kod: true, ad: true, durum: true } } },
+  },
   roller: { select: { rol: { select: { id: true, ad: true, aktif: true } } } },
 }
 
 function seriHazirla(s: KullaniciSeriDto) {
   const belgeTuru = String(s?.belgeTuru ?? '').trim().toUpperCase()
   if (!BELGE_TURLERI.includes(belgeTuru)) {
-    throw new BadRequestException('Belge türü E_IRSALIYE veya E_ARSIV olmalıdır')
+    throw new BadRequestException('Belge türü E_IRSALIYE, E_ARSIV veya E_FATURA olmalıdır')
   }
   const seri = String(s?.seri ?? '').trim().toUpperCase()
   if (!/^[A-Z0-9]{3}$/.test(seri)) {
@@ -45,26 +50,48 @@ function tasarimHazirla(t: KullaniciTasarimDto, sira: number) {
   if (!ad) throw new BadRequestException('Tasarım adı zorunludur')
   if (!xsltDosyaAdi) throw new BadRequestException('XSLT dosya adı zorunludur')
   if (xsltDosyaAdi.length > 200) throw new BadRequestException('XSLT dosya adı en fazla 200 karakter olabilir')
-  const irsaliyeTipi = String(t?.irsaliyeTipi ?? '').trim() || null
+  const belgeTuru = String(t?.belgeTuru ?? 'E_IRSALIYE').trim().toUpperCase()
+  if (!TASARIM_BELGE_TURLERI.includes(belgeTuru)) {
+    throw new BadRequestException('Tasarım belge türü E_IRSALIYE veya E_FATURA olmalıdır')
+  }
+  const eFatura = belgeTuru === 'E_FATURA'
+  const irsaliyeTipi = eFatura ? null : String(t?.irsaliyeTipi ?? '').trim() || null
   if (irsaliyeTipi && irsaliyeTipi.length > 10) {
     throw new BadRequestException('Fiş tipi en fazla 10 karakter olabilir')
   }
   const fasonTipiId =
-    t?.fasonTipiId != null && Number.isInteger(Number(t.fasonTipiId)) && Number(t.fasonTipiId) > 0
+    !eFatura && t?.fasonTipiId != null && Number.isInteger(Number(t.fasonTipiId)) && Number(t.fasonTipiId) > 0
       ? Number(t.fasonTipiId)
       : null
-  return { ad, xsltDosyaAdi, irsaliyeTipi, fasonTipiId, varsayilan: t?.varsayilan === true, sira, aktif: t?.aktif !== false }
+  return {
+    ad,
+    xsltDosyaAdi,
+    belgeTuru,
+    irsaliyeTipi,
+    fasonTipiId,
+    varsayilan: t?.varsayilan === true,
+    sira,
+    aktif: t?.aktif !== false,
+  }
 }
 
 function tasarimlariDogrula(tasarimlar: KullaniciTasarimDto[] | undefined) {
   if (!Array.isArray(tasarimlar)) return
-  // Varsayılan tekilliği artık (fiş tipi, fiş alt tipi) kapsamındadır.
+  // Varsayılan tekilliği belge türü + (e-İrsaliye için fiş tipi, fiş alt tipi) kapsamındadır.
   const kapsamlar = new Set<string>()
   for (const t of tasarimlar) {
     if (t?.varsayilan !== true) continue
+    const belgeTuru = String(t?.belgeTuru ?? 'E_IRSALIYE').trim().toUpperCase()
+    if (belgeTuru === 'E_FATURA') {
+      if (kapsamlar.has('E_FATURA')) {
+        throw new BadRequestException('e-Fatura için yalnızca bir tasarım varsayılan olabilir')
+      }
+      kapsamlar.add('E_FATURA')
+      continue
+    }
     const tip = String(t?.irsaliyeTipi ?? '').trim()
     const alt = t?.fasonTipiId != null ? String(t.fasonTipiId) : ''
-    const kapsam = `${tip}|${alt}`
+    const kapsam = `${belgeTuru}|${tip}|${alt}`
     if (kapsamlar.has(kapsam)) {
       throw new BadRequestException('Aynı fiş tipi ve fiş alt tipi için yalnızca bir tasarım varsayılan olabilir')
     }
@@ -127,7 +154,7 @@ export class KullaniciService {
   }
 
   async create(dto: CreateKullaniciDto) {
-    const { seriler, tasarimlar, sifre, rolIdler, ...data } = dto
+    const { seriler, tasarimlar, depolar, sifre, rolIdler, ...data } = dto
     const sifreHash = await sifreHazirla(sifre)
     tasarimlariDogrula(tasarimlar)
     const roller = await this.rolIdleriHazirla(rolIdler)
@@ -140,6 +167,7 @@ export class KullaniciService {
         })
         if (Array.isArray(seriler)) await this.serileriYaz(tx, created.id, seriler)
         if (Array.isArray(tasarimlar)) await this.tasarimlariYaz(tx, created.id, tasarimlar)
+        if (Array.isArray(depolar)) await this.depolariYaz(tx, created.id, depolar)
         await this.rolleriYaz(tx, created.id, roller)
         const kayit = await tx.kullanici.findUnique({ where: { id: created.id }, include: kullaniciInclude })
         return kayit ? sifresiz(kayit) : null
@@ -151,7 +179,7 @@ export class KullaniciService {
 
   async update(id: number, dto: UpdateKullaniciDto) {
     await this.findOne(id)
-    const { seriler, tasarimlar, sifre, rolIdler, ...data } = dto
+    const { seriler, tasarimlar, depolar, sifre, rolIdler, ...data } = dto
     const sifreHash = await sifreHazirla(sifre)
     tasarimlariDogrula(tasarimlar)
     const roller = await this.rolIdleriHazirla(rolIdler)
@@ -164,6 +192,7 @@ export class KullaniciService {
         })
         if (Array.isArray(seriler)) await this.serileriYaz(tx, id, seriler)
         if (Array.isArray(tasarimlar)) await this.tasarimlariYaz(tx, id, tasarimlar)
+        if (Array.isArray(depolar)) await this.depolariYaz(tx, id, depolar)
         if (roller) await this.rolleriYaz(tx, id, roller)
         const kayit = await tx.kullanici.findUnique({ where: { id }, include: kullaniciInclude })
         return kayit ? sifresiz(kayit) : null
@@ -220,6 +249,36 @@ export class KullaniciService {
     await tx.kullaniciTasarim.deleteMany({ where: { kullaniciId } })
     for (const data of hazir) {
       await tx.kullaniciTasarim.create({ data: { ...data, kullaniciId } })
+    }
+  }
+
+  // Kullanıcıya atanan depolar; varsayılan en fazla bir tanedir.
+  private async depolariYaz(tx: Prisma.TransactionClient, kullaniciId: number, depolar: KullaniciDepoDto[]) {
+    const hazir = depolar.map((d) => ({
+      depoId: Number(d?.depoId),
+      varsayilan: d?.varsayilan === true,
+    }))
+    const idler = hazir.map((h) => h.depoId).filter((n) => Number.isInteger(n) && n > 0)
+    if (idler.length !== hazir.length || new Set(idler).size !== idler.length) {
+      throw new BadRequestException('Geçersiz depo seçimi')
+    }
+    if (hazir.filter((h) => h.varsayilan).length > 1) {
+      throw new BadRequestException('Yalnızca bir depo varsayılan olabilir')
+    }
+    if (idler.length > 0) {
+      const gecerli = await tx.depo.findMany({
+        where: { id: { in: idler }, durum: true },
+        select: { id: true },
+      })
+      if (gecerli.length !== idler.length) {
+        throw new BadRequestException('Geçersiz veya pasif depo seçimi')
+      }
+    }
+    await tx.kullaniciDepo.deleteMany({ where: { kullaniciId } })
+    if (hazir.length > 0) {
+      await tx.kullaniciDepo.createMany({
+        data: hazir.map((h) => ({ ...h, kullaniciId })),
+      })
     }
   }
 

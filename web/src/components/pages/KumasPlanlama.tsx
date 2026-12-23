@@ -62,8 +62,10 @@ const varsayilanTahsisSecimi = (
   return secimler
 }
 
-export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, onIsEmriAc, onUretimeCikis, onHareketDetayAc }: {
+export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, onMalAlimIrsaliye, onIsEmriAc, onUretimeCikis, onHareketDetayAc }: {
   onYeniSatinalmaSiparis?: (kalemler: IrsaliyeBaslangicKalem[]) => void
+  /** Mal Alım İrsaliyesi (tip 1) açar; kalemler renkli (varyantlı) veya renksiz (ham) gelir. */
+  onMalAlimIrsaliye?: (kalemler: IrsaliyeBaslangicKalem[]) => void
   /** Fason Talimatı (202) açar; fasonId fiş alt tipi olarak gelir. */
   onFasonTalimat?: (fasonTipiId: number, kalemler: IrsaliyeBaslangicKalem[]) => void
   /** Oluşturulan iş emrini kart sekmesinde açar. */
@@ -625,6 +627,44 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
   ], [])
   const sorguMetni = arama.trim() ? ` - "${arama.trim()}"` : ''
 
+  // Açık ihtiyaç miktarından satın alma / mal alım kalemleri üretir.
+  // ham=true: varyantsız (renksiz) ve malzeme bazında kümülatif;
+  // ham=false: sipariş rengi varyant1 olarak taşınır (renkli).
+  const acikIhtiyacKalemleriOlustur = (
+    satirlar: KumasPlanlamaSatir[],
+    ham: boolean,
+    birlesik: boolean,
+  ): IrsaliyeBaslangicKalem[] => {
+    const kalemler = satirlar.map((r) => {
+      const miktar = Number(r.acikMiktar) || 0
+      const kalem: IrsaliyeBaslangicKalem = {
+        malzemeKod: r.malzemeKod,
+        malzemeAd: r.malzemeAd,
+        miktar,
+        birim: r.birim || 'mt',
+        aciklama: `${r.siparisNo}${r.modelKod ? ' - ' + r.modelKod : ''}`,
+        siparisKalemId: r.siparisKalemId ?? null,
+        tahsis: [
+          {
+            siparisKalemId: r.siparisKalemId ?? null,
+            siparisNo: r.siparisNo ?? '',
+            modelKod: r.modelKod ?? '',
+            miktar,
+          },
+        ],
+      }
+      if (!ham) {
+        kalem.varyant1RenkId = r.varyant1RenkId ?? null
+        kalem.varyant1RenkKod = r.varyant1 || null
+        kalem.varyant1RenkAd = r.varyant1Aciklama || null
+      }
+      return kalem
+    })
+    if (ham) return baslangicKalemleriKumule(kalemler)
+    if (birlesik) return baslangicKalemleriBirlestir(kalemler)
+    return kalemler
+  }
+
   const contextMenuItems: MenuProps['items'] = [
     {
       key: 'satinalma',
@@ -636,7 +676,15 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       ],
     },
     { key: 'ham-satinalma-talimat', label: 'Ham Satın Alma Siparişi Oluştur', icon: <ShoppingCartOutlined /> },
-    { key: 'mal-alim-irsaliye', label: 'Mal Alım İrsaliyesi Oluştur', icon: <InboxOutlined /> },
+    {
+      key: 'mal-alim-irsaliye',
+      label: 'Mal Alım İrsaliyesi Oluştur',
+      icon: <InboxOutlined />,
+      children: [
+        { key: 'mal-alim-irsaliye:ham', label: 'Ham Satın Alma İrsaliyesi Oluştur' },
+        { key: 'mal-alim-irsaliye:varyantli', label: 'Varyantlı Satın Alma İrsaliyesi Oluştur' },
+      ],
+    },
     {
       key: 'fason',
       label: 'Fason İşlemleri',
@@ -833,7 +881,6 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
         return
       }
       const ham = key === 'ham-satinalma-talimat'
-      let kalemler: IrsaliyeBaslangicKalem[]
       // Satın alma miktarı = AÇIK ihtiyaç (gereken - renkli - boyaGiden - hamPay).
       // Ham/renkli stokta veya boyada olan miktar tekrar siparişe dönmez.
       const satirlar = secili.filter((r) => (Number(r.acikMiktar) || 0) > 0)
@@ -841,54 +888,7 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
         message.warning('Seçili satırlarda satın alınacak açık ihtiyaç yok')
         return
       }
-      if (ham) {
-        kalemler = satirlar.map((r) => {
-          const miktar = Number(r.acikMiktar) || 0
-          const kalem: IrsaliyeBaslangicKalem = {
-            malzemeKod: r.malzemeKod,
-            malzemeAd: r.malzemeAd,
-            miktar,
-            birim: r.birim || 'mt',
-            aciklama: `${r.siparisNo}${r.modelKod ? ' - ' + r.modelKod : ''}`,
-            siparisKalemId: r.siparisKalemId ?? null,
-            tahsis: [
-              {
-                siparisKalemId: r.siparisKalemId ?? null,
-                siparisNo: r.siparisNo ?? '',
-                modelKod: r.modelKod ?? '',
-                miktar,
-              },
-            ],
-          }
-          return kalem
-        })
-        kalemler = baslangicKalemleriKumule(kalemler)
-      } else {
-        kalemler = satirlar.map((r) => {
-          const miktar = Number(r.acikMiktar) || 0
-          const kalem: IrsaliyeBaslangicKalem = {
-            malzemeKod: r.malzemeKod,
-            malzemeAd: r.malzemeAd,
-            miktar,
-            birim: r.birim || 'mt',
-            aciklama: `${r.siparisNo}${r.modelKod ? ' - ' + r.modelKod : ''}`,
-            siparisKalemId: r.siparisKalemId ?? null,
-            tahsis: [
-              {
-                siparisKalemId: r.siparisKalemId ?? null,
-                siparisNo: r.siparisNo ?? '',
-                modelKod: r.modelKod ?? '',
-                miktar,
-              },
-            ],
-          }
-          kalem.varyant1RenkId = r.varyant1RenkId ?? null
-          kalem.varyant1RenkKod = r.varyant1 || null
-          kalem.varyant1RenkAd = r.varyant1Aciklama || null
-          return kalem
-        })
-        if (key === 'satinalma:birlesik') kalemler = baslangicKalemleriBirlestir(kalemler)
-      }
+      const kalemler = acikIhtiyacKalemleriOlustur(satirlar, ham, key === 'satinalma:birlesik')
       const olustur = () => onYeniSatinalmaSiparis?.(kalemler)
       const bayatSayisi = secili.filter((r) => r.guncelMi === false).length
       if (bayatSayisi > 0) {
@@ -904,8 +904,32 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
       olustur()
       return
     }
-    if (key === 'mal-alim-irsaliye') {
-      message.info('Mal Alım İrsaliyesi yakında')
+    if (key.startsWith('mal-alim-irsaliye:')) {
+      const secili = gridRef.current?.api?.getSelectedRows() as KumasPlanlamaSatir[] | undefined
+      if (!secili || secili.length === 0) {
+        message.warning('Önce satır seçin (çoklu seçim için Ctrl+click)')
+        return
+      }
+      const ham = key === 'mal-alim-irsaliye:ham'
+      const satirlar = secili.filter((r) => (Number(r.acikMiktar) || 0) > 0)
+      if (satirlar.length === 0) {
+        message.warning('Seçili satırlarda mal alım irsaliyesine aktarılacak açık ihtiyaç yok')
+        return
+      }
+      const kalemler = acikIhtiyacKalemleriOlustur(satirlar, ham, !ham)
+      const olustur = () => onMalAlimIrsaliye?.(kalemler)
+      const bayatSayisi = secili.filter((r) => r.guncelMi === false).length
+      if (bayatSayisi > 0) {
+        modal.confirm({
+          title: 'Seçili satırların tedarik hesabı güncel değil',
+          content: `${bayatSayisi} satır için sipariş bilgileri sonradan değişmiş, miktarlar eski olabilir. Yine de devam edilsin mi?`,
+          okText: 'Yine de Devam Et',
+          cancelText: 'Vazgeç',
+          onOk: olustur,
+        })
+        return
+      }
+      olustur()
       return
     }
     if (key === 'uretime-cikis') {
@@ -1024,8 +1048,8 @@ export default function KumasPlanlama({ onYeniSatinalmaSiparis, onFasonTalimat, 
         return
       }
       // Fason Talimatı (202): fiş alt tipi seçilen fason tipiyle (readonly) gelir.
-      let { kalemler, freeTahsis } = satirlariKalemeCevir(secili)
-      if (mode === 'birlesik') kalemler = baslangicKalemleriBirlestir(kalemler)
+      const { kalemler: hamKalemler, freeTahsis } = satirlariKalemeCevir(secili)
+      const kalemler = mode === 'birlesik' ? baslangicKalemleriBirlestir(hamKalemler) : hamKalemler
       if (kalemler.length === 0) {
         message.warning('Seçili satırlarda fasona gönderilecek ham stok yok')
         return
