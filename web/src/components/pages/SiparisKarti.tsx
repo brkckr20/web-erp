@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import dayjs from 'dayjs'
-import { Tabs, Input, Select, DatePicker, Button, App, Spin, Popconfirm, Tooltip, Modal, Switch, Dropdown, Tag } from 'antd'
+import { Tabs, Input, Select, DatePicker, Button, App, Spin, Popconfirm, Tooltip, Modal, Switch, Dropdown, Tag, Drawer } from 'antd'
 import type { MenuProps } from 'antd'
 import { DeleteOutlined, WarningOutlined, CheckCircleOutlined, ClockCircleOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
@@ -503,6 +503,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
   const [raporModalAcik, setRaporModalAcik] = useState(false)
   const [altTab, setAltTab] = useState<AltTabKey>('renkBeden')
   const [setGrupFiyatlari, setSetGrupFiyatlari] = useState<Record<string, SetGrupFiyat>>({})
+  const [setGrupDrawerOpen, setSetGrupDrawerOpen] = useState(false)
   const lastLoadedRef = useRef<{ key: string; malzemeId: number | undefined } | null>(null)
 
   // toplamTutar/toplamDoviz satırlardan otomatik hesaplandığı için kirli takibine girmez.
@@ -1440,6 +1441,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     setForm({ ...emptyData, kesimFazlasi: defaultKesimFazlasi, musteriTemsilcisi: kayitYapan })
     setRows([])
     setSetGrupFiyatlari({})
+    setSetGrupDrawerOpen(false)
     setRenkBedenRows([])
     setRenkBedenCache({})
     setStickerData({})
@@ -2109,7 +2111,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
             defaultActiveKey="genel"
             size="small"
             tabBarGutter={2}
-            className="!flex-shrink-0 !px-3 !pt-2 [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
+            className="!min-h-0 !px-3 !pt-2 [&_.ant-tabs-nav]:!mb-[2px] [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 [&_.ant-tabs-content-holder]:!min-h-0 [&_.ant-tabs-content-holder]:!overflow-y-auto [&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] [&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] [&_.ant-tabs-ink-bar]:!hidden"
             items={[
               {
                 key: 'genel',
@@ -2229,6 +2231,15 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                           <div className="!flex !items-center !gap-1">
                             <Button
                               size="small"
+                              onClick={() => setSetGrupDrawerOpen(true)}
+                              disabled={setGrupHesap.gruplar.length === 0}
+                              icon={setGrupHesap.gruplar.some((g) => g.uyumsuz) ? <WarningOutlined /> : undefined}
+                              className="!text-[11px] !text-[#1d4ed8] !border-[#bfdbfe]"
+                            >
+                              Set Grupları{setGrupHesap.gruplar.length > 0 ? ` (${setGrupHesap.gruplar.length})` : ''}
+                            </Button>
+                            <Button
+                              size="small"
                               onClick={() =>
                                 setRows((prev) => [
                                   ...prev,
@@ -2241,100 +2252,6 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                             </Button>
                           </div>
                         </div>
-                        {setGrupHesap.gruplar.length > 0 && (
-                          <div className="!mb-2 !border !border-[#bfdbfe] !rounded-sm !overflow-hidden">
-                            <div className="!flex !items-center !justify-between !bg-[#eff6ff] !px-2 !py-1">
-                              <span className="!text-[10px] !font-bold !text-[#1d4ed8] !uppercase !tracking-wide">Set Grupları</span>
-                              <span className="!text-[10px] !text-[#1d4ed8]">Set adedi = renk toplamı / set içi miktar · en küçük adet esas alınır</span>
-                            </div>
-                            <div className="!overflow-x-auto">
-                              <table className="!w-full !text-[11px] !border-collapse">
-                                <thead className="!bg-[#f8fbff] !text-[#1d4ed8]">
-                                  <tr>
-                                    <th className="!text-left !px-2 !py-1 !font-semibold !w-20">Set Grubu</th>
-                                    <th className="!text-left !px-2 !py-1 !font-semibold">Renkler</th>
-                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Set Adedi</th>
-                                    <th className="!text-left !px-2 !py-1 !font-semibold !w-24">Döviz</th>
-                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Döviz Fiyatı</th>
-                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Kur</th>
-                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">TL Fiyat</th>
-                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">Set Tutarı (TL)</th>
-                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">Döviz Tutarı</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {setGrupHesap.gruplar.map((g) => (
-                                    <tr key={g.kod} className={`!border-t !border-[#dbeafe] ${g.uyumsuz ? '!bg-[#fef2f2]' : ''}`}>
-                                      <td className="!px-2 !py-1 !align-top">
-                                        <Tag color="blue" className="!m-0 !text-[11px] !font-bold">{g.kod}</Tag>
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top">
-                                        {g.satirlar.map((st) => (
-                                          <div key={`${st.modelKey}|${st.renkKey}`} className="!flex !items-center !gap-1 !leading-5">
-                                            <span className="!text-[#333]">{st.etiket}</span>
-                                            <span className="!text-gray-500">
-                                              {formatSetAdedi(st.miktar)} / {formatSetAdedi(st.setIciMiktar)} = {formatSetAdedi(st.satirSetAdedi)} set
-                                            </span>
-                                          </div>
-                                        ))}
-                                        {g.uyumsuz && (
-                                          <div className="!mt-1 !flex !items-center !gap-1 !text-[10px] !font-semibold !text-red-600">
-                                            <WarningOutlined />
-                                            Satır set adetleri uyuşmuyor; en küçük adet ({formatSetAdedi(g.setAdedi)}) esas alınır.
-                                          </div>
-                                        )}
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top !text-right !font-semibold !whitespace-nowrap">
-                                        <span className={g.uyumsuz ? '!text-red-600' : '!text-[#1d4ed8]'}>{formatSetAdedi(g.setAdedi)}</span>
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top">
-                                        <Select
-                                          size="small"
-                                          value={g.fiyat.dovizCinsi || 'TL'}
-                                          onChange={(val) => handleSetGrupDovizChange(g.kod, val)}
-                                          className="!w-20 !text-[11px]"
-                                          options={dovizOptions}
-                                        />
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top">
-                                        <Input
-                                          size="small"
-                                          value={g.fiyat.dovizFiyati}
-                                          disabled={g.tlMi}
-                                          onChange={(e) => handleSetGrupDovizFiyatChange(g.kod, e.target.value)}
-                                          className="!w-24 !text-[11px] !text-right"
-                                        />
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top">
-                                        <Input
-                                          size="small"
-                                          value={g.tlMi ? '1' : g.fiyat.dovizKuru}
-                                          disabled={g.tlMi}
-                                          onChange={(e) => handleSetGrupKurChange(g.kod, e.target.value)}
-                                          className="!w-24 !text-[11px] !text-right"
-                                        />
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top">
-                                        <Input
-                                          size="small"
-                                          value={g.fiyat.fiyat}
-                                          onChange={(e) => setGrupFiyatGuncelle(g.kod, { fiyat: e.target.value })}
-                                          className="!w-28 !text-[11px] !text-right"
-                                        />
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top !text-right !font-semibold !text-red-600 !whitespace-nowrap">
-                                        {g.setTutar > 0 ? g.setTutar.toFixed(2) : ''}
-                                      </td>
-                                      <td className="!px-2 !py-1 !align-top !text-right !font-medium !whitespace-nowrap">
-                                        {!g.tlMi && g.dovizTutar > 0 ? `${g.dovizTutar.toFixed(2)} ${g.dovizCinsi}` : ''}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        )}
                         <DataGrid
                           rowData={rows}
                           columnDefs={modelColumns}
@@ -2441,7 +2358,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
           />
 
           {/* Alt tab grubu – bağımsız, kalan alanı kaplar */}
-          <div className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0">
+          <div className="!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-[200px]">
             <Tabs
               activeKey={altTab}
               onChange={(k) => setAltTab(k as AltTabKey)}
@@ -2487,7 +2404,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                         domLayout="normal"
                         enableColumnChooser={false}
                         enableExcelExport={false}
-                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        wrapperClassName="!flex-1 !min-h-0"
                         onCellValueChanged={handleRenkBedenCellValueChanged}
                       />
                     ) : (
@@ -2515,7 +2432,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                         domLayout="normal"
                         enableColumnChooser={false}
                         enableExcelExport={false}
-                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        wrapperClassName="!flex-1 !min-h-0"
                         onCellValueChanged={handleFiyatCellValueChanged}
                       />
                     ) : (
@@ -2540,7 +2457,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                         domLayout="normal"
                         enableColumnChooser={false}
                         enableExcelExport={false}
-                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        wrapperClassName="!flex-1 !min-h-0"
                         onCellValueChanged={handleAciklamaCellValueChanged}
                       />
                     ) : (
@@ -2565,7 +2482,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                         domLayout="normal"
                         enableColumnChooser={false}
                         enableExcelExport={false}
-                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        wrapperClassName="!flex-1 !min-h-0"
                         onCellValueChanged={handleBarkodCellValueChanged}
                       />
                     ) : (
@@ -2591,7 +2508,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                         domLayout="normal"
                         enableColumnChooser={false}
                         enableExcelExport={false}
-                        wrapperClassName="!flex-1 !min-h-0 !h-full !min-h-[200px]"
+                        wrapperClassName="!flex-1 !min-h-0"
                         onCellDoubleClicked={handleStickerCellDoubleClicked}
                       />
                     ) : (
@@ -2621,6 +2538,113 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
           parametreler={aktifId ? { id: aktifId } : undefined}
           onCancel={() => setRaporModalAcik(false)}
         />
+        <Drawer
+          open={setGrupDrawerOpen}
+          onClose={() => setSetGrupDrawerOpen(false)}
+          title={<span className="!text-[12px] !font-bold !text-[#1d4ed8] !uppercase !tracking-wide">Set Grupları</span>}
+          placement="right"
+          size="min(760px, 95vw)"
+          styles={{ body: { padding: 12, overflow: 'auto' } }}
+        >
+          {setGrupHesap.gruplar.length === 0 ? (
+            <div className="!text-[12px] !text-gray-500">
+              Henüz set grubu yok. Renk / Beden Detayları sekmesinde satırlara Set Grubu kodu girin.
+            </div>
+          ) : (
+                          <div className="!border !border-[#bfdbfe] !rounded-sm !overflow-hidden">
+                            <div className="!flex !items-center !justify-between !bg-[#eff6ff] !px-2 !py-1">
+                              <span className="!text-[10px] !font-bold !text-[#1d4ed8] !uppercase !tracking-wide">Set Grupları</span>
+                              <span className="!text-[10px] !text-[#1d4ed8]">Set adedi = renk toplamı / set içi miktar · en küçük adet esas alınır</span>
+                            </div>
+                            <div className="!overflow-x-auto">
+                              <table className="!w-full !text-[11px] !border-collapse">
+                                <thead className="!bg-[#f8fbff] !text-[#1d4ed8]">
+                                  <tr>
+                                    <th className="!text-left !px-2 !py-1 !font-semibold !w-20">Set Grubu</th>
+                                    <th className="!text-left !px-2 !py-1 !font-semibold">Renkler</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Set Adedi</th>
+                                    <th className="!text-left !px-2 !py-1 !font-semibold !w-24">Döviz</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Döviz Fiyatı</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Kur</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">TL Fiyat</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">Set Tutarı (TL)</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">Döviz Tutarı</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {setGrupHesap.gruplar.map((g) => (
+                                    <tr key={g.kod} className={`!border-t !border-[#dbeafe] ${g.uyumsuz ? '!bg-[#fef2f2]' : ''}`}>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Tag color="blue" className="!m-0 !text-[11px] !font-bold">{g.kod}</Tag>
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        {g.satirlar.map((st) => (
+                                          <div key={`${st.modelKey}|${st.renkKey}`} className="!flex !items-center !gap-1 !leading-5">
+                                            <span className="!text-[#333]">{st.etiket}</span>
+                                            <span className="!text-gray-500">
+                                              {formatSetAdedi(st.miktar)} / {formatSetAdedi(st.setIciMiktar)} = {formatSetAdedi(st.satirSetAdedi)} set
+                                            </span>
+                                          </div>
+                                        ))}
+                                        {g.uyumsuz && (
+                                          <div className="!mt-1 !flex !items-center !gap-1 !text-[10px] !font-semibold !text-red-600">
+                                            <WarningOutlined />
+                                            Satır set adetleri uyuşmuyor; en küçük adet ({formatSetAdedi(g.setAdedi)}) esas alınır.
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top !text-right !font-semibold !whitespace-nowrap">
+                                        <span className={g.uyumsuz ? '!text-red-600' : '!text-[#1d4ed8]'}>{formatSetAdedi(g.setAdedi)}</span>
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Select
+                                          size="small"
+                                          value={g.fiyat.dovizCinsi || 'TL'}
+                                          onChange={(val) => handleSetGrupDovizChange(g.kod, val)}
+                                          className="!w-20 !text-[11px]"
+                                          options={dovizOptions}
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Input
+                                          size="small"
+                                          value={g.fiyat.dovizFiyati}
+                                          disabled={g.tlMi}
+                                          onChange={(e) => handleSetGrupDovizFiyatChange(g.kod, e.target.value)}
+                                          className="!w-24 !text-[11px] !text-right"
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Input
+                                          size="small"
+                                          value={g.tlMi ? '1' : g.fiyat.dovizKuru}
+                                          disabled={g.tlMi}
+                                          onChange={(e) => handleSetGrupKurChange(g.kod, e.target.value)}
+                                          className="!w-24 !text-[11px] !text-right"
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Input
+                                          size="small"
+                                          value={g.fiyat.fiyat}
+                                          onChange={(e) => setGrupFiyatGuncelle(g.kod, { fiyat: e.target.value })}
+                                          className="!w-28 !text-[11px] !text-right"
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top !text-right !font-semibold !text-red-600 !whitespace-nowrap">
+                                        {g.setTutar > 0 ? g.setTutar.toFixed(2) : ''}
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top !text-right !font-medium !whitespace-nowrap">
+                                        {!g.tlMi && g.dovizTutar > 0 ? `${g.dovizTutar.toFixed(2)} ${g.dovizCinsi}` : ''}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+          )}
+        </Drawer>
       </div>
     </div>
     </Dropdown>

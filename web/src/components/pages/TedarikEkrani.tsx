@@ -570,7 +570,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
     <Dropdown menu={{ items: tedarikMenuItems, onClick: handleTedarikMenuClick }} trigger={['contextMenu']}>
     <div className="!h-full !flex !flex-col !p-3">
       <div className="!bg-white !border !border-gray-200 !rounded-sm !flex-1 !flex !flex-col !overflow-hidden">
-        <div className="!px-3 !pt-3 !pb-2 !border-b !border-gray-200">
+        <div className="!px-3 !pt-3 !pb-2 !border-b !border-gray-200 !flex-shrink-0">
           <div className="!text-[10px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider !mb-3">
             {TEDARIK_BASLIKLAR[tip]}
           </div>
@@ -612,8 +612,9 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
             </div>
         </div>
 
-        <Spin spinning={siparisLoading || kayitLoading}>
-          <div className="!flex-1 !flex !flex-col !min-h-0 !p-3 !gap-3">
+        <div className="!flex-1 !min-h-0 !overflow-y-auto">
+          <Spin spinning={siparisLoading || kayitLoading}>
+            <div className="!flex !flex-col !p-3 !gap-3">
             {bayatMi && (
               <div className="!flex !items-center !gap-2 !rounded-sm !border !border-[#fcd34d] !bg-[#fffbeb] !px-3 !py-1.5 !flex-shrink-0">
                 <WarningOutlined style={{ color: '#d97706' }} />
@@ -634,7 +635,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
                 </Button>
               </div>
             )}
-            <div className="!h-[60%] !min-h-[300px] !border !border-gray-200 !rounded-sm !p-2">
+            <div className="!min-h-[300px] !border !border-gray-200 !rounded-sm !p-2">
               <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-2">
                 Tedarik Detayları
               </div>
@@ -656,7 +657,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
                 }}
               />
             </div>
-            <div className="!h-[40%] !min-h-[180px] !border !border-gray-200 !rounded-sm !p-2">
+            <div className="!min-h-[180px] !border !border-gray-200 !rounded-sm !p-2">
               <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-2">
                 Hesaplanan İhtiyaç
               </div>
@@ -670,10 +671,11 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
                 wrapperClassName="!min-h-[180px]"
               />
             </div>
-          </div>
-        </Spin>
+            </div>
+          </Spin>
+        </div>
 
-        <div className="!px-3 !pb-3 !flex !justify-end">
+        <div className="!px-3 !py-2 !border-t !border-gray-200 !flex !justify-end !flex-shrink-0">
           <Button
             type="primary"
             size="small"
