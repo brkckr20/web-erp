@@ -1,11 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreateCariHesapDto } from './dto/create-cari-hesap.dto'
 import { UpdateCariHesapDto } from './dto/update-cari-hesap.dto'
 import { CreateCariHesapAdresDto } from './dto/create-cari-hesap-adres.dto'
 import { UpdateCariHesapAdresDto } from './dto/update-cari-hesap-adres.dto'
-import { ilIlceAdlari } from '../il/adres-il-ilce.util'
+import { ilIlceAdlari, ulkeAdlariEslesiyor } from '../il/adres-il-ilce.util'
 
 @Injectable()
 export class CariHesapService {
@@ -270,6 +270,10 @@ export class CariHesapService {
   private async adresVerisi(dto: CreateCariHesapAdresDto | UpdateCariHesapAdresDto) {
     const { ilId, ilceId, ...rest } = dto
     const adlar = await ilIlceAdlari(this.prisma, ilId, ilceId)
+    const ulkeTexti = (dto.ulke ?? '').trim()
+    if (ilId != null && ulkeTexti && adlar.ulkeAd && !ulkeAdlariEslesiyor(ulkeTexti, adlar.ulkeAd)) {
+      throw new BadRequestException(`Seçilen şehir (${adlar.ilAd}) ${adlar.ulkeAd} ülkesine ait; adreste seçili ülke: ${ulkeTexti}`)
+    }
     return {
       ...rest,
       ...(ilId !== undefined ? { ilId, sehir: adlar.ilAd } : {}),

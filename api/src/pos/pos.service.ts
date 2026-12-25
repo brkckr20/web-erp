@@ -517,6 +517,7 @@ export class PosService {
                     miktar: new Prisma.Decimal(x.miktar),
                     birimFiyat: x.kaynak.birimFiyat ?? undefined,
                     satirTutari: new Prisma.Decimal(x.satirTutari),
+                    dovizTutari: new Prisma.Decimal(x.satirTutari),
                     iskontoTutari: new Prisma.Decimal(x.iskontoTutari),
                     iskontoOrani: x.kaynak.iskontoOrani ?? undefined,
                     varyant1RenkId: x.kaynak.varyant1RenkId ?? null,
@@ -625,6 +626,7 @@ export class PosService {
       kdv: number | null
       kdvDahil: boolean | null
       satirTutari: Prisma.Decimal
+      dovizTutari: Prisma.Decimal
       iskontoTutari: Prisma.Decimal
     }[] = []
     for (const k of dto.kalemler) {
@@ -677,6 +679,7 @@ export class PosService {
         kdvDahil: true,
         iskontoTutari: new Prisma.Decimal(iskontoKurus / 100),
         satirTutari: new Prisma.Decimal(netKurus / 100),
+        dovizTutari: new Prisma.Decimal(netKurus / 100),
       })
     }
 
@@ -854,6 +857,7 @@ export class PosService {
       kdv: number | null
       kdvDahil: boolean | null
       satirTutari: Prisma.Decimal
+      dovizTutari: Prisma.Decimal
       iskontoTutari: Prisma.Decimal
     }[] = []
     for (const k of dto.yeniKalemler) {
@@ -895,6 +899,7 @@ export class PosService {
         kdvDahil: true,
         iskontoTutari: new Prisma.Decimal(0),
         satirTutari: new Prisma.Decimal(netKurus / 100),
+        dovizTutari: new Prisma.Decimal(netKurus / 100),
       })
     }
 
@@ -927,6 +932,7 @@ export class PosService {
                     miktar: new Prisma.Decimal(x.miktar),
                     birimFiyat: x.kaynak.birimFiyat ?? undefined,
                     satirTutari: new Prisma.Decimal(x.satirTutari),
+                    dovizTutari: new Prisma.Decimal(x.satirTutari),
                     iskontoTutari: new Prisma.Decimal(x.iskontoTutari),
                     iskontoOrani: x.kaynak.iskontoOrani ?? undefined,
                     varyant1RenkId: x.kaynak.varyant1RenkId ?? null,

@@ -8,6 +8,7 @@ import { useKirli } from '@/lib/kirli'
 import { depoApi } from '@/lib/depo-api'
 import type { Depo, CreateDepo } from '@/lib/depo-api'
 import { ilApi, ilceApi, type Il, type Ilce } from '@/lib/il-api'
+import { ulkeApi, type Ulke } from '@/lib/ulke-api'
 
 const emptyData: CreateDepo = {
   kod: '',
@@ -56,13 +57,46 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [iller, setIller] = useState<Il[]>([])
+  const [ulkeler, setUlkeler] = useState<Ulke[]>([])
   const [ilceler, setIlceler] = useState<Ilce[]>([])
   const { kirli, temizle } = useKirli([form])
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
 
   useEffect(() => {
     ilApi.list().then(setIller).catch(() => setIller([]))
+    ulkeApi.list(true).then(setUlkeler).catch(() => setUlkeler([]))
   }, [])
+
+  // Şehir listesi seçili ülkeye göre süzülür; ülke boşsa / ülkeye şehir tanımlı değilse tümünü gösterir.
+  const trUlkeId = ulkeler.find((u) => u.kod === 'TR')?.id
+  const seciliUlkeId = form.ulke
+    ? ulkeler.find((u) => u.ad === form.ulke)?.id ?? trUlkeId
+    : trUlkeId
+  const gorunenIller = (() => {
+    let liste: typeof iller
+    if (seciliUlkeId == null) {
+      liste = iller
+    } else {
+      liste = iller.filter((i) => i.ulkeId === seciliUlkeId)
+      if (liste.length === 0) liste = iller
+    }
+    const secili = iller.find((i) => i.id === form.ilId)
+    return secili && !liste.some((i) => i.id === secili.id) ? [secili, ...liste] : liste
+  })()
+
+  const ulkeDegistir = (v?: string) => {
+    const ulkeAdi = v ?? ''
+    setForm((prev) => {
+      const hedefUlkeId = ulkeAdi
+        ? ulkeler.find((u) => u.ad === ulkeAdi)?.id ?? trUlkeId
+        : trUlkeId
+      const seciliIl = iller.find((i) => i.id === prev.ilId)
+      if (seciliIl && hedefUlkeId != null && seciliIl.ulkeId !== hedefUlkeId) {
+        return { ...prev, ulke: ulkeAdi, ilId: null, sehir: '', ilceId: null, ilce: '' }
+      }
+      return { ...prev, ulke: ulkeAdi }
+    })
+  }
 
   useEffect(() => {
     if (form.ilId == null) {
@@ -367,7 +401,17 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
                             <Input size="small" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />} value={form.bolge} onChange={(e) => set('bolge', e.target.value)} className="!text-[11px]" />
                           </FormField>
                           <FormField label="Ülke">
-                            <Input size="small" suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A' }} />} value={form.ulke} onChange={(e) => set('ulke', e.target.value)} className="!text-[11px]" />
+                            <Select
+                              size="small"
+                              showSearch
+                              allowClear
+                              optionFilterProp="label"
+                              placeholder={form.ulke || 'Ülke seçiniz'}
+                              value={form.ulke || undefined}
+                              options={ulkeler.map((u) => ({ value: u.ad, label: `${u.ad} (${u.kod})` }))}
+                              onChange={(v) => ulkeDegistir(v ?? undefined)}
+                              className="!w-full !text-[11px]"
+                            />
                           </FormField>
                           <FormField label="Şehir">
                             <Select
@@ -377,7 +421,7 @@ export default function DepoKarti({ isNew, kod, onKirliChange }: DepoKartiProps)
                               optionFilterProp="label"
                               placeholder={form.sehir || 'Şehir seçiniz'}
                               value={form.ilId ?? undefined}
-                              options={iller.map((i) => ({ value: i.id, label: i.ad }))}
+                              options={gorunenIller.map((i) => ({ value: i.id, label: i.ad }))}
                               onChange={(v) => {
                                 const il = iller.find((i) => i.id === v)
                                 setForm((prev) => ({

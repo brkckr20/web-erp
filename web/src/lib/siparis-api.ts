@@ -42,6 +42,8 @@ export interface SiparisRenk {
   lotToplami?: number | null
   toplam?: number | null
   genelToplam?: number | null
+  setGrupKodu?: string | null
+  setIciMiktar?: number | null
   sira?: number
   kumasGruplari?: SiparisRenkKumasGrup[]
   bedenler?: SiparisRenkBeden[]
@@ -62,6 +64,18 @@ export interface SiparisKalem {
   tutar?: number | null
   sira?: number
   renkler?: SiparisRenk[]
+}
+
+export interface SiparisSetGrup {
+  id?: number
+  siparisId?: number
+  kod: string
+  dovizCinsi?: string | null
+  dovizFiyati?: number | null
+  dovizKuru?: number | null
+  fiyat?: number | null
+  tutar?: number | null
+  sira?: number
 }
 
 export interface SiparisAciklama {
@@ -108,11 +122,12 @@ export interface Siparis {
   guncellemeTarihi?: string | null
   cariHesapId?: number | null
   cariHesap?: { id: number; kod: string; ad: string } | null
+  setGruplari?: SiparisSetGrup[]
   kalemler?: SiparisKalem[]
   aciklamalar?: SiparisAciklama[]
 }
 
-export type SiparisFormData = Omit<Siparis, 'id' | 'kalemler' | 'aciklamalar'>
+export type SiparisFormData = Omit<Siparis, 'id' | 'kalemler' | 'aciklamalar' | 'setGruplari'>
 
 export interface SiparisModelOzet {
   id: number
@@ -131,9 +146,9 @@ export const siparisApi = {
   listByMalzeme: (malzemeId: number) => api.get<SiparisModelOzet[]>(`/siparis/malzeme/${malzemeId}`),
   get: (id: number) => api.get<Siparis>(`/siparis/${id}`),
   bySiparisNo: (siparisNo: string) => api.get<Siparis>(`/siparis/by-siparis-no/${encodeURIComponent(siparisNo)}`),
-  create: (data: Partial<SiparisFormData> & { kalemler?: SiparisKalem[]; aciklamalar?: SiparisAciklama[] }) =>
+  create: (data: Partial<SiparisFormData> & { kalemler?: SiparisKalem[]; aciklamalar?: SiparisAciklama[]; setGruplari?: SiparisSetGrup[] }) =>
     api.post<Siparis>('/siparis', data),
-  update: (id: number, data: Partial<SiparisFormData> & { kalemler?: SiparisKalem[]; aciklamalar?: SiparisAciklama[] }) =>
+  update: (id: number, data: Partial<SiparisFormData> & { kalemler?: SiparisKalem[]; aciklamalar?: SiparisAciklama[]; setGruplari?: SiparisSetGrup[] }) =>
     api.put<Siparis>(`/siparis/${id}`, data),
   setDurum: (id: number, durum: SiparisDurum) =>
     api.patch<{ id: number; siparisNo: string; onaylandi: boolean; durum: string }>(`/siparis/${id}/durum`, { durum }),

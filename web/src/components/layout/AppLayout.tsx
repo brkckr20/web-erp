@@ -84,6 +84,7 @@ const RenkKarti = dinamikEkran(() => import('@/components/pages/RenkKarti'))
 const RenkListesi = dinamikEkran(() => import('@/components/pages/RenkListesi'))
 const IlTanimlari = dinamikEkran(() => import('@/components/pages/IlTanimlari'))
 const IlceTanimlari = dinamikEkran(() => import('@/components/pages/IlceTanimlari'))
+const UlkeTanimlari = dinamikEkran(() => import('@/components/pages/UlkeTanimlari'))
 const SuslemeKarti = dinamikEkran(() => import('@/components/pages/SuslemeKarti'))
 const SuslemeListesi = dinamikEkran(() => import('@/components/pages/SuslemeListesi'))
 const BoyahaneRenkKarti = dinamikEkran(() => import('@/components/pages/BoyahaneRenkKarti'))
@@ -1714,6 +1715,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
     if (tab.key.startsWith('depo-karti-')) {
       return <DepoKarti kod={tab.key.replace('depo-karti-', '')} onKirliChange={(b) => setKirli(tab.key, b)} />
+    }
+    if (tab.key === 'ulke-tanimlari') {
+      return <UlkeTanimlari />
     }
     if (tab.key === 'il-tanimlari') {
       return <IlTanimlari />

@@ -20,6 +20,8 @@ import { numaratorApi, type Numarator } from '@/lib/numarator-api'
 import { malzemeEkApi, type MalzemeEk } from '@/lib/malzeme-ek-api'
 import { siparisApi, type SiparisModelOzet } from '@/lib/siparis-api'
 
+const VARSAYILAN_MALIYET_GRUP_KODU = '02'
+
 const emptyData: AksesuarFormData = {
   kod: '',
   ad: '',
@@ -46,6 +48,7 @@ const emptyData: AksesuarFormData = {
   adetAgirlik: null,
   hesapBirimi: null,
   model: null,
+  maliyetGrupKodu: VARSAYILAN_MALIYET_GRUP_KODU,
 }
 
 const TIP_ALANLARI: Record<string, string[]> = {

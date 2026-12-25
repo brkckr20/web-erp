@@ -160,6 +160,7 @@ export const EKRAN_TANIMLARI: ModulEkranTanimi[] = [
     modul: 'ayarlar',
     ad: 'Ayarlar',
     ekranlar: [
+      { key: 'ulke-tanimlari', ad: 'Ülke Tanımları' },
       { key: 'il-tanimlari', ad: 'İl Tanımları' },
       { key: 'ilce-tanimlari', ad: 'İlçe Tanımları' },
       { key: 'kullanici-tanimlari', ad: 'Kullanıcı Tanımları' },

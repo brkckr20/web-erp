@@ -139,6 +139,7 @@ export class FaturaService {
       iskontoOrani: fiyatOverride?.iskontoOrani ?? kaynak.iskontoOrani,
       iskontoTutari: fiyatOverride?.iskontoTutari ?? kaynak.iskontoTutari,
       satirTutari: fiyatOverride?.satirTutari ?? kaynak.satirTutari,
+      dovizTutari: fiyatOverride?.dovizTutari ?? kaynak.dovizTutari,
       uuid: randomUUID(),
     }
   }
@@ -166,13 +167,13 @@ export class FaturaService {
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
   }
 
-  private async dovizKuruBul(tx: any, cinsi: string, tarih: Date | null, alinan: boolean): Promise<Prisma.Decimal | null> {
+  private async dovizKuruBul(tx: any, cinsi: string, tarih: Date | null, _alinan: boolean): Promise<Prisma.Decimal | null> {
     const kayit = await tx.dovizKuru.findFirst({
       where: { dovizKodu: cinsi, ...(tarih ? { tarih: { lte: tarih } } : {}) },
       orderBy: { tarih: 'desc' },
     })
     if (!kayit) return null
-    const deger = alinan ? (kayit.satisKuru ?? kayit.alisKuru) : (kayit.alisKuru ?? kayit.satisKuru)
+    const deger = kayit.satisKuru ?? kayit.alisKuru
     if (deger == null || !(Number(deger) > 0)) return null
     return new Prisma.Decimal(deger).toDecimalPlaces(6)
   }
@@ -238,9 +239,15 @@ export class FaturaService {
     data.cariHesapId = kaynak.cariHesapId
 
     data.faturaTarihi = data.faturaTarihi ?? this.kurTarihiDate(faturaTarihi) ?? new Date()
-    const kurTarihi = this.kurTarihiDate(data.kurTarihi) ?? this.kurTarihiDate(data.faturaTarihi)!
+    const kurTarihiGirilen = this.kurTarihiDate(data.kurTarihi)
+    const faturaTarihiDate = this.kurTarihiDate(data.faturaTarihi)!
+    let kurTarihi = kurTarihiGirilen ?? faturaTarihiDate
     let yeniKur = this.sayi(data.dovizKuru)
     if (!(yeniKur > 0)) {
+      if (!kurTarihiGirilen) {
+        kurTarihi = new Date(faturaTarihiDate)
+        kurTarihi.setUTCDate(kurTarihi.getUTCDate() - 1)
+      }
       const bulunan = await this.dovizKuruBul(tx, kaynakCinsi, kurTarihi, alinan)
       if (bulunan) yeniKur = Number(bulunan)
     }
@@ -277,6 +284,7 @@ export class FaturaService {
       iskontoOrani: new Prisma.Decimal(0),
       iskontoTutari: new Prisma.Decimal(0),
       satirTutari: brut,
+      dovizTutari: brut,
       doviz: 'TL',
       aciklama: ilk.aciklama || null,
       varyant1RenkId: null,
@@ -345,7 +353,9 @@ export class FaturaService {
     data.dovizCinsi = cinsi
     data.dovizKuru = new Prisma.Decimal(kur).toDecimalPlaces(6)
     if (!tarihVar && (!mevcut || (!mevcut.kurTarihi && kurGelen !== undefined))) {
-      data.kurTarihi = this.kurTarihiDate(faturaTarihi) ?? this.kurTarihiDate(new Date())
+      const baz = this.kurTarihiDate(faturaTarihi) ?? this.kurTarihiDate(new Date())!
+      baz.setUTCDate(baz.getUTCDate() - 1)
+      data.kurTarihi = baz
     }
   }
 
@@ -457,6 +467,8 @@ export class FaturaService {
             sevkNo: fatura.sevkNo,
             sevkTarihi: fatura.sevkTarihi,
             aciklama: fatura.aciklama,
+            dovizCinsi: fatura.dovizCinsi,
+            dovizKuru: fatura.dovizKuru,
             ...(fatura.cariHesapId ? { cariHesap: { connect: { id: fatura.cariHesapId } } } : {}),
             ...(fatura.depoId ? { depo: { connect: { id: fatura.depoId } } } : {}),
             ...(fatura.fasonTipiId ? { fasonTipi: { connect: { id: fatura.fasonTipiId } } } : {}),

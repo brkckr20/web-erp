@@ -22,6 +22,7 @@ import { kullaniciApi } from '@/lib/kullanici-api'
 import { nakliyeciApi } from '@/lib/nakliyeci-api'
 import { islemApi, type Islem } from '@/lib/islem-api'
 import { faturaApi } from '@/lib/fatura-api'
+import { dovizApi, kurDegeri, type Doviz } from '@/lib/doviz-api'
 import { kaliteKontrolApi, type KaliteKontrolKalemDetay } from '@/lib/kalite-kontrol-api'
 import { fasonTipiApi } from '@/lib/fason-tipi-api'
 import { uretimHareketApi, type HizmetAdayi } from '@/lib/uretim-hareket-api'
@@ -48,6 +49,7 @@ const HAM_STOK_GIRIS_TIPLERI = new Set([
 
 // e-İrsaliye sekmesi satış irsaliyelerinin tamamında görünür (sunucu izin listesiyle aynı).
 const satisEIrsaliyeTipleri = new Set(['2', '3', '4', '8', '12', '23', '120', '121', '123', '125', '126', '134', '138', '192'])
+const TL_KODLARI = new Set(['', 'TL', 'TRY'])
 
 interface EIrsaliyeForm {
   durum: string
@@ -271,6 +273,8 @@ interface KalemRow {
   iskontoOrani: number
   iskontoTutari: number
   satirTutari: number
+  /** Satırın döviz cinsinden toplam tutarı (KDV dahil); satirTutari her zaman TL'dir. */
+  dovizTutari: number
   aciklama: string
   siparisKalemId: number | null
   /** Satırın kendi DB id'si (kayıtlı fişlerde; aktarımda kaynak id olur). */
@@ -321,7 +325,7 @@ interface KalemRow {
   eskiCokSatir?: boolean
 }
 
-const emptyKalem = (): KalemRow => ({
+const emptyKalem = (doviz = 'TL'): KalemRow => ({
   key: Math.random().toString(36).slice(2),
   uuid: null,
   tip: 'Malzeme',
@@ -336,12 +340,13 @@ const emptyKalem = (): KalemRow => ({
   adet: 0,
   hesapBirimi: 'kg',
   birimFiyat: 0,
-  doviz: 'TL',
+  doviz,
   kdv: 0,
   kdvDahil: false,
   iskontoOrani: 0,
   iskontoTutari: 0,
   satirTutari: 0,
+  dovizTutari: 0,
   aciklama: '',
   siparisKalemId: null,
   boyahaneRenkId: null,
@@ -567,6 +572,7 @@ function TurkishNumberInput({ value, onChange, className, onEnter, disabled }: {
 }
 
 const numberFormat = (v: number) => (v ?? 0).toFixed(2)
+const formatTRTutar = (v: number) => new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v ?? 0)
 
 function CellTextInput({
   value,
@@ -642,6 +648,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   const [bagliGirisler, setBagliGirisler] = useState<{ id: number; irsaliyeNo: string | null; irsaliyeTipi: string }[]>([])
   const [aciklama, setAciklama] = useState('')
   const [yetkili, setYetkili] = useState('')
+  const [dovizCinsi, setDovizCinsi] = useState('TL')
+  const [dovizKuru, setDovizKuru] = useState(0)
+  const [dovizler, setDovizler] = useState<Doviz[]>([])
   const [onaylandi, setOnaylandi] = useState(false)
   const [onaylayan, setOnaylayan] = useState<string | null>(null)
   const [onayTarihi, setOnayTarihi] = useState<string | null>(null)
@@ -678,6 +687,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     bagliFaturaNo,
     aciklama,
     yetkili,
+    dovizCinsi,
+    dovizKuru,
     onaylandi,
     tamamlandi,
     eIrsaliye,
@@ -936,6 +947,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           setBagliGirisler([...bgMap.values()])
           setAciklama(i.aciklama ?? '')
           setYetkili((i as Irsaliye).yetkili ?? '')
+          setDovizCinsi((i as Irsaliye).dovizCinsi || 'TL')
+          setDovizKuru(Number((i as Irsaliye).dovizKuru) || 0)
           setOnaylandi(!!i.onaylandi)
           setOnaylayan(i.onaylayan ?? null)
           setOnayTarihi(i.onayTarihi ?? null)
@@ -994,6 +1007,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             iskontoOrani: Number((k as IrsaliyeKalem).iskontoOrani) || 0,
             iskontoTutari: Number((k as IrsaliyeKalem).iskontoTutari) || 0,
             satirTutari: Number(k.satirTutari) || 0,
+            dovizTutari: Number((k as IrsaliyeKalem).dovizTutari) || 0,
             aciklama: k.aciklama ?? '',
             siparisKalemId: (k as IrsaliyeKalem).siparisKalemId ?? null,
             kalemId: k.id ?? null,
@@ -1045,7 +1059,13 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           })
           // satir_tutari boş yazılmış eski fişlerde (POS dahil) satır tutarını yeniden hesapla;
           // aksi halde alt toplamda KDV = 0 - matrah diye negatif görünür.
-          for (const r of rows) if (!r.satirTutari && r.birimFiyat) r.satirTutari = satirHesapla(r).satirTutari
+          for (const r of rows) {
+            if (!r.satirTutari && r.birimFiyat) {
+              const hesap = satirHesapla(r)
+              r.satirTutari = hesap.satirTutari
+              r.dovizTutari = hesap.dovizTutari
+            }
+          }
 
           let gorunecek = rows
           if (irsaliyeTipi === '134' && rows.length > 1) {
@@ -1092,7 +1112,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               ilk.partiNo = ''
               ilk.barkodDetaylari = detaylar
               ilk.eskiCokSatir = true
-              ilk.satirTutari = satirHesapla(ilk).satirTutari
+              const ilkHesap = satirHesapla(ilk)
+              ilk.satirTutari = ilkHesap.satirTutari
+              ilk.dovizTutari = ilkHesap.dovizTutari
               return ilk
             })
           }
@@ -1179,6 +1201,28 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     return () => { cancelled = true }
   }, [irsaliyeTipi, id, kkKalemKey])
 
+  const kurGetir = async (kod: string, tarih?: dayjs.Dayjs | null, tipZorunlu?: 'alis' | 'satis'): Promise<number | null> => {
+    if (!kod || TL_KODLARI.has(kod.toUpperCase())) return null
+    try {
+      const baz = (tarih ?? dayjs()).subtract(1, 'day')
+      const tarihStr = baz.format('YYYY-MM-DD')
+      const kurlar = await dovizApi.getKurlar(tarihStr)
+      const satir = kurlar.find((k) => k.dovizKodu === kod)
+      if (!satir) return null
+      const tip = tipZorunlu ?? 'satis'
+      let deger = kurDegeri(satir, tip)
+      if (!(Number(deger) > 0)) deger = kurDegeri(satir, tip === 'alis' ? 'satis' : 'alis')
+      if (!(Number(deger) > 0)) deger = kurDegeri(satir, 'efektifSatis') ?? kurDegeri(satir, 'efektifAlis')
+      return deger != null && Number(deger) > 0 ? Number(deger) : null
+    } catch {
+      return null
+    }
+  }
+
+  useEffect(() => {
+    dovizApi.list().then((list) => setDovizler(list.filter((d) => d.kullanimda))).catch(() => setDovizler([]))
+  }, [])
+
   const hesapMiktariGetir = (k: KalemRow): number => satirMiktarBilgisi(k).miktar
 
   const updateKalem = (key: string, patch: Partial<KalemRow>) => {
@@ -1201,7 +1245,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           if ('adet' in patch) next.sanalAdet = next.adet
           if ('topSayisi' in patch) next.sanalTopSayisi = next.topSayisi
         }
-        next.satirTutari = satirHesapla(next).satirTutari
+        const hesap = satirHesapla(next)
+        next.satirTutari = hesap.satirTutari
+        next.dovizTutari = hesap.dovizTutari
         return next
       }),
     )
@@ -1210,42 +1256,88 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   // Satır hesabı: iskonto matrahtan (KDV'den önce) düşülür.
   // kdvDahil=false → fiyat matrah; iskonto matrahtan. kdvDahil=true → fiyat KDV dahil;
   // iskonto KDV dahil tutardan düşülür, sonra KDV ayrıştırılır.
+  // Satır kendi dövizinde hesaplanır; TL değilse irsaliye kuruyla TL'ye çevrilir.
+  // satirTutari/matrah/kdv her zaman TL, dovizTutari satırın döviz cinsindendir.
   const satirHesapla = (k: KalemRow) => {
     const miktar = hesapMiktariGetir(k)
     const kdvOran = k.kdv || 0
+    const iskonto = k.iskontoTutari || 0
+    let matrahDoviz: number
+    let kdvDoviz: number
+    let dovizTutari: number
     if (k.kdvDahil) {
       const brutDahil = miktar * (k.birimFiyat || 0)
-      const iskonto = k.iskontoTutari || 0
       const netDahil = Math.max(brutDahil - iskonto, 0)
-      const matrah = netDahil / (1 + kdvOran / 100)
-      return { matrah, kdv: netDahil - matrah, satirTutari: netDahil }
+      matrahDoviz = netDahil / (1 + kdvOran / 100)
+      kdvDoviz = netDahil - matrahDoviz
+      dovizTutari = netDahil
+    } else {
+      const brutMatrah = miktar * (k.birimFiyat || 0)
+      matrahDoviz = Math.max(brutMatrah - iskonto, 0)
+      kdvDoviz = matrahDoviz * kdvOran / 100
+      dovizTutari = matrahDoviz + kdvDoviz
     }
-    const brutMatrah = miktar * (k.birimFiyat || 0)
-    const iskonto = k.iskontoTutari || 0
-    const matrah = Math.max(brutMatrah - iskonto, 0)
-    const kdv = matrah * kdvOran / 100
-    return { matrah, kdv, satirTutari: matrah + kdv }
+    const yuvarla = (v: number) => Math.round(v * 100) / 100
+    const satirDovizli = !TL_KODLARI.has((k.doviz || 'TL').toUpperCase())
+    const kur = satirDovizli ? Number(dovizKuru) || 0 : 0
+    if (kur > 0) {
+      return {
+        matrah: yuvarla(matrahDoviz * kur),
+        kdv: yuvarla(kdvDoviz * kur),
+        satirTutari: yuvarla(dovizTutari * kur),
+        dovizTutari: yuvarla(dovizTutari),
+      }
+    }
+    return {
+      matrah: yuvarla(matrahDoviz),
+      kdv: yuvarla(kdvDoviz),
+      satirTutari: yuvarla(dovizTutari),
+      dovizTutari: yuvarla(dovizTutari),
+    }
   }
 
-  const addKalem = () => setKalemler((prev) => [...prev, emptyKalem()])
+  // Kur veya döviz cinsi değişince tüm satırların TL karşılıklarını yeniden hesapla.
+  useEffect(() => {
+    setKalemler((prev) => {
+      if (prev.length === 0) return prev
+      let degisti = false
+      const next = prev.map((k) => {
+        const h = satirHesapla(k)
+        if (
+          Math.abs((k.satirTutari || 0) - h.satirTutari) < 0.005
+          && Math.abs((k.dovizTutari || 0) - h.dovizTutari) < 0.005
+        ) return k
+        degisti = true
+        return { ...k, satirTutari: h.satirTutari, dovizTutari: h.dovizTutari }
+      })
+      return degisti ? next : prev
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dovizKuru, dovizCinsi])
+
+  const addKalem = () => setKalemler((prev) => [...prev, emptyKalem(dovizCinsi)])
   const removeKalem = (key: string) =>
     setKalemler((prev) => {
       if (prev.length > 1) return prev.filter((k) => k.key !== key)
-      return prev.map((k) => (k.key === key ? { ...emptyKalem(), key: k.key } : k))
+      return prev.map((k) => (k.key === key ? { ...emptyKalem(dovizCinsi), key: k.key } : k))
     })
 
   const addKalemAndFocusMalzeme = () => {
     let newIndex = 0
     setKalemler((prev) => {
       newIndex = prev.length
-      return [...prev, emptyKalem()]
+      return [...prev, emptyKalem(dovizCinsi)]
     })
-    setTimeout(() => focusCellEditor('malzemeKod', newIndex), 50)
+    setTimeout(() => focusCellEditor('malzemeKod', newIndex, true), 50)
   }
 
   const handleKaydet = async (): Promise<number | undefined> => {
     if (!cariKod) {
       message.warning('Cari hesap zorunludur')
+      return
+    }
+    if (!TL_KODLARI.has((dovizCinsi || '').toUpperCase()) && !(Number(dovizKuru) > 0)) {
+      message.warning('Dövizli irsaliye için kur girilmelidir')
       return
     }
     const gecerliKalemler = kalemler.filter((k) => k.malzemeKod)
@@ -1263,6 +1355,10 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       ])
       const cariHesapId = cariHesapRecord?.id ?? null
       const depoId = depoRecord?.id ?? null
+      const dovizBaslik = {
+        dovizCinsi: dovizCinsi || null,
+        dovizKuru: TL_KODLARI.has((dovizCinsi || '').toUpperCase()) ? null : (Number(dovizKuru) || null),
+      }
       const kalemPayload: IrsaliyeKalem[] = []
       for (const k of gecerliKalemler) {
         const detaylar = (k.barkodDetaylari ?? []).filter((d) => (Number(d.miktar) || 0) > 0)
@@ -1276,6 +1372,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           kdvDahil: k.kdvDahil,
           iskontoOrani: k.iskontoOrani || null,
           iskontoTutari: k.iskontoTutari || null,
+          dovizTutari: k.dovizTutari,
           aciklama: k.aciklama || null,
           siparisKalemId: k.siparisKalemId,
           kaynakKalemId: k.kaynakKalemId ?? null,
@@ -1332,6 +1429,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               return { ...t, miktar: Number(pay.toFixed(4)) }
             })
             const birim = (d.birim || satirMiktarBilgisi(k).birim).toLowerCase()
+            const detayHesap = satirHesapla({ ...k, brutKg: birim === 'kg' ? miktar : 0, kg: birim === 'kg' ? miktar : 0, brutMt: birim === 'mt' ? miktar : 0, mt: birim === 'mt' ? miktar : 0, adet: birim === 'adet' ? miktar : 0, hesapBirimi: birim } as KalemRow)
             kalemPayload.push({
               ...(baz as any),
               uuid: (d as any).uuid ?? (idx === 0 ? (k.uuid ?? null) : null),
@@ -1343,7 +1441,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
               netMetre: birim === 'mt' ? miktar : 0,
               adet: birim === 'adet' ? miktar : 0,
               miktar,
-              satirTutari: satirHesapla({ ...k, brutKg: birim === 'kg' ? miktar : 0, kg: birim === 'kg' ? miktar : 0, brutMt: birim === 'mt' ? miktar : 0, mt: birim === 'mt' ? miktar : 0, adet: birim === 'adet' ? miktar : 0, hesapBirimi: birim } as KalemRow).satirTutari,
+              satirTutari: detayHesap.satirTutari,
+              dovizTutari: detayHesap.dovizTutari,
               topSayisi: d.topNo ?? 1,
               sanalAgirlik: birim === 'kg' ? miktar : 0,
               sanalMetre: birim === 'mt' ? miktar : 0,
@@ -1405,6 +1504,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           depoId,
           fasonTipiId: fasonTipiKayit,
           yetkili: yetkili || null,
+          ...dovizBaslik,
           guncelleyen: kayitYapan,
           ...eIrsaliyePayload,
         }
@@ -1428,6 +1528,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         depoId,
         fasonTipiId: fasonTipiKayit,
         yetkili: yetkili || null,
+        ...dovizBaslik,
         kayitYapan,
         // 202'den açılan 134: kaynak talimatın id'si yazılır.
         talimatId: irsaliyeTipi === '134' ? (baslangicTalimatId ?? null) : null,
@@ -1553,7 +1654,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     })
   }
 
-  const focusCellEditor = (colId: string, rowIndex: number) => {
+  const focusCellEditor = (colId: string, rowIndex: number, selectAll = false) => {
     const tryFocus = (attempt = 0) => {
       const cell = document.querySelector<HTMLElement>(
         `.kalemler-grid .ag-row[row-index="${rowIndex}"] .ag-cell[col-id="${colId}"]`,
@@ -1567,7 +1668,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             ? (focusable.closest('.ant-select')?.querySelector<HTMLElement>('input') ?? focusable)
             : focusable
         realInput.focus({ preventScroll: true })
-        if (realInput instanceof HTMLInputElement) realInput.select?.()
+        if (selectAll && realInput instanceof HTMLInputElement) realInput.select?.()
         if (document.activeElement !== realInput && attempt < 15) {
           requestAnimationFrame(() => tryFocus(attempt + 1))
         }
@@ -1579,19 +1680,19 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   }
 
   const focusNextCell = (currentColId: string, rowIndex: number) => {
-    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'kaynakKalemId' && f !== 'siparisNo' && f !== 'modelKod' && f !== 'modelAd' && f !== 'beden' && f !== 'ilkRenk')
+    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'kaynakKalemId' && f !== 'siparisNo' && f !== 'modelKod' && f !== 'modelAd' && f !== 'beden' && f !== 'ilkRenk' && f !== 'dovizTutari')
     const idx = editableCols.indexOf(currentColId)
     if (idx === -1) return
     if (idx < editableCols.length - 1) {
       const nextCol = editableCols[idx + 1]
       gridApiRef.current?.setFocusedCell(rowIndex, nextCol)
-      focusCellEditor(nextCol, rowIndex)
+      focusCellEditor(nextCol, rowIndex, true)
     } else {
       const firstCol = editableCols[0]
       const nextRow = rowIndex + 1
       if (nextRow < kalemler.length) {
         gridApiRef.current?.setFocusedCell(nextRow, firstCol)
-        focusCellEditor(firstCol, nextRow)
+        focusCellEditor(firstCol, nextRow, true)
       }
     }
   }
@@ -1985,6 +2086,10 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       valueFormatter: (p) => numberFormat(p.value as number),
     },
     {
+      headerName: 'Döviz Tutarı', field: 'dovizTutari', width: 120, resizable: true, type: 'rightAligned',
+      valueFormatter: (p) => numberFormat(p.value as number),
+    },
+    {
       headerName: 'Açıklama', field: 'aciklama', width: 160, cellClass: '!p-0',
       cellRenderer: (p: { data: KalemRow; value: string; node: { rowIndex: number | null } }) => (
         <CellTextInput
@@ -2279,7 +2384,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         hesapBirimi: 'adet',
         sanalAdet: miktar,
         birimFiyat: Number(h.birimFiyat) || 0,
-        doviz: h.dovizCinsi || 'TL',
+        doviz: h.dovizCinsi || dovizCinsi || 'TL',
         kdv: Number(h.kdv) || 0,
         kdvDahil: !!h.kdvDahil,
         aciklama: h.oneriAciklama ?? '',
@@ -2291,7 +2396,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         beden: h.beden ?? '',
         ilkRenk: h.ilkRenk ?? '',
       }
-      satir.satirTutari = satirHesapla(satir).satirTutari
+      const hizmetHesap = satirHesapla(satir)
+      satir.satirTutari = hizmetHesap.satirTutari
+      satir.dovizTutari = hizmetHesap.dovizTutari
       return satir
     })
     setKalemler((prev) => {
@@ -2378,7 +2485,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             kg: Number(b.kg) || 0, mt: Number(b.mt) || 0, adet: Number(b.adet) || 0,
             miktar: Number(Number(b.sec).toFixed(4)), birim: birimKey,
           }))
-          row.satirTutari = satirHesapla(row).satirTutari
+          const hesap = satirHesapla(row)
+          row.satirTutari = hesap.satirTutari
+          row.dovizTutari = hesap.dovizTutari
           return row
         }))
       }
@@ -2419,7 +2528,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     toplamKg = Number(toplamKg.toFixed(4))
     toplamMt = Number(toplamMt.toFixed(4))
     toplamAdet = Number(toplamAdet.toFixed(4))
-    const row: KalemRow = { ...emptyKalem(), ...hamBarkodHedef }
+    const row: KalemRow = { ...emptyKalem(dovizCinsi), ...hamBarkodHedef }
     row.key = hamBarkodHedef.key
     row.uuid = hamBarkodHedef.uuid ?? null
     row.kalemId = hamBarkodHedef.kalemId ?? null
@@ -2448,7 +2557,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       miktar: Number(Number(b.sec).toFixed(4)),
       birim: birimKey,
     }))
-    row.satirTutari = satirHesapla(row).satirTutari
+    const hesap = satirHesapla(row)
+    row.satirTutari = hesap.satirTutari
+    row.dovizTutari = hesap.dovizTutari
     setKalemler((prev) => prev.map((k) => (k.key === hamBarkodHedef.key ? row : k)))
     setHamBarkodOpen(false)
     message.success(`${secilenler.length} barkod seçildi`)
@@ -2901,6 +3012,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         iskontoOrani: Number(k.iskontoOrani) || 0,
         iskontoTutari: Number(k.iskontoTutari) || 0,
         satirTutari: Number(k.satirTutari) || 0,
+        dovizTutari: Number((k as any).dovizTutari) || 0,
         aciklama: k.aciklama ?? '',
         partiNo: k.partiNo ?? '',
         siparisKalemId: k.siparisKalemId ?? null,
@@ -2986,6 +3098,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         iskontoOrani: Number(k.iskontoOrani) || 0,
         iskontoTutari: Number(k.iskontoTutari) || 0,
         satirTutari: 0,
+        dovizTutari: 0,
         aciklama: k.aciklama ?? '',
         partiNo: k.partiNo ?? '',
         siparisKalemId: k.siparisKalemId ?? null,
@@ -3015,7 +3128,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           .map((x, i) => ({ islemId: x.islem?.id ?? x.islemId ?? 0, ad: x.islem?.ad ?? '', sira: (x as { sira?: number }).sira ?? i + 1 }))
           .filter((x) => x.islemId > 0 && x.ad),
       }
-      satir.satirTutari = satirHesapla(satir).satirTutari
+      const hesap = satirHesapla(satir)
+      satir.satirTutari = hesap.satirTutari
+      satir.dovizTutari = hesap.dovizTutari
       return satir
     })
     setKalemler((prev) => {
@@ -3292,6 +3407,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   const toplamMatrah = kalemler.reduce((acc, k) => acc + satirHesapla(k).matrah, 0)
   const toplamKdv = toplam - toplamMatrah
   const kalemSayisi = kalemler.length
+  const dovizliIrsaliye = !TL_KODLARI.has((dovizCinsi || '').toUpperCase())
+  const dovizToplamGoster = dovizliIrsaliye && Number(dovizKuru) > 0
+  const dovizKarsiligi = (v: number) => (dovizToplamGoster ? v / Number(dovizKuru) : 0)
 
   return (
     <Spin spinning={loading} classNames={{ root: '!h-full [&_.ant-spin-container]:!h-full' }}>
@@ -3383,6 +3501,45 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                   <div className="!flex !items-center !gap-3">
                     <div className="!text-[12px] !text-[#333] !w-24 !shrink-0">Yetkili</div>
                     <Input size="small" value={yetkili} onChange={(e) => setYetkili(e.target.value)} className="!w-48 !text-[11px]" />
+                  </div>
+                  <div className="!mt-1 !border-t !border-gray-200 !pt-1">
+                    <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Döviz Bilgileri</div>
+                    <div className="!space-y-0.5">
+                      <div className="!flex !items-center !gap-3">
+                        <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Döviz Cinsi</div>
+                        <Select
+                          size="small"
+                          showSearch
+                          optionFilterProp="label"
+                          value={dovizCinsi || 'TL'}
+                          options={[
+                            { value: 'TL', label: 'TL' },
+                            ...dovizler.map((d) => ({ value: d.kod, label: `${d.kod} - ${d.ad}` })),
+                          ]}
+                          onChange={async (val) => {
+                            setDovizCinsi(val)
+                            if (TL_KODLARI.has((val || '').toUpperCase())) {
+                              setDovizKuru(0)
+                            } else {
+                              const kur = await kurGetir(val, irsaliyeTarihi)
+                              if (kur) setDovizKuru(kur)
+                            }
+                          }}
+                          className="!w-48 !text-[12px]"
+                        />
+                      </div>
+                      {!TL_KODLARI.has((dovizCinsi || '').toUpperCase()) && (
+                        <div className="!flex !items-center !gap-3">
+                          <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur</div>
+                          <InputNumber
+                            size="small"
+                            value={dovizKuru}
+                            onChange={(val) => setDovizKuru(Number(val) || 0)}
+                            className="!w-48 !text-[12px]"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="!mt-1 !border-t !border-gray-200 !pt-1">
                     <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-1">Diğer Bilgiler</div>
@@ -3568,10 +3725,19 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                   </span>
                 </div>
               </div>
-              <div className="!text-[12px] !font-semibold !text-[#333] !flex !flex-col !items-end !gap-0.5">
-                <div>Matrah: <span className="!tabular-nums">{numberFormat(toplamMatrah)}</span></div>
-                <div>KDV: <span className="!tabular-nums">{numberFormat(toplamKdv)}</span></div>
-                <div>Genel Toplam: <span className="!text-[#FF9933] !tabular-nums">{numberFormat(toplam)}</span></div>
+              <div className="!flex !items-end !gap-4">
+                <div className="!text-[12px] !font-semibold !text-[#333] !flex !flex-col !items-end !gap-0.5">
+                  <div>Matrah: <span className="!tabular-nums">{formatTRTutar(toplamMatrah)}</span></div>
+                  <div>KDV: <span className="!tabular-nums">{formatTRTutar(toplamKdv)}</span></div>
+                  <div>Genel Toplam: <span className="!text-[#FF9933] !tabular-nums">{formatTRTutar(toplam)}</span></div>
+                </div>
+                {dovizToplamGoster && (
+                  <div className="!text-[12px] !font-semibold !text-[#333] !flex !flex-col !items-end !gap-0.5 !pl-4 !border-l !border-gray-200">
+                    <div>Matrah ({dovizCinsi}): <span className="!tabular-nums">{formatTRTutar(dovizKarsiligi(toplamMatrah))}</span></div>
+                    <div>KDV ({dovizCinsi}): <span className="!tabular-nums">{formatTRTutar(dovizKarsiligi(toplamKdv))}</span></div>
+                    <div>Genel Toplam ({dovizCinsi}): <span className="!text-[#FF9933] !tabular-nums">{formatTRTutar(dovizKarsiligi(toplam))}</span></div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -3885,7 +4051,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         <Spin spinning={hamBarkodYukleniyor}>
           <div className="!flex !flex-col !gap-2">
             {(() => {
-              const detayHedef = hamBarkodHedef ?? emptyKalem()
+              const detayHedef = hamBarkodHedef ?? emptyKalem(dovizCinsi)
               const hedef = hesapMiktariGetir(detayHedef)
               const secilen = hamBarkodAdaylar.reduce((s, b) => s + (Number((b as any).sec) || 0), 0)
               const fark = Number((secilen - hedef).toFixed(4))
@@ -3947,7 +4113,9 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                           miktar: Number(Number(b.sec).toFixed(4)),
                           birim: birimKey,
                         }))
-                        row.satirTutari = satirHesapla(row).satirTutari
+                        const barkodHesap = satirHesapla(row)
+                        row.satirTutari = barkodHesap.satirTutari
+                        row.dovizTutari = barkodHesap.dovizTutari
                         return row
                       }))
                     }

@@ -295,6 +295,7 @@
         <xsl:variable name="satAdres" select="$sat/cac:PostalAddress"/>
         <xsl:variable name="alcAdres" select="$alc/cac:PostalAddress"/>
         <xsl:variable name="para" select="cbc:DocumentCurrencyCode"/>
+        <xsl:variable name="kur" select="cac:PricingExchangeRate/cbc:CalculationRate"/>
         <xsl:variable name="qr"
           select="concat(
             '{&quot;vkntckn&quot;:&quot;', $sat/cac:PartyIdentification/cbc:ID,
@@ -458,15 +459,16 @@
         <table class="kalemler">
           <colgroup>
             <col style="width: 2%;"/>
-            <col style="width: 20%;"/>
-            <col style="width: 20%;"/>
+            <col style="width: 18%;"/>
+            <col style="width: 17%;"/>
             <col style="width: 6%;"/>
+            <col style="width: 7%;"/>
+            <col style="width: 7%;"/>
+            <col style="width: 9%;"/>
+            <col style="width: 5%;"/>
+            <col style="width: 10%;"/>
             <col style="width: 9%;"/>
             <col style="width: 10%;"/>
-            <col style="width: 6%;"/>
-            <col style="width: 10%;"/>
-            <col style="width: 9%;"/>
-            <col style="width: 8%;"/>
           </colgroup>
           <thead>
             <tr>
@@ -475,11 +477,12 @@
               <th>Açıklama</th>
               <th class="orta">Birim</th>
               <th class="orta">Miktar</th>
-              <th class="orta">Birim Fiyat</th>
+              <th class="orta">Kur</th>
+              <th class="orta">Birim Fiyat (<xsl:value-of select="$para"/>)</th>
               <th class="orta">KDV %</th>
-              <th class="orta">Matrah</th>
-              <th class="orta">KDV</th>
-              <th class="orta">Toplam</th>
+              <th class="orta">Matrah (<xsl:value-of select="$para"/>)</th>
+              <th class="orta">KDV (<xsl:value-of select="$para"/>)</th>
+              <th class="orta">Toplam (<xsl:value-of select="$para"/>)</th>
             </tr>
           </thead>
           <tbody>
@@ -488,7 +491,14 @@
               <tr>
                 <td class="orta"><xsl:value-of select="position()"/></td>
                 <td>
-                  <xsl:value-of select="$itm/cbc:Name"/>
+                  <xsl:choose>
+                    <xsl:when test="$itm/cbc:Description">
+                      <xsl:value-of select="$itm/cbc:Description"/>
+                    </xsl:when>
+                    <xsl:otherwise>
+                      <xsl:value-of select="$itm/cbc:Name"/>
+                    </xsl:otherwise>
+                  </xsl:choose>
                   <xsl:if test="$itm/cac:SellersItemIdentification/cbc:ID">
                     <span class="kalem-kod"><xsl:value-of select="$itm/cac:SellersItemIdentification/cbc:ID"/></span>
                   </xsl:if>
@@ -511,6 +521,14 @@
                   <xsl:value-of select="format-number(number(cbc:InvoicedQuantity), '#.##0,00##', 'tr')"/>
                 </td>
                 <td class="sag">
+                  <xsl:choose>
+                    <xsl:when test="$kur">
+                      <xsl:value-of select="format-number(number($kur), '#.##0,0000', 'tr')"/>
+                    </xsl:when>
+                    <xsl:otherwise>-</xsl:otherwise>
+                  </xsl:choose>
+                </td>
+                <td class="sag">
                   <xsl:value-of select="format-number(number(cac:Price/cbc:PriceAmount), '#.##0,00##', 'tr')"/>
                 </td>
                 <td class="orta">
@@ -529,7 +547,7 @@
             </xsl:for-each>
             <xsl:if test="count(cac:InvoiceLine)=0">
               <tr>
-                <td colspan="10" class="orta">Kalem bulunmuyor</td>
+                <td colspan="11" class="orta">Kalem bulunmuyor</td>
               </tr>
             </xsl:if>
           </tbody>

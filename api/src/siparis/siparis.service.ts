@@ -74,6 +74,7 @@ export function kalemImzasi(kalem: KalemImzali): string {
 const FULL_INCLUDE = {
   cariHesap: true,
   numarator: true,
+  setGruplari: { orderBy: { sira: 'asc' as const } },
   kalemler: {
     orderBy: { sira: 'asc' },
     include: {
@@ -259,7 +260,7 @@ export class SiparisService {
   }
 
   async create(dto: CreateSiparisDto) {
-    const { kalemler, aciklamalar, numaratorId, ...rest } = dto as any;
+    const { kalemler, setGruplari, aciklamalar, numaratorId, ...rest } = dto as any;
     const data: any = { ...rest };
     if (dto.tarih) data.tarih = new Date(dto.tarih);
     if (dto.istemeTarihi) data.istemeTarihi = new Date(dto.istemeTarihi);
@@ -278,7 +279,7 @@ export class SiparisService {
     const kaydet = () =>
       this.prisma.$transaction(async (tx) => {
         const siparis = await tx.siparis.create({ data });
-        await this.createChildren(tx, siparis.id, kalemler, aciklamalar);
+        await this.createChildren(tx, siparis.id, kalemler, aciklamalar, setGruplari);
         return this.findOneTx(tx, siparis.id);
       });
 
@@ -297,7 +298,7 @@ export class SiparisService {
 
   async update(id: number, dto: UpdateSiparisDto) {
     const mevcut = await this.findOne(id);
-    const { kalemler, aciklamalar, ...rest } = dto as any;
+    const { kalemler, setGruplari, aciklamalar, ...rest } = dto as any;
     const data: any = { ...rest };
     delete data.siparisNo;
     delete data.numaratorId;
@@ -325,8 +326,9 @@ export class SiparisService {
         });
 
         await tx.siparisKalem.deleteMany({ where: { siparisId: id } });
+        await tx.siparisSetGrup.deleteMany({ where: { siparisId: id } });
         await tx.siparisAciklama.deleteMany({ where: { siparisId: id } });
-        await this.createChildren(tx, id, kalemler, aciklamalar);
+        await this.createChildren(tx, id, kalemler, aciklamalar, setGruplari);
 
         // Kalemler silinip yeni id'lerle yaratıldığı için tedarik kayıtlarını
         // Sipariş kalemleri yeniden oluşturulduğu için ID'ler değişir; tedarik
@@ -473,6 +475,7 @@ export class SiparisService {
     return this.prisma.$transaction(async (tx) => {
       await tx.tedarikIhtiyac.deleteMany({ where: { siparisId: id } });
       await tx.siparisKalem.deleteMany({ where: { siparisId: id } });
+      await tx.siparisSetGrup.deleteMany({ where: { siparisId: id } });
       await tx.siparisAciklama.deleteMany({ where: { siparisId: id } });
       return tx.siparis.delete({ where: { id } });
     });
@@ -483,10 +486,43 @@ export class SiparisService {
     siparisId: number,
     kalemler?: any[],
     aciklamalar?: any[],
+    setGruplari?: any[],
   ) {
+    const grupKodlari = new Set<string>();
+    let grupSira = 0;
+    const grupOlustur = async (kod: string, veri?: any) => {
+      const { id: _gid, ...grupData } = veri ?? {};
+      await tx.siparisSetGrup.create({
+        data: {
+          ...grupData,
+          kod,
+          sira: grupData.sira ?? grupSira,
+          siparisId,
+        },
+      });
+      grupKodlari.add(kod);
+      grupSira++;
+    };
+    if (Array.isArray(setGruplari)) {
+      for (const g of setGruplari) {
+        const kod = String(g?.kod ?? '').trim().toUpperCase();
+        if (!kod) throw new BadRequestException('Set grubu kodu zorunludur');
+        if (grupKodlari.has(kod)) {
+          throw new BadRequestException(`Set grubu kodu birden fazla kullanılamaz: ${kod}`);
+        }
+        await grupOlustur(kod, g);
+      }
+    }
     if (Array.isArray(kalemler)) {
       for (const k of kalemler) {
-        const { id: _id, renkler, malzeme: _malzeme, ...kalemData } = k;
+        const {
+          id: _id,
+          renkler,
+          malzeme: _malzeme,
+          siparisSetId: _eskiSetId,
+          setAnahtar: _eskiSetAnahtar,
+          ...kalemData
+        } = k;
         const kalem = await tx.siparisKalem.create({
           data: { ...kalemData, siparisId },
         });
@@ -495,8 +531,24 @@ export class SiparisService {
             const { id: _rid, kumasGruplari, bedenler, ...renkData } = r;
             if (renkData.istemeTarihi)
               renkData.istemeTarihi = new Date(renkData.istemeTarihi);
+            const setGrupKoduHam =
+              typeof renkData.setGrupKodu === 'string'
+                ? renkData.setGrupKodu.trim().toUpperCase()
+                : '';
+            const setGrupKodu = setGrupKoduHam || null;
+            if (setGrupKodu && !grupKodlari.has(setGrupKodu)) {
+              await grupOlustur(setGrupKodu);
+            }
+            const setIciMiktarHam = Number(renkData.setIciMiktar);
+            const setIciMiktar =
+              Number.isFinite(setIciMiktarHam) && setIciMiktarHam > 0 ? setIciMiktarHam : 1;
             const renk = await tx.siparisRenk.create({
-              data: { ...renkData, siparisKalemId: kalem.id },
+              data: {
+                ...renkData,
+                setGrupKodu,
+                setIciMiktar,
+                siparisKalemId: kalem.id,
+              },
             });
             if (Array.isArray(kumasGruplari)) {
               for (const g of kumasGruplari) {

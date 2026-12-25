@@ -41,12 +41,12 @@ export const MODUL_ACIKLAMALARI: Record<string, string> = {
 const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'stok/kumas-kartlari': { aciklama: 'Kumaş malzeme kartları; kumaş grup, özellik, beden ve fiyat bilgileri.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir. Kumaş adı seçilen özelliklerden sırayla üretilir (numaratör adı, tür, gr/m2, ebat, en, boy, ipliği boyalı, organik); maliyet grubu ve hesap birimi isimde yer almaz. Kartta “Tedarik Hesaplama Birimi” seçilir; boşsa sırasıyla malzeme hesap birimi, kumaş grubu hesap birimi, miktar bölenine göre ADET/MT varsayılanı kullanılır.' },
   'stok/iplik-kartlari': { aciklama: 'İplik malzeme kartları; özellik ve tedarik bilgileri.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir.' },
-  'stok/aksesuar-kartlari': { aciklama: 'Aksesuar malzeme kartları.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir. Aksesuar adı tip adı + tipin alan sırasına göre üretilir (ör. Çıt Çıt: cinsi, renk, ebat, üretici kodu, özellikler, marka); hesap birimi ve maliyet grubu isimde yer almaz. Aynı tipte ve tipin kullandığı özellik alanları birebir aynı olan aksesuar kaydedilemez (hem kartta hem sunucuda kontrol edilir; “Aynı özelliklere sahip aksesuar zaten kayıtlı” uyarısı verilir).' },
+  'stok/aksesuar-kartlari': { aciklama: 'Aksesuar malzeme kartları.', detay: 'Özellik kodlama girişinde aynı ad engellenir; liste en yeni kayıt önce gelir ve başlıktan sıralanabilir. Aksesuar adı tip adı + tipin alan sırasına göre üretilir (ör. Çıt Çıt: cinsi, renk, ebat, üretici kodu, özellikler, marka); hesap birimi ve maliyet grubu isimde yer almaz. Yeni açılan tüm aksesuar kartlarında Maliyet Grubu varsayılan olarak 02 - Aksesuar Maliyeti seçili gelir; mevcut kayıtlarda kayıtlı değer korunur. Aynı tipte ve tipin kullandığı özellik alanları birebir aynı olan aksesuar kaydedilemez (hem kartta hem sunucuda kontrol edilir; “Aynı özelliklere sahip aksesuar zaten kayıtlı” uyarısı verilir).' },
   'stok/aksesuar-tipi-kartlari': { aciklama: 'Aksesuar tiplerinin tanımlandığı ekran.' },
   'stok/malzeme-kartlari': { aciklama: 'Genel malzeme kartları; birim, beden ve özellik kodlaması.' },
   'stok/mamul-kartlari': { aciklama: 'Mamul kartları ve renk/beden varyantları (barkod üretimi dahil).' },
   'stok/proses-tanimlari': { aciklama: 'Üretim proses/işlem tanımları.' },
-  'stok/depo-tanimlari': { aciklama: 'Depo kartları; çok depo, sanal/antrepo/showroom gibi depo tipleri.', detay: 'Adres bölümündeki Şehir ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; il seçilmeden ilçe seçilemez.' },
+  'stok/depo-tanimlari': { aciklama: 'Depo kartları; çok depo, sanal/antrepo/showroom gibi depo tipleri.', detay: 'Adres bölümündeki Şehir ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; şehir listesi seçilen ülkeye göre filtrelenir (ülke boşsa yalnızca Türkiye listelenir), ülke değişince uyumsuz şehir/ilçe seçimi temizlenir; şehir seçilmeden ilçe seçilemez.' },
   'stok/raf-tanimlari': { aciklama: 'Depo raf tanımları; kat, raf tipi ve kapasite.' },
   'stok/makina-kartlari': { aciklama: 'Makine envanteri; kapasite, bakım periyodu ve lokasyon.' },
   'stok/hata-tanimlari': { aciklama: 'Kalite kontrol hata kodları ve tanımları.' },
@@ -60,7 +60,7 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'stok/barkod-stok-raporu': { aciklama: 'Barkod bazında stok miktarları.', detay: 'Depo, malzeme, varyant rengi, boyahane renk kodu/adı, parti ve barkod kırılımında kalan kg/mt/adet gösterilir. Stok mt, kg veya adet üzerinden pozitif olabilir. Sağ tık ile barkod ekstresi açılır; seçili barkodlar Malzeme Yönetimi veya Satış/Dağıtım fişlerine aktarılır. 134’e aktarımda aynı depo + malzeme + renk + parti + birim barkodları tek satır + alt tablo olarak kümüle edilir; boyahane renk bilgisi de taşınır.' },
   'stok/barkod-ekstresi': { aciklama: 'Tek bir barkodun hareket ekstresi.' },
 
-  'siparis/model-kartlari': { aciklama: 'Ürün modeli tanımları; model kumaş grupları, beden kırılımı ve reçete (kumaş/iplik/aksesuar) girişi.', detay: 'Genel sekmesinden sonraki “Açıklama” sekmesinde zengin metin (kalın, italik, altı çizili, üstü çizili, listeler) olarak model açıklaması girilir; `malzeme.aciklama` alanında NVarChar(MAX) saklanır. Reçete satırlarında çoklu renk seçimi kumaş, iplik ve aksesuar tiplerinde yapılabilir; seçilen renkler model reçetesine kaydedilir. Kullanım Yeri alanı da çoklu seçimdir (ör. kumaş kesimde kullanılıp dikime gönderilebilir) ve her üç gridde tutulur. Nakış sekmesinde Süsleme Kartları’ndan seçim + renk seçimi yapılır; bir ürüne birden fazla nakış satırı eklenebilir. Aksesuar sekmesindeki reçete satırlarında serbest metin “Malzeme Özellik” alanı bulunur; yalnız bilgi/rapor amaçlıdır, Excel çıktısına kolon olarak yansır.' },
+  'siparis/model-kartlari': { aciklama: 'Ürün modeli tanımları; model kumaş grupları, beden kırılımı ve reçete (kumaş/iplik/aksesuar) girişi.', detay: 'Model kartından oluşturulan malzemenin hesap birimi varsayılan olarak Adet gelir. Genel sekmesinden sonraki “Açıklama” sekmesinde zengin metin (kalın, italik, altı çizili, üstü çizili, listeler) olarak model açıklaması girilir; `malzeme.aciklama` alanında NVarChar(MAX) saklanır. Reçete satırlarında çoklu renk seçimi kumaş, iplik ve aksesuar tiplerinde yapılabilir; seçilen renkler model reçetesine kaydedilir. Kullanım Yeri alanı da çoklu seçimdir (ör. kumaş kesimde kullanılıp dikime gönderilebilir) ve her üç gridde tutulur. Nakış sekmesinde Süsleme Kartları’ndan seçim + renk seçimi yapılır; bir ürüne birden fazla nakış satırı eklenebilir. Aksesuar sekmesindeki reçete satırlarında serbest metin “Malzeme Özellik” alanı bulunur; yalnız bilgi/rapor amaçlıdır, Excel çıktısına kolon olarak yansır.' },
   'siparis/renk-kartlari': { aciklama: 'Müşteri renk tanımları.' },
   'siparis/boyahane-renk-kartlari': { aciklama: 'Boyahane hedef renkleri.' },
   'siparis/baski-desen-kartlari': { aciklama: 'Baskı desen tanımları.' },
@@ -106,15 +106,15 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
   'satinalma/satinalma-faturalari': { aciklama: 'Genel satın alma faturaları.' },
 
   'satis/verilen-hizmet-kartlari': { aciklama: 'Verilen hizmet kartları; verilen kur farkı faturası kalemlerinde kullanılır.' },
-  'satis/cari-hesap-karti': { aciklama: 'Cari hesap kartı; adres, iletişim, risk limiti ve ödeme planı.', detay: 'Adres satırlarındaki Şehir ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden seçilir; il seçilmeden ilçe seçilemez.' },
+  'satis/cari-hesap-karti': { aciklama: 'Cari hesap kartı; adres, iletişim, risk limiti ve ödeme planı.', detay: 'Adres satırlarındaki Şehir ve İlçe alanları Ayarlar → İl Tanımları / İlçe Tanımları listelerinden, Ülke alanı Ayarlar → Ülke Tanımları listesinden seçilir; şehir listesi seçilen ülkeye göre filtrelenir (ülke boşsa yalnızca Türkiye listelenir), ülke değişince uyumsuz şehir/ilçe seçimi temizlenir; şehir seçilmeden ilçe seçilemez.' },
   'satis/kumas-irsaliyeleri': { aciklama: 'Kumaş satış irsaliyeleri.' },
   'satis/iplik-irsaliyeleri': { aciklama: 'İplik satış irsaliyeleri.' },
   'satis/aksesuar-irsaliyeleri': { aciklama: 'Aksesuar satış irsaliyeleri.' },
-  'satis/satis-irsaliyeleri': { aciklama: 'Satış irsaliyeleri; sevk bilgisi, nakliyeci ve e-İrsaliye.', detay: 'Irsaliye tipleri (120 toptan, 121 perakende, 134 fason çıkış vb.) aynı karttan yönetilir; e-İrsaliye üretimi ve XSLT tasarımı buradadır. Listede İrsaliye Tipi yanında Fiş Alt Tipi (fason tipi) kolonu gösterilir. e-İrsaliye XSLT’sinde Boyahane Renk No hücresi renk kodu + adı olarak basılır ve kalem tablosu başlıkları ortalanır.' },
+  'satis/satis-irsaliyeleri': { aciklama: 'Satış irsaliyeleri; sevk bilgisi, nakliyeci ve e-İrsaliye.', detay: 'Irsaliye tipleri (120 toptan, 121 perakende, 134 fason çıkış vb.) aynı karttan yönetilir; e-İrsaliye üretimi ve XSLT tasarımı buradadır. Listede İrsaliye Tipi yanında Fiş Alt Tipi (fason tipi) kolonu gösterilir. Döviz Bilgileri bölümünde döviz cinsi ve kur girilir (TL ise kur temizlenir, dövizliyse kur zorunludur); kalem satırları kendi dövizinde hesaplanır, TL karşılığı Tutar, döviz karşılığı Döviz Tutarı kolonunda tutulur. Yeni eklenen satırın döviz cinsi başlıktaki döviz cinsinden gelir. Alt toplamlar tr-TR biçimindedir (1.234.567,89); dövizli irsaliyede sağda matrah/KDV/KDV dahil genel toplamın döviz karşılıkları gösterilir. e-İrsaliye XSLT’sinde Boyahane Renk No hücresi renk kodu + adı olarak basılır ve kalem tablosu başlıkları ortalanır. Otomatik kur, irsaliye tarihinden bir önceki günün satış kuru olarak doldurulur. e-İrsaliye XML’inde para birimi (DocumentCurrencyCode), kur (PricingExchangeRate) ve satır bazında LineExtensionAmount/BasePrice yer alır; tasarımlarda (burak-e-irsaliye, 140-default, 134-isletme-default) kalemlerde Birim Fiyat/Tutar kolonları ile dipte Toplam Tutar (döviz cinsiyle) ve Döviz Kuru basılır.' },
   'satis/satis-kumas-faturalari': { aciklama: 'Kumaş satış faturaları.' },
   'satis/satis-iplik-faturalari': { aciklama: 'İplik satış faturaları.' },
   'satis/satis-aksesuar-faturalari': { aciklama: 'Aksesuar satış faturaları.' },
-  'satis/satis-faturalari': { aciklama: 'Genel satış faturaları.', detay: 'Dövizli faturada döviz cinsi ve kur girilir. 127-Verilen Kur Farkı Faturası dövizli satış faturasından seçilerek kesilir; kaynak kur, yeni kur ve KDV kaynaktan alınır, tek hizmet satırı otomatik oluşur. Alınan kur farkı faturası 107 tipiyle satın alma faturalarında kesilir; entegrasyonda KUR_FARKI hesap tipi (yoksa 646/656) kullanılır. 120/121 faturalarda kart sekmelidir (Genel + e-Fatura); e-Fatura sekmesinde durum, belge no, ETTN ve XSLT gösterilir. Sağ tık e-Fatura İşlemleri veya araç çubuğu e-Fatura düğmesiyle oluştur/yeniden oluştur, görüntüle (XSLT önizleme + QR), gönder (simülasyon), belge no sıfırla ve boşa düşür (iptal) işlemleri yapılır; tür şirket e-Fatura etiketine göre E_FATURA veya E_ARSIV olur, numara kullanıcının E_FATURA serisinden alınır.' },
+  'satis/satis-faturalari': { aciklama: 'Genel satış faturaları.', detay: 'Dövizli faturada döviz cinsi ve kur girilir; kalem satırları kendi dövizinde hesaplanır, TL karşılığı Tutar, döviz karşılığı Döviz Tutarı kolonunda tutulur (TL faturada ikisi aynıdır). Yeni eklenen satırın döviz cinsi başlıktaki döviz cinsinden gelir. İrsaliyeden fatura oluşturulurken döviz bilgisi irsaliyeden devralınır. 127-Verilen Kur Farkı Faturası dövizli satış faturasından seçilerek kesilir; kaynak kur, yeni kur ve KDV kaynaktan alınır, tek hizmet satırı otomatik oluşur. Alınan kur farkı faturası 107 tipiyle satın alma faturalarında kesilir; entegrasyonda KUR_FARKI hesap tipi (yoksa 646/656) kullanılır. 120/121 faturalarda kart sekmelidir (Genel + e-Fatura); e-Fatura sekmesinde durum, belge no, ETTN ve XSLT gösterilir. Araç çubuğundaki Kur Farkı Faturası Oluştur ve e-Fatura düğmeleri kaldırılmıştır; e-Fatura işlemleri sağ tık e-Fatura İşlemleri menüsünden yapılır (oluştur/yeniden oluştur, görüntüle, gönder, belge no sıfırla, boşa düşür); tür şirket e-Fatura etiketine göre E_FATURA veya E_ARSIV olur, numara kullanıcının E_FATURA serisinden alınır. Alt toplamlar tr-TR biçimindedir (1.234.567,89); dövizli faturada sağda matrah/KDV/KDV dahil genel toplamın döviz karşılıkları gösterilir. IhracatFaturasi.xslt kalem tablosunda Mal/Hizmet hücresi satır açıklamasını, açıklama yoksa malzeme adını basar. Otomatik kur, fatura tarihinden bir önceki günün satış kurudur; kur tarihi olarak bir önceki gün kaydedilir ve kur farkı faturalarında yeni kur da bu kurala göre hesaplanır. IhracatFaturasi.xslt kalem tablosunda Kur kolonu basılır; Birim Fiyat/Matrah/KDV/Toplam başlıkları para birimini gösterir."}' },
 
   'pos/pos-satis': { aciklama: 'POS satış ekranı; barkod okutma, sepet, iade, değişim ve iptal.', detay: 'Terminal/kasa bağlamı kullanıcıdan gelir; satış 121 irsaliyesi üretir. İade ve değişim kaynak satış kalemine bağlanır.' },
   'pos/pos-terminaller': { aciklama: 'POS terminali tanımları; bağlı depo ve kasa.' },
@@ -140,7 +140,8 @@ const TEMEL_BILGILER: Record<string, EkranBilgisi> = {
 
   'hizmet-talep/hizmet-talepleri': { aciklama: 'Hizmet talepleri; notlar ve dosya ekleri.' },
 
-  'ayarlar/il-tanimlari': { aciklama: 'İl tanımları; plaka kodu ve il adı (81 il).', detay: 'Plaka kodu aynı zamanda il kaydının kimliğidir. Adres formlarındaki Şehir/İl seçimleri bu listeden gelir. Bir il, bağlı ilçeler veya adres kayıtları varken silinemez.' },
+  'ayarlar/ulke-tanimlari': { aciklama: 'Ülke tanımları; ülke kodu, ülke adı, dili, telefon kodu ve AB üyeliği.', detay: 'Ülke kodu ve ülke adı benzersizdir; kod büyük harfe çevrilerek saklanır. Cari hesap adresi ve depo formlarındaki Ülke alanı bu listeden (yalnız kullanımdaki ülkeler) seçilir. Ülke adı değiştirildiğinde adres kayıtlarındaki eski ad otomatik olarak yeni ada taşınır; adı adreslerde kullanılan veya kendisine bağlı şehir tanımı bulunan ülke silinemez.' },
+  'ayarlar/il-tanimlari': { aciklama: 'Şehir tanımları; şehir bir ülkeye bağlıdır, plaka kodu yalnızca Türkiye şehirleri için opsiyoneldir.', detay: 'Ülke seçimi zorunludur; ülke + şehir adı birlikte benzersizdir, böylece aynı ad farklı ülkelerde tanımlanabilir. Plaka kodu boş bırakılabilir; girilecekse 1-81 aralığında olmalı ve yalnızca Türkiye (TR) şehrine verilebilir, plakalar kendi arasında benzersizdir. Adres formlarındaki Şehir seçimleri bu listeden beslenir ve seçilen ülkeye göre filtrelenir (ülke boşsa yalnızca Türkiye listelenir). Bir şehir, bağlı ilçeler veya adres kayıtları varken silinemez; plakası olan şehir başka ülkeye taşınamaz (önce plaka kaldırılmalıdır).' },
   'ayarlar/ilce-tanimlari': { aciklama: 'İlçe tanımları; ile bağlı ilçe listesi ve il filtresi.', detay: 'İlçe seçimleri ile göre filtrelenir; adres formlarında il seçildikten sonra o ile bağlı ilçeler listelenir. Aynı ilde aynı ilçe adı tekrar edemez; adres kayıtlarında kullanılan ilçe silinemez.' },
   'ayarlar/kullanici-tanimlari': { aciklama: 'Kullanıcı kartları; rol, depolar, e-Belge serileri ve e-Belge tasarımları.', detay: 'Kullanıcıya seri, rol, depo ataması ve belge türü bazlı tasarımlar atanır. Depo ataması yapılırsa fiş ekranlarında yalnız atanan aktif depolar listelenir; biri varsayılan depo olarak seçilir. Tasarımlarda belge türü (e-İrsaliye/e-Fatura) seçilir; e-İrsaliye tasarımında fiş tipi + fason alt tipi kapsamı vardır, e-Fatura tasarımında ek kapsam yoktur. Varsayılan tasarım her belge türünde ilgili belgede otomatik seçilir.' },
   'ayarlar/rol-yonetimi': { aciklama: 'Rol ve ekran izinleri.' },
@@ -189,6 +190,8 @@ const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
       { ad: 'Sevk No / Sevk Tarihi', anahtar: 'sevkNo', tip: 'input', neYapar: 'Sevk belgesi numarası ve tarihi.' },
       { ad: 'Termin Tarihi', anahtar: 'terminTarihi', tip: 'date', neYapar: 'Teslim termin tarihi.' },
       { ad: 'Yetkili', anahtar: 'yetkili', tip: 'input', neYapar: 'İrsaliyeyi teslim eden yetkili.' },
+      { ad: 'Döviz Cinsi', anahtar: 'dovizCinsi', tip: 'select', neYapar: 'İrsaliye döviz cinsi (TL veya döviz tanımları). TL seçilirse kur temizlenir.', neredeKullanilir: 'Kalem döviz tutarı ve TL karşılığı hesabı' },
+      { ad: 'Kur', anahtar: 'dovizKuru', tip: 'number', neYapar: 'Dövizli irsaliyede 1 dövizin TL karşılığı; döviz cinsi seçilince güncel kurdan otomatik gelir, dövizli irsaliyede zorunludur.' },
       { ad: 'Açıklama', anahtar: 'aciklama', tip: 'input', neYapar: 'Fiş açıklaması.' },
     ],
     butonlar: [
@@ -245,7 +248,9 @@ const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
       { ad: 'Depo', anahtar: 'depoId', tip: 'select', neYapar: 'Mal çıkışının yapıldığı depo.' },
       { ad: 'Sevk No / Sevk Tarihi', anahtar: 'sevkNo', tip: 'input', neYapar: 'Sevk belgesi bilgisi.' },
       { ad: 'Yetkili', anahtar: 'yetkili', tip: 'input', neYapar: 'Faturayı düzenleyen yetkili.' },
-      { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Malzeme, varyant, barkod, brüt/net kg-mt, adet, birim fiyat, döviz, KDV, iskonto ve tutar.' },
+      { ad: 'Döviz Cinsi', anahtar: 'dovizCinsi', tip: 'select', neYapar: 'Fatura döviz cinsi (TL veya döviz tanımları). TL seçilirse kur temizlenir.', neredeKullanilir: 'Kalem döviz tutarı ve TL karşılığı hesabı' },
+      { ad: 'Kur', anahtar: 'dovizKuru', tip: 'number', neYapar: 'Dövizli faturada 1 dövizin TL karşılığı; döviz cinsi seçilince güncel kurdan otomatik gelir, dövizli faturada zorunludur.' },
+      { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Malzeme, varyant, barkod, brüt/net kg-mt, adet, birim fiyat, döviz, KDV, iskonto, tutar ve döviz tutarı.' },
     ],
     butonlar: [
       { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni fatura açar.' },
@@ -265,13 +270,18 @@ const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
       { ad: 'İsteme Tarihi', anahtar: 'istemeTarihi', tip: 'date', neYapar: 'Müşterinin istediği teslim tarihi.' },
       { ad: 'Müşteri Temsilcisi', anahtar: 'musteriTemsilcisi', tip: 'input', neYapar: 'Siparişi takip eden temsilci.' },
       { ad: 'Kalemler', anahtar: 'kalemler', tip: 'grid-kolonu', neYapar: 'Model, renk, beden, kumaş grubu, miktar ve fiyat kırılımı; beden barkod/sticker üretimi.' },
+      { ad: 'Set Grubu', anahtar: 'setGrupKodu', tip: 'input', neYapar: 'Renk/Beden gridinde satır başına serbest set grubu kodu (A, B, C…; büyük harfe çevrilir). Aynı koddaki renkler aynı seti oluşturur; farklı modeller ve aynı renk birden fazla grupta yer alabilir.' },
+      { ad: 'Set İçi Miktar', anahtar: 'setIciMiktar', tip: 'number', neYapar: 'Bu renk/beden satırının bir sette kaç adet yer aldığı (varsayılan 1). Set adedi = renk toplamı / set içi miktar.' },
+      { ad: 'Set Grupları Paneli', anahtar: 'setGruplari', tip: 'grid-kolonu', neYapar: 'Genel sekmesinde grupları, renkleri, türetilen set adetlerini, uyuşmazlık uyarısını ve set fiyatı (döviz/TL/kur) alanlarını gösterir. Set tutarı satırlara miktar oranıyla dağıtılır; uyuşmazlıkta en küçük adet esas alınır.' },
     ],
     butonlar: [
       { ad: 'Yeni', konum: 'toolbar', neYapar: 'Yeni sipariş açar.' },
       { ad: 'Düzenle', konum: 'toolbar', neYapar: 'Seçili siparişi açar.', hangiDurumda: 'Satır seçiliyken' },
       { ad: 'Sil', konum: 'toolbar', neYapar: 'Seçili siparişi siler.', hangiDurumda: 'Satır seçiliyken' },
       { ad: 'Onaylama İşlemleri', konum: 'toolbar', neYapar: 'Sipariş onaylama / onay kaldırma işlemleri.' },
-      { ad: 'Kaydet', konum: 'form', neYapar: 'Siparişi ve kalemlerini kaydeder.' },
+      { ad: 'Kaydet', konum: 'form', neYapar: 'Siparişi, kalemlerini, renk/beden satırlarını ve set gruplarını kaydeder.' },
+      { ad: '+ Satır Ekle', konum: 'grid', neYapar: 'Model Bilgileri gridine yeni model satırı ekler.' },
+      { ad: '+ Renk Ekle', konum: 'grid', neYapar: 'Seçili model için Renk/Beden gridine yeni satır ekler; Set Grubu ve Set İçi Miktar alanları bu satırda girilir.' },
     ],
   },
   'siparis/kesim-emri': {
@@ -392,16 +402,32 @@ const DETAYLAR: Record<string, Partial<EkranBilgisi>> = {
       { ad: 'Kapat', konum: 'modal', neYapar: 'Açık pencereyi/oturumu kapatır.' },
     ],
   },
-  'ayarlar/il-tanimlari': {
+  'ayarlar/ulke-tanimlari': {
     alanlar: [
-      { ad: 'Plaka Kodu', anahtar: 'id', tip: 'input', zorunlu: true, neYapar: 'İl kaydının kimliği ve plaka kodu.', neredeKullanilir: 'İl ve ilçe eşleştirmeleri' },
-      { ad: 'İl Adı', anahtar: 'ad', tip: 'input', zorunlu: true, neYapar: 'İl adı (tekil).', neredeKullanilir: 'Adres formlarındaki il seçimi' },
-      { ad: 'Kullanımda', anahtar: 'kullanimda', tip: 'checkbox', neYapar: 'İlin tanımda aktif olup olmadığını belirler.' },
+      { ad: 'Ülke Kodu', anahtar: 'kod', tip: 'input', zorunlu: true, neYapar: 'Kısa ülke kodu (TR, DE...); büyük harfe çevrilir ve benzersizdir.' },
+      { ad: 'Ülke Adı', anahtar: 'ad', tip: 'input', zorunlu: true, neYapar: 'Ülke adı (benzersiz).', neredeKullanilir: 'Cari hesap adresi ve depo formlarındaki ülke seçimi' },
+      { ad: 'Dili', anahtar: 'dili', tip: 'input', neYapar: 'Ülkenin dili (ör. Türkçe).' },
+      { ad: 'Kodu', anahtar: 'telefonKodu', tip: 'input', neYapar: 'Uluslararası telefon ülke kodu (ör. +90).' },
+      { ad: 'AB Üyesi', anahtar: 'abUyesi', tip: 'checkbox', neYapar: 'Avrupa Birliği üyesi olup olmadığını belirtir.' },
+      { ad: 'Kullanımda', anahtar: 'kullanimda', tip: 'checkbox', neYapar: 'Ülkenin seçim listelerinde yer alıp almayacağını belirler.' },
     ],
     butonlar: [
-      { ad: 'Yeni İl Tanımı Ekle', konum: 'toolbar', neYapar: 'Yeni il kaydı için pencere açar.' },
-      { ad: 'Kaydet / Güncelle', konum: 'modal', neYapar: 'İl tanımını kaydeder.' },
-      { ad: 'Sil', konum: 'grid', neYapar: 'İli siler.', hangiDurumda: 'Bağlı ilçe veya adres kaydı yokken' },
+      { ad: 'Yeni Ülke Tanımı Ekle', konum: 'toolbar', neYapar: 'Yeni ülke kaydı için pencere açar.' },
+      { ad: 'Kaydet / Güncelle', konum: 'modal', neYapar: 'Ülke tanımını kaydeder.' },
+       { ad: 'Sil', konum: 'grid', neYapar: 'Ülkeyi siler.', hangiDurumda: 'Adı adres kayıtlarında kullanılmıyorken ve kendisine bağlı şehir tanımı yokken' },
+    ],
+  },
+  'ayarlar/il-tanimlari': {
+    alanlar: [
+      { ad: 'Ülke', anahtar: 'ulkeId', tip: 'select', zorunlu: true, neYapar: 'Şehrin bağlı olduğu ülke (Ülke Tanımları listesinden).', neredeKullanilir: 'Adres formlarındaki şehir listesinin ülke filtresi' },
+      { ad: 'Şehir Adı', anahtar: 'ad', tip: 'input', zorunlu: true, neYapar: 'Şehir adı; ülke içinde benzersizdir.', neredeKullanilir: 'Adres formlarındaki şehir seçimi' },
+      { ad: 'Plaka Kodu', anahtar: 'plaka', tip: 'input', neYapar: 'Türkiye şehirleri için plaka kodu (1-81, benzersiz); yabancı şehirlerde boş bırakılır.' },
+      { ad: 'Kullanımda', anahtar: 'kullanimda', tip: 'checkbox', neYapar: 'Şehrin seçim listelerinde yer alıp almayacağını belirler.' },
+    ],
+    butonlar: [
+      { ad: 'Yeni Şehir Tanımı Ekle', konum: 'toolbar', neYapar: 'Yeni şehir kaydı için pencere açar (Ülke → Şehir Adı → isteğe bağlı Plaka).' },
+      { ad: 'Kaydet / Güncelle', konum: 'modal', neYapar: 'Şehir tanımını kaydeder.' },
+      { ad: 'Sil', konum: 'grid', neYapar: 'Şehri siler.', hangiDurumda: 'Bağlı ilçe veya adres kaydı yokken' },
     ],
   },
   'ayarlar/ilce-tanimlari': {

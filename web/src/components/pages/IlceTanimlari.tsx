@@ -45,7 +45,9 @@ export default function IlceTanimlari() {
           key: String(d.id),
           id: d.id,
           ilId: d.ilId,
-          ilAd: d.il?.ad ?? String(d.ilId),
+          ilAd: d.il
+            ? `${d.il.ad}${d.il.ulke && d.il.ulke.kod !== 'TR' ? ` (${d.il.ulke.ad})` : ''}`
+            : String(d.ilId),
           ad: d.ad,
           kullanimda: d.kullanimda,
         })),
@@ -144,7 +146,10 @@ export default function IlceTanimlari() {
     }
   }
 
-  const ilSecenekleri = iller.map((i) => ({ value: i.id, label: `${i.id} - ${i.ad}` }))
+  const ilSecenekleri = iller.map((i) => ({
+    value: i.id,
+    label: `${i.plaka ?? '-'} - ${i.ad}${i.ulke && i.ulke.kod !== 'TR' ? ` (${i.ulke.ad})` : ''}`,
+  }))
 
   const columns: ColumnsType<Row> = [
     {

@@ -327,6 +327,7 @@ export const modules: Module[] = [
       {
         title: 'Tanımlar',
         items: [
+          { key: 'ulke-tanimlari', label: 'Ülke Tanımları' },
           { key: 'il-tanimlari', label: 'İl Tanımları' },
           { key: 'ilce-tanimlari', label: 'İlçe Tanımları' },
         ],

@@ -18,7 +18,7 @@ import { modelKumasGrupApi, type ModelKumasGrup } from '@/lib/model-kumas-grup-a
 import { numaratorApi } from '@/lib/numarator-api'
 import { parametreApi } from '@/lib/parametre-api'
 import { malzemeApi } from '@/lib/malzeme-api'
-import { siparisApi, SIPARIS_DURUM_ETIKET, siparisDurumKodu, type SiparisKalem, type SiparisRenk, type SiparisDurum } from '@/lib/siparis-api'
+import { siparisApi, SIPARIS_DURUM_ETIKET, siparisDurumKodu, type SiparisKalem, type SiparisRenk, type SiparisSetGrup, type SiparisDurum } from '@/lib/siparis-api'
 import { barkodApi } from '@/lib/barkod-api'
 import { tedarikApi, type TedarikOzet } from '@/lib/tedarik-api'
 import { parseSayi } from '@/lib/sayi'
@@ -40,6 +40,14 @@ interface ModelRow {
   fiyat: string
   miktar: string
   tutar: string
+}
+
+interface SetGrupFiyat {
+  kod: string
+  dovizCinsi: string
+  dovizFiyati: string
+  dovizKuru: string
+  fiyat: string
 }
 
 interface RenkBedenVaryant {
@@ -67,6 +75,10 @@ interface RenkBedenRow {
   lotToplami: string
   toplam: string
   genelToplam: string
+  /** Sipariş seviyesindeki set grubu kodu (A, B, C...); boşsa normal satırdır. */
+  setGrupKodu: string
+  /** Bu renk/beden satırının bir sette kaç adet yer aldığı (varsayılan 1). */
+  setIciMiktar: string
 }
 
 interface StickerModalState {
@@ -159,7 +171,7 @@ function etkinKur(row: ModelRow): number {
  * çevrilir; tutar dövizde Σ(fiyat × adet), TL'de bunun kur karşılığıdır.
  * Kırılım yoksa satırdaki tek fiyat (TL) kullanılır.
  */
-function fiyatOzeti(row: ModelRow, satirlar: RenkBedenRow[]): FiyatOzeti {
+function fiyatOzeti(row: ModelRow, satirlar: RenkBedenRow[], toplamMiktarEsas?: number): FiyatOzeti {
   const kur = etkinKur(row)
   // Hücrede fiyat yoksa sırasıyla renk fiyatı, o da yoksa modelin tek fiyatı kullanılır.
   const dovizTekFiyat = (() => {
@@ -189,7 +201,7 @@ function fiyatOzeti(row: ModelRow, satirlar: RenkBedenRow[]): FiyatOzeti {
     }
   }
   if (fiyatAdedi === 0) {
-    const toplamAdet = adet > 0 ? adet : parseSayi(row.miktar)
+    const toplamAdet = toplamMiktarEsas !== undefined ? toplamMiktarEsas : adet > 0 ? adet : parseSayi(row.miktar)
     const tekFiyat = parseSayi(row.fiyat)
     const hesaplanan = tekFiyat > 0 && toplamAdet > 0 ? tekFiyat * toplamAdet : 0
     return {
@@ -215,6 +227,214 @@ function fiyatOzeti(row: ModelRow, satirlar: RenkBedenRow[]): FiyatOzeti {
     tutar: tlTutar > 0 ? tlTutar.toFixed(2) : '',
     dovizFiyat: dovizFiyatOzet,
     dovizTutar: dovizTutarOzet,
+    kirilim: true,
+  }
+}
+
+const normSetGrupKodu = (v: string | null | undefined) => (v ?? '').trim().toUpperCase()
+
+const bosSetGrupFiyat = (kod: string): SetGrupFiyat => ({
+  kod,
+  dovizCinsi: '',
+  dovizFiyati: '',
+  dovizKuru: '',
+  fiyat: '',
+})
+
+const formatSetAdedi = (v: number): string =>
+  Number.isFinite(v) && v > 0 ? Number(v.toFixed(4)).toString() : '0'
+
+interface SetGrupSatiri {
+  modelKey: string
+  renkKey: string
+  etiket: string
+  miktar: number
+  setIciMiktar: number
+  satirSetAdedi: number
+  tutar: number
+  dovizTutar: number
+}
+
+interface SetGrupHesabi {
+  kod: string
+  satirlar: SetGrupSatiri[]
+  setAdedi: number
+  uyumsuz: boolean
+  fiyat: SetGrupFiyat
+  birimFiyatTL: number
+  kur: number
+  tlMi: boolean
+  dovizCinsi: string
+  setTutar: number
+  dovizTutar: number
+}
+
+interface SetGrupDagitim {
+  tutar: number
+  dovizTutar: number
+  dovizCinsi: string
+}
+
+interface SetGrupHesapSonucu {
+  gruplar: SetGrupHesabi[]
+  dagitim: Map<string, SetGrupDagitim>
+}
+
+const toplamSatirMiktari = (r: RenkBedenRow): number =>
+  Object.values(r.miktarlar).reduce((sum, v) => {
+    const n = parseSayi(v)
+    return sum + (Number.isFinite(n) && n > 0 ? n : 0)
+  }, 0)
+
+const setGrupDagitimAnahtari = (modelKey: string, renkKey: string) => `${modelKey}|${renkKey}`
+
+/**
+ * Renk/beden satırlarındaki "Set Grubu" kodlarına göre set gruplarını kurar.
+ * Set adedi her satır için renk toplamı / set içi miktar'dan türetilir; grup
+ * içindeki satırlar farklı adet veriyorsa uyumsuz işaretlenir ve en küçük adet
+ * esas alınır. Set tutarı satırlara miktar oranıyla dağıtılır (son satır
+ * yuvarlama farkını alır).
+ */
+function setGrupHesaplari(
+  rows: ModelRow[],
+  cache: Record<string, RenkBedenRow[]>,
+  fiyatlar: Record<string, SetGrupFiyat>,
+): SetGrupHesapSonucu {
+  const gruplar = new Map<string, SetGrupSatiri[]>()
+  for (const row of rows) {
+    for (const r of cache[row.key] ?? []) {
+      const kod = normSetGrupKodu(r.setGrupKodu)
+      if (!kod) continue
+      const miktar = toplamSatirMiktari(r)
+      const setIciHam = parseSayi(r.setIciMiktar)
+      const setIciMiktar = Number.isFinite(setIciHam) && setIciHam > 0 ? setIciHam : 1
+      const renkAd = Object.values(r.renkler).map((v) => v.renkAd).find((a) => !!a) ?? ''
+      const etiket = `${row.modelKod || row.modelAd || 'Model'} / ${renkAd || 'Renk'}`
+      const liste = gruplar.get(kod) ?? []
+      liste.push({
+        modelKey: row.key,
+        renkKey: r.key,
+        etiket,
+        miktar,
+        setIciMiktar,
+        satirSetAdedi: miktar > 0 ? miktar / setIciMiktar : 0,
+        tutar: 0,
+        dovizTutar: 0,
+      })
+      gruplar.set(kod, liste)
+    }
+  }
+
+  const dagitim = new Map<string, SetGrupDagitim>()
+  const sonuc: SetGrupHesabi[] = []
+  const kodlar = [...gruplar.keys()].sort((a, b) => a.localeCompare(b, 'tr'))
+  for (const kod of kodlar) {
+    const satirlar = gruplar.get(kod) ?? []
+    if (satirlar.length === 0) continue
+    const setAdedi = Math.min(...satirlar.map((s) => s.satirSetAdedi))
+    const uyumsuz = satirlar.some((s) => Math.abs(s.satirSetAdedi - setAdedi) > 1e-6)
+    const fiyat = fiyatlar[kod] ?? bosSetGrupFiyat(kod)
+    const dovizCinsi = fiyat.dovizCinsi || 'TL'
+    const tlMi = !dovizCinsi || dovizCinsi === 'TL' || dovizCinsi === 'TRY'
+    const kur = tlMi ? 1 : parseSayi(fiyat.dovizKuru)
+    const dvzFiyat = parseSayi(fiyat.dovizFiyati)
+    const tlFiyat = parseSayi(fiyat.fiyat)
+    const birimFiyatTL = tlFiyat > 0 ? tlFiyat : dvzFiyat > 0 && kur > 0 ? dvzFiyat * kur : 0
+    const gecerliKur = tlMi ? 1 : kur > 0 ? kur : 0
+    const setTutar = birimFiyatTL > 0 && setAdedi > 0 ? birimFiyatTL * setAdedi : 0
+    const dovizTutar = !tlMi && gecerliKur > 0 ? setTutar / gecerliKur : 0
+    const toplamMiktar = satirlar.reduce((sum, s) => sum + s.miktar, 0)
+    let dagitilanTl = 0
+    let dagitilanDoviz = 0
+    satirlar.forEach((s, i) => {
+      const oran = toplamMiktar > 0 ? s.miktar / toplamMiktar : 1 / satirlar.length
+      const son = i === satirlar.length - 1
+      const tl = son ? Math.max(0, setTutar - dagitilanTl) : Math.round(setTutar * oran * 100) / 100
+      const dvz = son ? Math.max(0, dovizTutar - dagitilanDoviz) : Math.round(dovizTutar * oran * 100) / 100
+      dagitilanTl += tl
+      dagitilanDoviz += dvz
+      s.tutar = tl
+      s.dovizTutar = dvz
+      dagitim.set(setGrupDagitimAnahtari(s.modelKey, s.renkKey), {
+        tutar: tl,
+        dovizTutar: dvz,
+        dovizCinsi,
+      })
+    })
+    sonuc.push({
+      kod,
+      satirlar,
+      setAdedi,
+      uyumsuz,
+      fiyat,
+      birimFiyatTL,
+      kur,
+      tlMi,
+      dovizCinsi,
+      setTutar,
+      dovizTutar,
+    })
+  }
+  return { gruplar: sonuc, dagitim }
+}
+
+/**
+ * Model satırının fiyat/tutar özeti. Set grubuna dahil renk satırları varsa
+ * bunların payı set grubu dağıtımından, kalan renk satırları normal fiyat
+ * mantığından hesaplanır ve tek özette birleştirilir.
+ */
+function modelFiyatOzeti(
+  row: ModelRow,
+  satirlar: RenkBedenRow[],
+  dagitim: Map<string, SetGrupDagitim>,
+): FiyatOzeti {
+  const setRows: RenkBedenRow[] = []
+  const normalRows: RenkBedenRow[] = []
+  for (const r of satirlar) {
+    if (normSetGrupKodu(r.setGrupKodu)) setRows.push(r)
+    else normalRows.push(r)
+  }
+  if (setRows.length === 0) return fiyatOzeti(row, satirlar)
+
+  const normalMiktar = normalRows.reduce((sum, r) => sum + toplamSatirMiktari(r), 0)
+  const normal = normalRows.length > 0 ? fiyatOzeti(row, normalRows, normalMiktar) : null
+  const setMiktar = setRows.reduce((sum, r) => sum + toplamSatirMiktari(r), 0)
+  const toplamMiktar = normalMiktar + setMiktar
+
+  const normalTutar = parseSayi(normal?.tutar) || 0
+  let setTutar = 0
+  let setDovizTutar = 0
+  const rowCinsi = (row.dovizCinsi ?? '').trim()
+  const tlMiRow = !rowCinsi || rowCinsi === 'TL' || rowCinsi === 'TRY'
+  let normalDovizTutar = 0
+  if (!tlMiRow && normal) {
+    if (normal.kirilim) {
+      normalDovizTutar = parseSayi(normal.dovizTutar) || 0
+    } else {
+      const df = parseSayi(row.dovizFiyat)
+      if (df > 0 && normalMiktar > 0) normalDovizTutar = df * normalMiktar
+      if (normalDovizTutar <= 0 && normalTutar > 0) {
+        const kur = parseSayi(row.dovizKuru)
+        if (kur > 0) normalDovizTutar = normalTutar / kur
+      }
+    }
+  }
+  for (const r of setRows) {
+    const pay = dagitim.get(setGrupDagitimAnahtari(row.key, r.key))
+    if (!pay) continue
+    setTutar += pay.tutar
+    if (!tlMiRow && pay.dovizCinsi === rowCinsi) setDovizTutar += pay.dovizTutar
+  }
+  const toplamTutar = normalTutar + setTutar
+  const toplamDovizTutar = normalDovizTutar + setDovizTutar
+  const birimTL = toplamMiktar > 0 && toplamTutar > 0 ? toplamTutar / toplamMiktar : 0
+  const birimDoviz =
+    !tlMiRow && toplamMiktar > 0 && toplamDovizTutar > 0 ? toplamDovizTutar / toplamMiktar : 0
+  return {
+    fiyat: birimTL > 0 ? birimTL.toFixed(4) : '',
+    tutar: toplamTutar > 0 ? toplamTutar.toFixed(2) : '',
+    dovizFiyat: birimDoviz > 0 ? birimDoviz.toFixed(4) : '',
+    dovizTutar: toplamDovizTutar > 0 ? toplamDovizTutar.toFixed(2) : '',
     kirilim: true,
   }
 }
@@ -282,13 +502,14 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
   const [kayitliId, setKayitliId] = useState<number | null>(null)
   const [raporModalAcik, setRaporModalAcik] = useState(false)
   const [altTab, setAltTab] = useState<AltTabKey>('renkBeden')
+  const [setGrupFiyatlari, setSetGrupFiyatlari] = useState<Record<string, SetGrupFiyat>>({})
   const lastLoadedRef = useRef<{ key: string; malzemeId: number | undefined } | null>(null)
 
   // toplamTutar/toplamDoviz satırlardan otomatik hesaplandığı için kirli takibine girmez.
   const { kirli, temizle } = useKirli([
     form.siparisNo, form.ozelKod, form.numaratorId, form.musteriOrderNo, form.tarih, form.cariKod,
     form.cariHesapId, form.istemeTarih, form.mIstemeTarih, form.sertifika, form.kesimFazlasi,
-    form.musteriTemsilcisi, rows, renkBedenCache, stickerData, aciklamalarMetin, tamamlandi,
+    form.musteriTemsilcisi, rows, setGrupFiyatlari, renkBedenCache, stickerData, aciklamalarMetin, tamamlandi,
   ], loading)
   useEffect(() => { onKirliChange?.(kirli) }, [kirli, onKirliChange])
 
@@ -349,6 +570,8 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
     lotToplami: '',
     toplam: '',
     genelToplam: '',
+    setGrupKodu: '',
+    setIciMiktar: '1',
   }
   }
 
@@ -391,13 +614,21 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
     }
   }, [renkBedenRows, selectedModelKey])
 
+  const setGrupHesap = useMemo(
+    () => setGrupHesaplari(rows, renkBedenCache, setGrupFiyatlari),
+    [rows, renkBedenCache, setGrupFiyatlari],
+  )
+
+  const setGrupHesapRef = useRef(setGrupHesap)
+  setGrupHesapRef.current = setGrupHesap
+
   const fiyatOzetleri = useMemo(() => {
     const map = new Map<string, FiyatOzeti>()
     for (const row of rows) {
-      map.set(row.key, fiyatOzeti(row, renkBedenCache[row.key] ?? []))
+      map.set(row.key, modelFiyatOzeti(row, renkBedenCache[row.key] ?? [], setGrupHesap.dagitim))
     }
     return map
-  }, [rows, renkBedenCache])
+  }, [rows, renkBedenCache, setGrupHesap])
   // Kolon tanımları row/cache değişiminde yeniden üretilirse AG Grid hücreleri remount eder;
   // açık Select kapanır. Güncel özetlere ref üzerinden erişip kolon kimliğini sabit tutuyoruz.
   const fiyatOzetleriRef = useRef(fiyatOzetleri)
@@ -427,6 +658,10 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
       if (ozet?.kirilim) {
         // Kırılım fiyatları döviz cinsi birimindedir; döviz toplamı doğrudan alınır.
         tutar = parseSayi(ozet.dovizTutar)
+        if (tutar <= 0) {
+          const tl = parseSayi(ozet.tutar)
+          if (tl > 0 && kur > 0) tutar = tl / kur
+        }
       } else {
         const dovizFiyat = parseSayi(r.dovizFiyat)
         const miktar = parseSayi(r.miktar)
@@ -477,6 +712,20 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
       })
       setTamamlandi(s.tamamlandi ?? false)
       setDurum(siparisDurumKodu(s.durum, s.onaylandi))
+
+      const grupFiyatlari: Record<string, SetGrupFiyat> = {}
+      for (const sg of s.setGruplari ?? []) {
+        const kod = normSetGrupKodu(sg.kod)
+        if (!kod) continue
+        grupFiyatlari[kod] = {
+          kod,
+          dovizCinsi: sg.dovizCinsi ?? '',
+          dovizFiyati: sg.dovizFiyati?.toString() ?? '',
+          dovizKuru: sg.dovizKuru?.toString() ?? '',
+          fiyat: sg.fiyat?.toString() ?? '',
+        }
+      }
+      setSetGrupFiyatlari(grupFiyatlari)
 
       const modelRows: ModelRow[] = (s.kalemler ?? []).map((k, i) => ({
         key: k.id ? `k-${k.id}` : `n-${i}`,
@@ -542,6 +791,8 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
             lotToplami: r.lotToplami?.toString() ?? '',
             toplam: r.toplam?.toString() ?? '',
             genelToplam: r.genelToplam?.toString() ?? '',
+            setGrupKodu: r.setGrupKodu ?? '',
+            setIciMiktar: r.setIciMiktar != null ? String(r.setIciMiktar) : '1',
           }
         })
       })
@@ -901,6 +1152,20 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
         ),
       },
       ...varyantCols,
+      { headerName: 'Set Grubu', field: 'setGrupKodu', width: 100, minWidth: 80, editable: true, cellClass: '!text-center !font-semibold',
+        valueGetter: (p) => p.data?.setGrupKodu ?? '',
+        valueSetter: (p) => {
+          p.data.setGrupKodu = normSetGrupKodu(String(p.newValue ?? ''))
+          return true
+        },
+      },
+      { headerName: 'Set İçi Miktar', field: 'setIciMiktar', width: 90, minWidth: 80, editable: true, cellDataType: 'numeric',
+        valueGetter: (p) => p.data?.setIciMiktar ?? '',
+        valueSetter: (p) => {
+          p.data.setIciMiktar = String(p.newValue ?? '')
+          return true
+        },
+      },
       { headerName: 'Özel Kod', field: 'ozelKod', width: 100, editable: true },
       { headerName: 'Müşteri Order No', field: 'musteriOrderNo', width: 130, editable: true },
       { headerName: 'Part Order No', field: 'partOrderNo', width: 110, editable: true },
@@ -954,8 +1219,77 @@ const fiyatColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       },
     },
     ...bedenFiyatCols,
+    {
+      headerName: 'Set Grubu',
+      colId: 'setGrupKoduGoster',
+      width: 90,
+      minWidth: 80,
+      sortable: false,
+      filter: false,
+      valueGetter: (p) => normSetGrupKodu(p.data?.setGrupKodu),
+      cellStyle: (p) => {
+        const kod = normSetGrupKodu(p.data?.setGrupKodu)
+        return kod ? { backgroundColor: '#eff6ff', color: '#1d4ed8', fontWeight: 600 } : undefined
+      },
+    },
+    {
+      headerName: 'Set Adedi',
+      colId: 'setAdediGoster',
+      width: 100,
+      minWidth: 90,
+      sortable: false,
+      filter: false,
+      valueGetter: (p) => {
+        const kod = normSetGrupKodu(p.data?.setGrupKodu)
+        if (!kod) return ''
+        const grup = setGrupHesapRef.current.gruplar.find((g) => g.kod === kod)
+        return grup ? formatSetAdedi(grup.setAdedi) : ''
+      },
+      cellRenderer: (p: { data?: RenkBedenRow; value?: string }) => {
+        const kod = normSetGrupKodu(p.data?.setGrupKodu)
+        if (!kod) return ''
+        const grup = setGrupHesapRef.current.gruplar.find((g) => g.kod === kod)
+        if (!grup) return ''
+        return (
+          <span className={grup.uyumsuz ? '!text-red-600 !font-semibold' : ''}>
+            {formatSetAdedi(grup.setAdedi)}
+            {grup.uyumsuz && <WarningOutlined className="!ml-1 !text-[10px]" />}
+          </span>
+        )
+      },
+    },
+    {
+      headerName: 'Set Payı (TL)',
+      colId: 'setPayiTlGoster',
+      width: 110,
+      minWidth: 90,
+      sortable: false,
+      filter: false,
+      cellClass: '!text-right !font-medium',
+      valueGetter: (p) => {
+        const anahtar = setGrupDagitimAnahtari(selectedModelKey ?? '', p.data?.key ?? '')
+        const pay = setGrupHesapRef.current.dagitim.get(anahtar)
+        return pay && pay.tutar > 0 ? pay.tutar.toFixed(2) : ''
+      },
+    },
+    {
+      headerName: 'Set Payı (Döviz)',
+      colId: 'setPayiDovizGoster',
+      width: 130,
+      minWidth: 110,
+      sortable: false,
+      filter: false,
+      cellClass: '!text-right !font-medium',
+      valueGetter: (p) => {
+        const anahtar = setGrupDagitimAnahtari(selectedModelKey ?? '', p.data?.key ?? '')
+        const pay = setGrupHesapRef.current.dagitim.get(anahtar)
+        if (!pay || pay.dovizTutar <= 0) return ''
+        const tlMi = !pay.dovizCinsi || pay.dovizCinsi === 'TL' || pay.dovizCinsi === 'TRY'
+        return tlMi ? '' : `${pay.dovizTutar.toFixed(2)} ${pay.dovizCinsi}`
+      },
+    },
   ]
-}, [modelBedenler])
+}, [modelBedenler, selectedModelKey])
 
 const renkBedenAciklamaColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   const bedenAciklamaCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
@@ -1105,6 +1439,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     setDurum('bekliyor')
     setForm({ ...emptyData, kesimFazlasi: defaultKesimFazlasi, musteriTemsilcisi: kayitYapan })
     setRows([])
+    setSetGrupFiyatlari({})
     setRenkBedenRows([])
     setRenkBedenCache({})
     setStickerData({})
@@ -1133,42 +1468,59 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
         miktar: numOrNull(row.miktar),
         tutar: numOrNull(ozet.tutar),
         sira: i,
-        renkler: renkRows.map((r, ri): SiparisRenk => ({
-          ozelKod: r.ozelKod || null,
-          musteriOrderNo: r.musteriOrderNo || null,
-          partOrderNo: r.partOrderNo || null,
-          aciklama: r.aciklama || null,
-          istemeTarihi: r.istemeTarih || null,
-          fiyat: numOrNull(r.fiyat),
-          kesimUretim: r.kesimUretim || null,
-          lot: numOrNull(r.lot),
-          lotToplami: numOrNull(r.lotToplami),
-          toplam: numOrNull(r.toplam),
-          genelToplam: numOrNull(r.genelToplam),
-          sira: ri,
-          kumasGruplari: Object.entries(r.renkler).map(([gid, v]) => ({
-            kumasGrupId: Number(gid),
-            renkId: v.renkId ?? null,
-            desenId: v.desenId ?? null,
-          })),
-          bedenler: Object.entries(r.miktarlar).map(([bedenIdStr, _m], bi) => {
-            const bedenId = Number(bedenIdStr)
-            return {
-              bedenId,
-              miktar: numOrNull(r.miktarlar[bedenId]),
-              fiyat: numOrNull(r.fiyatlar[bedenId]),
-              aciklama: r.aciklamalar[bedenId] || null,
-              barkod: r.barkodlar[bedenId] || null,
-              sira: bi,
-              stickerler: (stickerData[r.key]?.[bedenId] ?? []).map((deger, si) => ({
-                sira: si + 1,
-                deger: deger || null,
-              })),
-            }
-          }),
-        })),
+        renkler: renkRows.map((r, ri): SiparisRenk => {
+          const setKodu = normSetGrupKodu(r.setGrupKodu)
+          const setIci = parseSayi(r.setIciMiktar)
+          return {
+            ozelKod: r.ozelKod || null,
+            musteriOrderNo: r.musteriOrderNo || null,
+            partOrderNo: r.partOrderNo || null,
+            aciklama: r.aciklama || null,
+            istemeTarihi: r.istemeTarih || null,
+            fiyat: numOrNull(r.fiyat),
+            kesimUretim: r.kesimUretim || null,
+            lot: numOrNull(r.lot),
+            lotToplami: numOrNull(r.lotToplami),
+            toplam: numOrNull(r.toplam),
+            genelToplam: numOrNull(r.genelToplam),
+            setGrupKodu: setKodu || null,
+            setIciMiktar: setKodu ? (setIci > 0 ? setIci : 1) : null,
+            sira: ri,
+            kumasGruplari: Object.entries(r.renkler).map(([gid, v]) => ({
+              kumasGrupId: Number(gid),
+              renkId: v.renkId ?? null,
+              desenId: v.desenId ?? null,
+            })),
+            bedenler: Object.entries(r.miktarlar).map(([bedenIdStr, _m], bi) => {
+              const bedenId = Number(bedenIdStr)
+              return {
+                bedenId,
+                miktar: numOrNull(r.miktarlar[bedenId]),
+                fiyat: numOrNull(r.fiyatlar[bedenId]),
+                aciklama: r.aciklamalar[bedenId] || null,
+                barkod: r.barkodlar[bedenId] || null,
+                sira: bi,
+                stickerler: (stickerData[r.key]?.[bedenId] ?? []).map((deger, si) => ({
+                  sira: si + 1,
+                  deger: deger || null,
+                })),
+              }
+            }),
+          }
+        }),
       }
     })
+
+  const buildSetGruplari = (): SiparisSetGrup[] =>
+    setGrupHesap.gruplar.map((g, i) => ({
+      kod: g.kod,
+      dovizCinsi: g.fiyat.dovizCinsi || 'TL',
+      dovizFiyati: numOrNull(g.fiyat.dovizFiyati),
+      dovizKuru: g.tlMi ? 1 : numOrNull(g.fiyat.dovizKuru),
+      fiyat: numOrNull(g.fiyat.fiyat),
+      tutar: g.setTutar > 0 ? Number(g.setTutar.toFixed(2)) : null,
+      sira: i,
+    }))
 
   const kaydet = async (tedarikHesapla: boolean) => {
     setSaving(true)
@@ -1189,6 +1541,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
         tamamlandi: tamamlandi,
         cariHesapId: form.cariHesapId ?? null,
         kalemler: buildKalemler(),
+        setGruplari: buildSetGruplari(),
         aciklamalar: Object.entries(aciklamalarMetin)
           .map(([tip, metin]) => ({ tip, metin: metin.trim() ? metin : null }))
           .filter((a) => a.metin),
@@ -1279,6 +1632,61 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     })
   }
 
+  const setGrupFiyatGuncelle = useCallback((kod: string, patch: Partial<SetGrupFiyat>) => {
+    setSetGrupFiyatlari((prev) => ({
+      ...prev,
+      [kod]: { ...(prev[kod] ?? bosSetGrupFiyat(kod)), ...patch, kod },
+    }))
+  }, [])
+
+  const handleSetGrupDovizChange = useCallback((kod: string, dovizCinsi: string) => {
+    const tlMi = !dovizCinsi || dovizCinsi === 'TL' || dovizCinsi === 'TRY'
+    if (tlMi) {
+      setSetGrupFiyatlari((prev) => ({
+        ...prev,
+        [kod]: { ...(prev[kod] ?? bosSetGrupFiyat(kod)), kod, dovizCinsi, dovizFiyati: '', dovizKuru: '' },
+      }))
+      return
+    }
+    setSetGrupFiyatlari((prev) => ({
+      ...prev,
+      [kod]: { ...(prev[kod] ?? bosSetGrupFiyat(kod)), kod, dovizCinsi },
+    }))
+    void kurGetir(dovizCinsi, tarihRef.current).then((kur) => {
+      if (kur == null) {
+        message.warning(`${dovizCinsi} için kur bulunamadı`)
+        return
+      }
+      setSetGrupFiyatlari((prev) => {
+        const mevcut = prev[kod] ?? bosSetGrupFiyat(kod)
+        if (mevcut.dovizCinsi !== dovizCinsi) return prev
+        const dvz = parseSayi(mevcut.dovizFiyati)
+        const fiyat = dvz > 0 ? formatFiyat4(dvz * kur) : mevcut.fiyat
+        return { ...prev, [kod]: { ...mevcut, dovizKuru: String(kur), fiyat } }
+      })
+    })
+  }, [kurGetir, message])
+
+  const handleSetGrupDovizFiyatChange = (kod: string, deger: string) => {
+    setSetGrupFiyatlari((prev) => {
+      const mevcut = prev[kod] ?? bosSetGrupFiyat(kod)
+      const dvz = parseSayi(deger)
+      const kur = parseSayi(mevcut.dovizKuru)
+      const fiyat = dvz > 0 && kur > 0 ? formatFiyat4(dvz * kur) : mevcut.fiyat
+      return { ...prev, [kod]: { ...mevcut, kod, dovizFiyati: deger, fiyat } }
+    })
+  }
+
+  const handleSetGrupKurChange = (kod: string, deger: string) => {
+    setSetGrupFiyatlari((prev) => {
+      const mevcut = prev[kod] ?? bosSetGrupFiyat(kod)
+      const dvz = parseSayi(mevcut.dovizFiyati)
+      const kur = parseSayi(deger)
+      const fiyat = dvz > 0 && kur > 0 ? formatFiyat4(dvz * kur) : mevcut.fiyat
+      return { ...prev, [kod]: { ...mevcut, kod, dovizKuru: deger, fiyat } }
+    })
+  }
+
   const handleCellValueChanged = (e: CellValueChangedEvent<ModelRow>) => {
     const field = e.colDef.field as keyof ModelRow
     if (!field) return
@@ -1321,7 +1729,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
         }
       }
       const miktar = toplamAdet > 0 ? String(toplamAdet) : ''
-      const ozet = fiyatOzeti(model, satirlar)
+      const ozet = modelFiyatOzeti(model, satirlar, setGrupHesap.dagitim)
       const tutar = ozet.kirilim ? ozet.tutar : hesaplaTutar(model.fiyat, miktar)
       if (model.miktar !== miktar || model.tutar !== tutar) {
         herModel.set(modelKey, { ...model, miktar, tutar })
@@ -1334,7 +1742,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     if (degisti) {
       setRows(rows.map((r) => herModel.get(r.key) ?? r))
     }
-  }, [renkBedenCache])
+  }, [renkBedenCache, setGrupHesap])
 
   useEffect(() => {
     if (!selectedModelKey) return
@@ -1359,7 +1767,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     return ids.map((id) => {
       const ornek = satirlar.map((r) => r.renkler[id]).find((v) => v)
       const tip = ornek?.desenId ? 'desen' : 'renk'
-      return { id: 0, malzemeId: 0, kumasGrupId: id, kumasGrup: { id, kod: `#${id}`, tip } }
+      return { id: 0, malzemeId: 0, kumasGrupId: id, sira: 0, kumasGrup: { id, kod: `#${id}`, tip } }
     })
   }
   const fallbackBedenler = (satirlar: RenkBedenRow[]): ModelBeden[] => {
@@ -1485,6 +1893,14 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     if (!field) return
     if (field === 'fiyat') {
       updateRenkBedenRow(e.data.key, { fiyat: formatFiyat4(e.value) })
+      return
+    }
+    if (field === 'setGrupKodu') {
+      updateRenkBedenRow(e.data.key, { setGrupKodu: normSetGrupKodu(String(e.value ?? '')) })
+      return
+    }
+    if (field === 'setIciMiktar') {
+      updateRenkBedenRow(e.data.key, { setIciMiktar: String(e.value ?? '') })
       return
     }
     if (!field.startsWith('miktarlar.')) return
@@ -1810,19 +2226,115 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                               </div>
                             )}
                           </div>
-                          <Button
-                            size="small"
-                            onClick={() =>
-                              setRows((prev) => [
-                                ...prev,
-                                emptyRow(Date.now().toString()),
-                              ])
-                            }
-                            className="!text-[11px]"
-                          >
-                            + Satır Ekle
-                          </Button>
+                          <div className="!flex !items-center !gap-1">
+                            <Button
+                              size="small"
+                              onClick={() =>
+                                setRows((prev) => [
+                                  ...prev,
+                                  emptyRow(Date.now().toString()),
+                                ])
+                              }
+                              className="!text-[11px]"
+                            >
+                              + Satır Ekle
+                            </Button>
+                          </div>
                         </div>
+                        {setGrupHesap.gruplar.length > 0 && (
+                          <div className="!mb-2 !border !border-[#bfdbfe] !rounded-sm !overflow-hidden">
+                            <div className="!flex !items-center !justify-between !bg-[#eff6ff] !px-2 !py-1">
+                              <span className="!text-[10px] !font-bold !text-[#1d4ed8] !uppercase !tracking-wide">Set Grupları</span>
+                              <span className="!text-[10px] !text-[#1d4ed8]">Set adedi = renk toplamı / set içi miktar · en küçük adet esas alınır</span>
+                            </div>
+                            <div className="!overflow-x-auto">
+                              <table className="!w-full !text-[11px] !border-collapse">
+                                <thead className="!bg-[#f8fbff] !text-[#1d4ed8]">
+                                  <tr>
+                                    <th className="!text-left !px-2 !py-1 !font-semibold !w-20">Set Grubu</th>
+                                    <th className="!text-left !px-2 !py-1 !font-semibold">Renkler</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Set Adedi</th>
+                                    <th className="!text-left !px-2 !py-1 !font-semibold !w-24">Döviz</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Döviz Fiyatı</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-24">Kur</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">TL Fiyat</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">Set Tutarı (TL)</th>
+                                    <th className="!text-right !px-2 !py-1 !font-semibold !w-28">Döviz Tutarı</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {setGrupHesap.gruplar.map((g) => (
+                                    <tr key={g.kod} className={`!border-t !border-[#dbeafe] ${g.uyumsuz ? '!bg-[#fef2f2]' : ''}`}>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Tag color="blue" className="!m-0 !text-[11px] !font-bold">{g.kod}</Tag>
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        {g.satirlar.map((st) => (
+                                          <div key={`${st.modelKey}|${st.renkKey}`} className="!flex !items-center !gap-1 !leading-5">
+                                            <span className="!text-[#333]">{st.etiket}</span>
+                                            <span className="!text-gray-500">
+                                              {formatSetAdedi(st.miktar)} / {formatSetAdedi(st.setIciMiktar)} = {formatSetAdedi(st.satirSetAdedi)} set
+                                            </span>
+                                          </div>
+                                        ))}
+                                        {g.uyumsuz && (
+                                          <div className="!mt-1 !flex !items-center !gap-1 !text-[10px] !font-semibold !text-red-600">
+                                            <WarningOutlined />
+                                            Satır set adetleri uyuşmuyor; en küçük adet ({formatSetAdedi(g.setAdedi)}) esas alınır.
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top !text-right !font-semibold !whitespace-nowrap">
+                                        <span className={g.uyumsuz ? '!text-red-600' : '!text-[#1d4ed8]'}>{formatSetAdedi(g.setAdedi)}</span>
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Select
+                                          size="small"
+                                          value={g.fiyat.dovizCinsi || 'TL'}
+                                          onChange={(val) => handleSetGrupDovizChange(g.kod, val)}
+                                          className="!w-20 !text-[11px]"
+                                          options={dovizOptions}
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Input
+                                          size="small"
+                                          value={g.fiyat.dovizFiyati}
+                                          disabled={g.tlMi}
+                                          onChange={(e) => handleSetGrupDovizFiyatChange(g.kod, e.target.value)}
+                                          className="!w-24 !text-[11px] !text-right"
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Input
+                                          size="small"
+                                          value={g.tlMi ? '1' : g.fiyat.dovizKuru}
+                                          disabled={g.tlMi}
+                                          onChange={(e) => handleSetGrupKurChange(g.kod, e.target.value)}
+                                          className="!w-24 !text-[11px] !text-right"
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top">
+                                        <Input
+                                          size="small"
+                                          value={g.fiyat.fiyat}
+                                          onChange={(e) => setGrupFiyatGuncelle(g.kod, { fiyat: e.target.value })}
+                                          className="!w-28 !text-[11px] !text-right"
+                                        />
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top !text-right !font-semibold !text-red-600 !whitespace-nowrap">
+                                        {g.setTutar > 0 ? g.setTutar.toFixed(2) : ''}
+                                      </td>
+                                      <td className="!px-2 !py-1 !align-top !text-right !font-medium !whitespace-nowrap">
+                                        {!g.tlMi && g.dovizTutar > 0 ? `${g.dovizTutar.toFixed(2)} ${g.dovizCinsi}` : ''}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
                         <DataGrid
                           rowData={rows}
                           columnDefs={modelColumns}

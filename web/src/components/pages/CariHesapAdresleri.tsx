@@ -5,6 +5,7 @@ import { Button, Table, Modal, Input, Select, Switch, Tag, Space, App } from 'an
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons'
 import { cariHesapApi, type CariHesapAdres, type CariHesapAdresFormData } from '@/lib/cari-hesap-api'
 import { ilApi, ilceApi, type Il, type Ilce } from '@/lib/il-api'
+import { ulkeApi, type Ulke } from '@/lib/ulke-api'
 
 const adresTipiOptions = [
   { value: 'İş Adresi', label: 'İş Adresi' },
@@ -41,6 +42,7 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
   const [form, setForm] = useState<CariHesapAdresFormData>(emptyAdres)
   const [saving, setSaving] = useState(false)
   const [iller, setIller] = useState<Il[]>([])
+  const [ulkeler, setUlkeler] = useState<Ulke[]>([])
   const [ilceler, setIlceler] = useState<Ilce[]>([])
 
   const yukle = useCallback(async () => {
@@ -64,6 +66,7 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
 
   useEffect(() => {
     ilApi.list().then(setIller).catch(() => setIller([]))
+    ulkeApi.list(true).then(setUlkeler).catch(() => setUlkeler([]))
   }, [])
 
   useEffect(() => {
@@ -87,6 +90,38 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
 
   const set = <K extends keyof CariHesapAdresFormData>(key: K, value: CariHesapAdresFormData[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }))
+
+  // Şehir listesi ülkelenmiş adrese göre süzülür; ülke boşsa / ülkeye şehir tanımlı değilse tüm illeri gösterir.
+  const trUlkeId = ulkeler.find((u) => u.kod === 'TR')?.id
+  const seciliUlkeId = form.ulke
+    ? ulkeler.find((u) => u.ad === form.ulke)?.id ?? trUlkeId
+    : trUlkeId
+  const gorunenIller = (() => {
+    let liste: typeof iller
+    if (seciliUlkeId == null) {
+      liste = iller
+    } else {
+      liste = iller.filter((i) => i.ulkeId === seciliUlkeId)
+      // Seçilen ülkeye şehir tanımlı değilse tüm illeri göster (geriye dönük uyum).
+      if (liste.length === 0) liste = iller
+    }
+    const secili = iller.find((i) => i.id === form.ilId)
+    return secili && !liste.some((i) => i.id === secili.id) ? [secili, ...liste] : liste
+  })()
+
+  const ulkeDegistir = (v?: string) => {
+    const ulkeAdi = v ?? ''
+    setForm((prev) => {
+      const hedefUlkeId = ulkeAdi
+        ? ulkeler.find((u) => u.ad === ulkeAdi)?.id ?? trUlkeId
+        : trUlkeId
+      const seciliIl = iller.find((i) => i.id === prev.ilId)
+      if (seciliIl && hedefUlkeId != null && seciliIl.ulkeId !== hedefUlkeId) {
+        return { ...prev, ulke: ulkeAdi, ilId: null, sehir: '', ilceId: null, ilce: '' }
+      }
+      return { ...prev, ulke: ulkeAdi }
+    })
+  }
 
   const handleYeni = () => {
     setEditing(null)
@@ -249,7 +284,17 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
             </AdresField>
           </div>
           <AdresField label="Ülke">
-            <Input size="small" value={form.ulke ?? ''} onChange={(e) => set('ulke', e.target.value)} className="!text-[11px]" />
+            <Select
+              size="small"
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={form.ulke || 'Ülke seçiniz'}
+              value={form.ulke || undefined}
+              options={ulkeler.map((u) => ({ value: u.ad, label: `${u.ad} (${u.kod})` }))}
+              onChange={(v) => ulkeDegistir(v ?? undefined)}
+              className="!w-full !text-[11px]"
+            />
           </AdresField>
           <AdresField label="Şehir">
             <Select
@@ -259,7 +304,7 @@ export default function CariHesapAdresleri({ cariId }: { cariId: number | null }
               optionFilterProp="label"
               placeholder={form.sehir || 'Şehir seçiniz'}
               value={form.ilId ?? undefined}
-              options={iller.map((i) => ({ value: i.id, label: i.ad }))}
+              options={gorunenIller.map((i) => ({ value: i.id, label: i.ad }))}
               onChange={(v) => {
                 const il = iller.find((i) => i.id === v)
                 setForm((prev) => ({

@@ -19,6 +19,8 @@ export class CreateIrsaliyeKalemDto {
   iskontoOrani?: number
   iskontoTutari?: number
   satirTutari?: number
+  /** Satırın döviz cinsinden toplam tutarı (KDV dahil); satirTutari her zaman TL'dir. */
+  dovizTutari?: number | null
   aciklama?: string
   uuid?: string
   siparisKalemId?: number | null
@@ -90,6 +92,8 @@ export class CreateIrsaliyeDto {
   depoId?: number
   fasonTipiId?: number
   yetkili?: string
+  dovizCinsi?: string | null
+  dovizKuru?: number | null
   eIrsaliyeDurum?: string
   ettnNo?: string
   eIrsaliyeNo?: string

@@ -21,6 +21,8 @@ export class CreateFaturaKalemDto {
   iskontoOrani?: number
   iskontoTutari?: number
   satirTutari?: number
+  /** Satırın döviz cinsinden toplam tutarı (KDV dahil); satirTutari her zaman TL'dir. */
+  dovizTutari?: number | null
   aciklama?: string
   uuid?: string
   varyant1RenkId?: number

@@ -328,6 +328,9 @@
         <xsl:variable name="topKg" select="sum($ekKimlik[cbc:ID/@schemeID='KG']/cbc:ID)"/>
         <xsl:variable name="topMt" select="sum($ekKimlik[cbc:ID/@schemeID='MT']/cbc:ID)"/>
         <xsl:variable name="topAdet" select="sum($ekKimlik[cbc:ID/@schemeID='ADET']/cbc:ID)"/>
+        <xsl:variable name="paraBirimi" select="cbc:DocumentCurrencyCode"/>
+        <xsl:variable name="kur" select="cac:PricingExchangeRate/cbc:CalculationRate"/>
+        <xsl:variable name="topTutar" select="sum(cac:DespatchLine/cac:OrderLine/cac:LineItem/cbc:LineExtensionAmount)"/>
         <xsl:variable name="qr"
           select="concat(
             '{&quot;vkntckn&quot;:&quot;', $sat/cac:PartyIdentification/cbc:ID,
@@ -473,13 +476,15 @@
         <table class="kalemler">
           <colgroup>
             <col style="width: 2%;"/>
-            <col style="width: 24%;"/>
+            <col style="width: 20%;"/>
+            <col style="width: 11%;"/>
+            <col style="width: 14%;"/>
+            <col style="width: 11%;"/>
+            <col style="width: 7%;"/>
+            <col style="width: 7%;"/>
             <col style="width: 12%;"/>
-            <col style="width: 18%;"/>
-            <col style="width: 14%;"/>
             <col style="width: 8%;"/>
             <col style="width: 8%;"/>
-            <col style="width: 14%;"/>
           </colgroup>
           <thead>
             <tr>
@@ -491,6 +496,8 @@
               <th class="orta">Beden</th>
               <th class="orta">Adet</th>
               <th class="orta">Açıklama</th>
+              <th class="sag">Birim Fiyat</th>
+              <th class="sag">Tutar</th>
             </tr>
           </thead>
           <tbody>
@@ -552,23 +559,56 @@
                     <xsl:otherwise>-</xsl:otherwise>
                   </xsl:choose>
                 </td>
+                <xsl:variable name="fiyat" select="cac:OrderLine/cac:LineItem/cac:Item/cac:BasePrice/cbc:PriceAmount"/>
+                <xsl:variable name="tutar" select="cac:OrderLine/cac:LineItem/cbc:LineExtensionAmount"/>
+                <td class="sag">
+                  <xsl:choose>
+                    <xsl:when test="$fiyat">
+                      <xsl:value-of select="format-number(number($fiyat), '#.##0,00', 'tr')"/>
+                    </xsl:when>
+                    <xsl:otherwise>-</xsl:otherwise>
+                  </xsl:choose>
+                </td>
+                <td class="sag">
+                  <xsl:choose>
+                    <xsl:when test="$tutar">
+                      <xsl:value-of select="format-number(number($tutar), '#.##0,00', 'tr')"/>
+                    </xsl:when>
+                    <xsl:otherwise>-</xsl:otherwise>
+                  </xsl:choose>
+                </td>
               </tr>
             </xsl:for-each>
             <xsl:if test="count(cac:DespatchLine)=0">
               <tr>
-                <td colspan="8" class="orta">Kalem bulunmuyor</td>
+                <td colspan="10" class="orta">Kalem bulunmuyor</td>
               </tr>
             </xsl:if>
           </tbody>
         </table>
 
-        <!-- Toplam - bu ekranda şu için gerek yok diye kaldırıldı -->
-        <!-- <table class="toplam">
-          <tr>
-            <td class="toplam-etiket">Toplam Tutar</td>
-            <td class="deger">0,00 TL</td>
-          </tr>
-        </table> -->
+        <xsl:if test="$topTutar &gt; 0">
+          <table class="toplam">
+            <tr>
+              <td class="toplam-etiket">Toplam Tutar</td>
+              <td class="deger">
+                <xsl:value-of select="format-number(number($topTutar), '#.##0,00', 'tr')"/>
+                <xsl:text> </xsl:text>
+                <xsl:value-of select="$paraBirimi"/>
+              </td>
+            </tr>
+            <xsl:if test="$kur &gt; 0">
+              <tr>
+                <td class="toplam-etiket">Döviz Kuru</td>
+                <td class="deger">
+                  <xsl:value-of select="format-number(number($kur), '#.##0,0000', 'tr')"/>
+                  <xsl:text> TL / </xsl:text>
+                  <xsl:value-of select="$paraBirimi"/>
+                </td>
+              </tr>
+            </xsl:if>
+          </table>
+        </xsl:if>
 
         <!-- İmzalar -->
         <table class="imzalar">

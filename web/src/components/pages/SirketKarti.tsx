@@ -63,6 +63,13 @@ export default function SirketKarti({ id: propId, onKirliChange }: SirketKartiPr
     ilApi.list().then(setIller).catch(() => setIller([]))
   }, [])
 
+  // Şirket adreslerinde ülke alanı yok; şehir listesi yalnızca Türkiye şehirleri (plaka kodlu).
+  const gorunenIller = iller.filter((i) => i.plaka !== null)
+  const ilSecenekleri = (seciliIlId: number | null) => {
+    const secili = iller.find((i) => i.id === seciliIlId)
+    return secili && !gorunenIller.some((i) => i.id === secili.id) ? [secili, ...gorunenIller] : gorunenIller
+  }
+
   const ilceleriYukle = useCallback(async (ilId: number) => {
     try {
       const list = await ilceApi.list(ilId)
@@ -250,7 +257,7 @@ export default function SirketKarti({ id: propId, onKirliChange }: SirketKartiPr
           optionFilterProp="label"
           placeholder={r.il || 'İl'}
           value={r.ilId ?? undefined}
-          options={iller.map((i) => ({ value: i.id, label: i.ad }))}
+          options={ilSecenekleri(r.ilId).map((i) => ({ value: i.id, label: i.ad }))}
           onChange={(v) => {
             const il = iller.find((i) => i.id === v)
             setAdresler((p) =>

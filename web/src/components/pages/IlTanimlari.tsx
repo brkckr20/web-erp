@@ -1,14 +1,18 @@
 'use client'
 
-import { Input, InputNumber, Button, Table, Tag, Switch, Spin, Modal, App } from 'antd'
+import { Input, InputNumber, Button, Table, Tag, Switch, Spin, Modal, Select, App } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined, DeleteOutlined } from '@ant-design/icons'
 import { useState, useEffect, useRef } from 'react'
 import { ilApi, type Il } from '@/lib/il-api'
+import { ulkeApi, type Ulke } from '@/lib/ulke-api'
 
 interface Row {
   key: string
   id: number
+  ulkeId: number
+  ulkeAd: string
+  plaka: number | null
   ad: string
   kullanimda: boolean
 }
@@ -16,10 +20,13 @@ interface Row {
 export default function IlTanimlari() {
   const { message, modal } = App.useApp()
   const [data, setData] = useState<Row[]>([])
+  const [ulkeler, setUlkeler] = useState<Ulke[]>([])
+  const [filtreUlkeId, setFiltreUlkeId] = useState<number | undefined>(undefined)
   const [loading, setLoading] = useState(false)
 
   const [modalVisible, setModalVisible] = useState(false)
   const [currentRow, setCurrentRow] = useState<Row | null>(null)
+  const [ulkeId, setUlkeId] = useState<number | undefined>(undefined)
   const [plaka, setPlaka] = useState<number | null>(null)
   const [ad, setAd] = useState('')
   const [kullanimda, setKullanimda] = useState(true)
@@ -32,6 +39,9 @@ export default function IlTanimlari() {
         list.map((d: Il) => ({
           key: String(d.id),
           id: d.id,
+          ulkeId: d.ulkeId,
+          ulkeAd: d.ulke?.ad ?? String(d.ulkeId),
+          plaka: d.plaka,
           ad: d.ad,
           kullanimda: d.kullanimda,
         })),
@@ -44,17 +54,20 @@ export default function IlTanimlari() {
   }
   useEffect(() => {
     load()
+    ulkeApi.list().then(setUlkeler).catch(() => setUlkeler([]))
   }, [])
 
   const openModal = (row?: Row) => {
     setModalVisible(true)
     if (row) {
       setCurrentRow(row)
-      setPlaka(row.id)
+      setUlkeId(row.ulkeId)
+      setPlaka(row.plaka)
       setAd(row.ad)
       setKullanimda(row.kullanimda)
     } else {
       setCurrentRow(null)
+      setUlkeId(ulkeler.find((u) => u.kod === 'TR')?.id)
       setPlaka(null)
       setAd('')
       setKullanimda(true)
@@ -64,6 +77,7 @@ export default function IlTanimlari() {
   const closeModal = () => {
     setModalVisible(false)
     setCurrentRow(null)
+    setUlkeId(undefined)
     setPlaka(null)
     setAd('')
     setKullanimda(true)
@@ -71,22 +85,22 @@ export default function IlTanimlari() {
 
   const handleKaydet = async () => {
     const temizAd = ad.trim()
-    if (!currentRow && (plaka === null || plaka === undefined)) {
-      message.warning('Plaka kodu giriniz')
+    if (ulkeId === undefined || ulkeId === null) {
+      message.warning('Ülke seçiniz')
       return
     }
     if (!temizAd) {
-      message.warning('İl adı giriniz')
+      message.warning('Şehir adı giriniz')
       return
     }
     setLoading(true)
     try {
       if (currentRow) {
-        await ilApi.update(currentRow.id, { ad: temizAd, kullanimda })
-        message.success('İl tanımı güncellendi')
+        await ilApi.update(currentRow.id, { ulkeId, ad: temizAd, plaka: plaka ?? null, kullanimda })
+        message.success('Şehir tanımı güncellendi')
       } else {
-        await ilApi.create({ id: Number(plaka), ad: temizAd, kullanimda })
-        message.success('İl tanımı eklendi')
+        await ilApi.create({ ulkeId, ad: temizAd, plaka: plaka ?? null, kullanimda })
+        message.success('Şehir tanımı eklendi')
       }
       await load()
       closeModal()
@@ -99,15 +113,15 @@ export default function IlTanimlari() {
 
   const handleSil = (row: Row) => {
     modal.confirm({
-      title: 'İl Tanımı Sil',
-      content: `"${row.ad}" ilini silmek istediğinize emin misiniz?`,
+      title: 'Şehir Tanımı Sil',
+      content: `"${row.ulkeAd} / ${row.ad}" şehrinı silmek istediğinize emin misiniz?`,
       okText: 'Evet, Sil',
       cancelText: 'İptal',
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
           await ilApi.remove(row.id)
-          message.success('İl tanımı silindi')
+          message.success('Şehir tanımı silindi')
           await load()
         } catch (err: unknown) {
           message.error('Silinirken hata: ' + ((err as Error)?.message ?? String(err)))
@@ -130,14 +144,23 @@ export default function IlTanimlari() {
 
   const columns: ColumnsType<Row> = [
     {
-      title: 'Plaka',
-      dataIndex: 'id',
-      key: 'id',
-      width: 90,
-      render: (val: number) => <span className="!text-[11px] !font-medium">{val}</span>,
+      title: 'Ülke',
+      dataIndex: 'ulkeAd',
+      key: 'ulkeAd',
+      width: 130,
+      render: (text: string) => <span className="!text-[11px] !text-gray-600">{text}</span>,
     },
     {
-      title: 'İl',
+      title: 'Plaka',
+      dataIndex: 'plaka',
+      key: 'plaka',
+      width: 70,
+      render: (val: number | null) => (
+        <span className="!text-[11px] !font-medium">{val ?? '-'}</span>
+      ),
+    },
+    {
+      title: 'Şehir',
       dataIndex: 'ad',
       key: 'ad',
       render: (text: string, row) => (
@@ -181,7 +204,7 @@ export default function IlTanimlari() {
   return (
     <div className="!p-3 !h-full !flex !flex-col">
       <Modal
-        title={currentRow ? 'İl Tanımını Düzenle' : 'Yeni İl Tanımı Ekle'}
+        title={currentRow ? 'Şehir Tanımını Düzenle' : 'Yeni Şehir Tanımı Ekle'}
         open={modalVisible}
         onCancel={closeModal}
         destroyOnHidden
@@ -196,19 +219,34 @@ export default function IlTanimlari() {
       >
         <div className="!space-y-3">
           <div>
-            <div className="!text-[11px] !font-semibold !text-gray-600 !mb-1">Plaka Kodu</div>
-            <InputNumber
-              min={1}
-              max={999}
-              value={plaka}
-              disabled={!!currentRow}
-              onChange={(v) => setPlaka(v === null ? null : Number(v))}
+            <div className="!text-[11px] !font-semibold !text-gray-600 !mb-1">Ülke</div>
+            <Select
+              size="small"
+              showSearch
+              optionFilterProp="label"
+              placeholder="Ülke seçiniz"
+              value={ulkeId}
+              onChange={(v) => setUlkeId(v)}
+              options={ulkeler.map((u) => ({ value: u.id, label: `${u.ad} (${u.kod})` }))}
               className="!w-full"
             />
           </div>
           <div>
-            <div className="!text-[11px] !font-semibold !text-gray-600 !mb-1">İl Adı</div>
+            <div className="!text-[11px] !font-semibold !text-gray-600 !mb-1">Şehir Adı</div>
             <Input value={ad} onChange={(e) => setAd(e.target.value)} onPressEnter={() => handleKaydet()} />
+          </div>
+          <div>
+            <div className="!text-[11px] !font-semibold !text-gray-600 !mb-1">
+              Plaka Kodu <span className="!font-normal !text-gray-400">(opsiyonel, yalnızca Türkiye 1-81)</span>
+            </div>
+            <InputNumber
+              min={1}
+              max={81}
+              value={plaka}
+              placeholder="Boş bırakılabilir"
+              onChange={(v) => setPlaka(v === null ? null : Number(v))}
+              className="!w-full"
+            />
           </div>
           <div className="!flex !items-center !gap-2">
             <Switch size="small" checked={kullanimda} onChange={setKullanimda} />
@@ -224,8 +262,19 @@ export default function IlTanimlari() {
           onClick={() => openModal()}
           className="!text-[12px] !h-7"
         >
-          Yeni İl Tanımı Ekle
+          Yeni Şehir Tanımı Ekle
         </Button>
+        <Select
+          size="small"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          placeholder="Ülkeye göre filtrele"
+          value={filtreUlkeId}
+          onChange={(v) => setFiltreUlkeId(v)}
+          options={ulkeler.map((u) => ({ value: u.id, label: `${u.ad} (${u.kod})` }))}
+          className="!w-52 !text-[12px]"
+        />
         <Button size="small" icon={<ReloadOutlined />} onClick={load} className="!text-[12px] !h-7" />
       </div>
 
@@ -233,11 +282,11 @@ export default function IlTanimlari() {
         <Spin spinning={loading}>
           <Table
             columns={columns}
-            dataSource={data}
+            dataSource={filtreUlkeId === undefined ? data : data.filter((r) => r.ulkeId === filtreUlkeId)}
             size="small"
             rowKey="id"
             pagination={{ pageSize: 50, showSizeChanger: true, showTotal: (t) => `${t} kayıt` }}
-            locale={{ emptyText: 'Henüz il tanımı yok' }}
+            locale={{ emptyText: 'Henüz şehir tanımı yok' }}
             onRow={(record) => ({
               onClick: () => handleRowClick(record.id),
             })}

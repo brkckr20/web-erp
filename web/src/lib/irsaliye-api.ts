@@ -29,6 +29,8 @@ export interface Irsaliye {
   depoId: number | null
   fasonTipiId: number | null
   yetkili: string | null
+  dovizCinsi?: string | null
+  dovizKuru?: number | null
   eIrsaliyeDurum?: string | null
   ettnNo?: string | null
   eIrsaliyeNo?: string | null
@@ -69,6 +71,8 @@ export interface IrsaliyeKalem {
   iskontoOrani?: number | null
   iskontoTutari?: number | null
   satirTutari: number | null
+  /** Satırın döviz cinsinden toplam tutarı (KDV dahil); satirTutari her zaman TL'dir. */
+  dovizTutari?: number | null
   aciklama: string | null
   uuid: string | null
   /** Fason akışında kalemin bağlandığı sipariş kalemi (fire raporu için). */

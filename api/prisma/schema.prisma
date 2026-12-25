@@ -428,6 +428,7 @@ model Malzeme {
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantMalzeme")
   stickerSablonlari MalzemeStickerSablon[] @relation("MalzemeStickerSablon")
   islemHizmetleri   Islem[] @relation("IslemHizmetMalzeme")
+  setKalemleri      SetKalem[] @relation("SetKalemMalzeme")
 
   @@index([createdAt])
   @@index([ozelKod])
@@ -1029,6 +1030,10 @@ model Irsaliye {
   guncellemeTarihi  DateTime? @map("guncelleme_tarihi")
   yetkili           String?  @db.VarChar(200)
 
+  // Döviz bilgileri: satır tutarları TL'ye bu kurla çevrilir (TL için kur 1).
+  dovizCinsi        String?  @map("doviz_cinsi") @db.VarChar(10)
+  dovizKuru         Decimal? @map("doviz_kuru") @db.Decimal(18, 6)
+
   // e-İrsaliye gönderim bilgileri (çıkış tipli stok fişlerinde kullanılır).
   eIrsaliyeDurum    String?  @map("e_irsaliye_durum") @db.VarChar(30)
   ettnNo            String?  @map("ettn_no") @db.VarChar(50)
@@ -1112,6 +1117,8 @@ model IrsaliyeKalem {
   // Satır iskontosu: oran (%) ve/veya tutar (₺). Kullanıcı birini girer.
   iskontoOrani      Decimal? @map("iskonto_orani") @db.Decimal(18, 4)
   iskontoTutari     Decimal? @map("iskonto_tutari") @db.Decimal(18, 2)
+  // Satırın döviz cinsinden toplam tutarı (KDV dahil); satir_tutari her zaman TL'dir.
+  dovizTutari       Decimal? @map("doviz_tutari") @db.Decimal(18, 2)
   satirTutari       Decimal? @map("satir_tutari") @db.Decimal(18, 2)
   aciklama          String?  @db.VarChar(1000)
   uuid              String?  @db.VarChar(100)
@@ -1363,6 +1370,8 @@ model FaturaKalem {
   // Satır iskontosu: oran (%) ve/veya tutar (₺). Kullanıcı birini girer.
   iskontoOrani      Decimal? @map("iskonto_orani") @db.Decimal(18, 4)
   iskontoTutari     Decimal? @map("iskonto_tutari") @db.Decimal(18, 2)
+  // Satırın döviz cinsinden toplam tutarı (KDV dahil); satir_tutari her zaman TL'dir.
+  dovizTutari       Decimal? @map("doviz_tutari") @db.Decimal(18, 2)
   satirTutari       Decimal? @map("satir_tutari") @db.Decimal(18, 2)
   aciklama          String?  @db.VarChar(1000)
   uuid              String?  @db.VarChar(100)
@@ -2062,6 +2071,8 @@ model Siparis {
   cariHesap         CariHesap? @relation("SiparisCariHesap", fields: [cariHesapId], references: [id])
 
   kalemler          SiparisKalem[] @relation("SiparisKalemler")
+  setler            SiparisSet[] @relation("SiparisSetler")
+  setGruplari       SiparisSetGrup[] @relation("SiparisSetGruplari")
   aciklamalar       SiparisAciklama[] @relation("SiparisAciklamalar")
 
   createdAt         DateTime @default(now()) @map("created_at")
@@ -2088,12 +2099,16 @@ model SiparisKalem {
   tutar             Decimal? @db.Decimal(18, 2)
   sira              Int      @default(0)
 
+  siparisSetId      Int?     @map("siparis_set_id")
+  siparisSet        SiparisSet? @relation("SiparisSetKalemler", fields: [siparisSetId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+
   renkler           SiparisRenk[] @relation("SiparisRenkler")
 
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@index([siparisId])
+  @@index([siparisSetId])
   @@map("siparis_kalem")
 }
 
@@ -2113,6 +2128,8 @@ model SiparisRenk {
   lotToplami        Decimal? @map("lot_toplami") @db.Decimal(18, 2)
   toplam            Decimal? @db.Decimal(18, 2)
   genelToplam       Decimal? @map("genel_toplam") @db.Decimal(18, 2)
+  setGrupKodu       String?  @map("set_grup_kodu") @db.VarChar(20)
+  setIciMiktar      Decimal  @default(1) @map("set_ici_miktar") @db.Decimal(18, 4)
   sira              Int      @default(0)
 
   kumasGruplari     SiparisRenkKumasGrup[] @relation("SiparisRenkKumasGruplar")
@@ -2189,6 +2206,86 @@ model SiparisAciklama {
 
   @@unique([siparisId, tip])
   @@map("siparis_aciklama")
+}
+
+model SetTanim {
+  id                Int      @id @default(autoincrement())
+  kod               String   @unique @db.VarChar(50)
+  ad                String   @db.VarChar(200)
+  aciklama          String?  @db.NVarChar(1000)
+  aktif             Boolean  @default(true)
+
+  kalemler          SetKalem[] @relation("SetKalemler")
+  siparisSetleri    SiparisSet[] @relation("SiparisSetTanim")
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([aktif])
+  @@map("set_tanim")
+}
+
+model SetKalem {
+  id                Int      @id @default(autoincrement())
+  setId             Int      @map("set_id")
+  set               SetTanim @relation("SetKalemler", fields: [setId], references: [id], onDelete: Cascade)
+  malzemeId         Int      @map("malzeme_id")
+  malzeme           Malzeme  @relation("SetKalemMalzeme", fields: [malzemeId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  miktar            Decimal  @default(1) @db.Decimal(18, 4)
+  aciklama          String?  @db.NVarChar(1000)
+  sira              Int      @default(0)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([setId])
+  @@index([malzemeId])
+  @@map("set_kalem")
+}
+
+model SiparisSet {
+  id                Int      @id @default(autoincrement())
+  siparisId         Int      @map("siparis_id")
+  siparis           Siparis  @relation("SiparisSetler", fields: [siparisId], references: [id], onDelete: Cascade)
+  setId             Int      @map("set_id")
+  set               SetTanim @relation("SiparisSetTanim", fields: [setId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  adet              Decimal  @default(1) @db.Decimal(18, 4)
+  aciklama          String?  @db.NVarChar(1000)
+  dovizCinsi        String?  @map("doviz_cinsi") @db.VarChar(10)
+  dovizFiyati       Decimal? @map("doviz_fiyati") @db.Decimal(18, 4)
+  dovizKuru         Decimal? @map("doviz_kuru") @db.Decimal(18, 6)
+  fiyat             Decimal? @db.Decimal(18, 4)
+  tutar             Decimal? @db.Decimal(18, 2)
+  sira              Int      @default(0)
+
+  kalemler          SiparisKalem[] @relation("SiparisSetKalemler")
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([siparisId])
+  @@index([setId])
+  @@map("siparis_set")
+}
+
+model SiparisSetGrup {
+  id                Int      @id @default(autoincrement())
+  siparisId         Int      @map("siparis_id")
+  siparis           Siparis  @relation("SiparisSetGruplari", fields: [siparisId], references: [id], onDelete: Cascade)
+  kod               String   @db.VarChar(20)
+  dovizCinsi        String?  @map("doviz_cinsi") @db.VarChar(10)
+  dovizFiyati       Decimal? @map("doviz_fiyati") @db.Decimal(18, 4)
+  dovizKuru         Decimal? @map("doviz_kuru") @db.Decimal(18, 6)
+  fiyat             Decimal? @db.Decimal(18, 4)
+  tutar             Decimal? @db.Decimal(18, 2)
+  sira              Int      @default(0)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([siparisId, kod])
+  @@index([siparisId])
+  @@map("siparis_set_grup")
 }
 
 model TedarikIhtiyac {
@@ -2684,10 +2781,13 @@ model OdemeSekli {
   @@map("odeme_sekli")
 }
 
-/// İl tanımı: id = plaka kodu (1-81). Adres tabloları bu tabloya FK ile bağlanır.
+/// Şehir tanımı: her şehir bir ülkeye bağlıdır (ulke_id); plaka kodu yalnızca Türkiye şehirleri için girilir (1-81, opsiyonel).
 model Il {
   id         Int      @id
-  ad         String   @unique @db.NVarChar(100)
+  ulkeId     Int      @map("ulke_id")
+  ulke       Ulke     @relation(fields: [ulkeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  plaka      Int?     @unique
+  ad         String   @db.NVarChar(100)
   kullanimda Boolean  @default(true)
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
@@ -2697,6 +2797,7 @@ model Il {
   depolar           Depo[]
   sirketAdresler    SirketAdres[]
 
+  @@unique([ulkeId, ad])
   @@map("il")
 }
 
@@ -2717,4 +2818,20 @@ model Ilce {
   @@unique([ilId, ad])
   @@index([ilId])
   @@map("ilce")
+}
+
+model Ulke {
+  id          Int      @id @default(autoincrement())
+  kod         String   @unique @db.NVarChar(10)
+  ad          String   @unique @db.NVarChar(100)
+  dili        String?  @db.NVarChar(50)
+  telefonKodu String?  @map("telefon_kodu") @db.NVarChar(8)
+  abUyesi     Boolean  @default(false) @map("ab_uyesi")
+  kullanimda  Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  iler Il[]
+
+  @@map("ulke")
 }

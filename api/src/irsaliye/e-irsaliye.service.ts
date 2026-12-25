@@ -192,6 +192,9 @@ function xmlOlustur(params: {
   const cariAdres = cari?.adresler?.find((a: any) => a.varsayilan) ?? cari?.adresler?.[0]
   const satirlar: string[] = []
   const kalemler = Array.isArray(fis.kalemler) ? fis.kalemler : []
+  const dovizCinsi = String(fis?.dovizCinsi || 'TL').toUpperCase()
+  const dovizKuru = Number(fis?.dovizKuru || 0)
+  const paraBirimi = dovizCinsi && dovizCinsi !== 'TL' ? dovizCinsi : 'TRY'
 
 
   // 140 (Üretime Çıkış) için aynı mal/hizmet + order no + boyahane renk no satırlarını kümüle et.
@@ -236,6 +239,13 @@ function xmlOlustur(params: {
       ]
       return degerler.length ? degerler.join(', ') : null
     }
+    const satirDoviz = String(k.doviz ?? dovizCinsi ?? 'TL').toUpperCase()
+    const satirParaBirimi = satirDoviz && satirDoviz !== 'TL' ? satirDoviz : 'TRY'
+    const birimFiyat = Number(k.birimFiyat || 0)
+    const satirTutarKaynagi = Number(k.dovizTutari ?? 0)
+    const satirTutar = satirTutarKaynagi > 0
+      ? Math.round(satirTutarKaynagi * 100) / 100
+      : Math.round(miktar * birimFiyat * 100) / 100
     satirlar.push(
       [
         '  <cac:DespatchLine>',
@@ -246,6 +256,7 @@ function xmlOlustur(params: {
         '      <cac:LineItem>',
         k.malzeme?.kod ? `        <cbc:ID>${x(k.malzeme.kod)}</cbc:ID>` : null,
         `        <cbc:Quantity unitCode="${birimKodu(birim)}">${sayiYaz(miktar)}</cbc:Quantity>`,
+        satirTutar > 0 ? `        <cbc:LineExtensionAmount currencyID="${satirParaBirimi}">${sayiYaz(satirTutar)}</cbc:LineExtensionAmount>` : null,
         '        <cac:Item>',
         `          <cbc:Name>${x(k.malzeme?.ad || k.malzeme?.kod || 'Malzeme')}</cbc:Name>`,
         aciklama ? `          <cbc:Description>${x(aciklama)}</cbc:Description>` : null,
@@ -275,6 +286,13 @@ function xmlOlustur(params: {
         ekKimlik('MT', ilkSayi(k.netMetre, k.brutMetre)),
         ekKimlik('ADET', ilkSayi(k.adet)),
         ekKimlik('TOP', ilkSayi(k.topSayisi ?? (k as any).__topAdet ?? (k.takipNo ? 1 : null))),
+          birimFiyat > 0
+            ? [
+                '          <cac:BasePrice>',
+                `            <cbc:PriceAmount currencyID="${satirParaBirimi}">${sayiYaz(birimFiyat)}</cbc:PriceAmount>`,
+                '          </cac:BasePrice>',
+              ].join('\n')
+            : null,
         '        </cac:Item>',
         '      </cac:LineItem>',
         '    </cac:OrderLine>',
@@ -344,6 +362,18 @@ function xmlOlustur(params: {
     `  <cbc:IssueTime>${saatMetni(olusturma)}</cbc:IssueTime>`,
     '  <cbc:DespatchAdviceTypeCode>SEVK</cbc:DespatchAdviceTypeCode>',
     fis.aciklama ? `  <cbc:Note>${x(fis.aciklama)}</cbc:Note>` : null,
+    `  <cbc:LineCountNumeric>${kumuleKalemler.length}</cbc:LineCountNumeric>`,
+    `  <cbc:DocumentCurrencyCode>${paraBirimi}</cbc:DocumentCurrencyCode>`,
+    paraBirimi !== 'TRY' && dovizKuru > 0
+      ? [
+          '  <cac:PricingExchangeRate>',
+          `    <cbc:SourceCurrencyCode>${paraBirimi}</cbc:SourceCurrencyCode>`,
+          '    <cbc:TargetCurrencyCode>TRY</cbc:TargetCurrencyCode>',
+          `    <cbc:CalculationRate>${sayiYaz(dovizKuru)}</cbc:CalculationRate>`,
+          `    <cbc:Date>${tarihMetni(fis.kurTarihi ? new Date(fis.kurTarihi) : fis.irsaliyeTarihi ? new Date(fis.irsaliyeTarihi) : olusturma)}</cbc:Date>`,
+          '  </cac:PricingExchangeRate>',
+        ].join('\n')
+      : null,
     fis.sevkNo
       ? [
           '  <cac:OrderReference>',

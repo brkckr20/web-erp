@@ -81,6 +81,8 @@ export interface FaturaKalem {
   iskontoOrani?: number | null
   iskontoTutari?: number | null
   satirTutari?: number | null
+  /** Satırın döviz cinsinden toplam tutarı (KDV dahil); satirTutari her zaman TL'dir. */
+  dovizTutari?: number | null
   aciklama?: string | null
   uuid?: string | null
   boyahaneRenkId?: number | null

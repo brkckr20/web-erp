@@ -34,25 +34,38 @@ export class SiparisRenkDto {
   lotToplami?: number;
   toplam?: number;
   genelToplam?: number;
+  setGrupKodu?: string | null;
+  setIciMiktar?: number;
   sira?: number;
   kumasGruplari?: SiparisRenkKumasGrupDto[];
   bedenler?: SiparisRenkBedenDto[];
 }
 
 export class SiparisKalemDto {
-  id?: number;
-  malzemeId?: number | null;
-  aciklama?: string;
-  ozelKod?: string;
-  musteriSiparisNo?: string;
-  dovizCinsi?: string;
-  dovizFiyati?: number;
-  dovizKuru?: number;
-  fiyat?: number;
-  miktar?: number;
-  tutar?: number;
-  sira?: number;
+  id?: number
+  malzemeId?: number | null
+  aciklama?: string
+  ozelKod?: string
+  musteriSiparisNo?: string
+  dovizCinsi?: string
+  dovizFiyati?: number
+  dovizKuru?: number
+  fiyat?: number
+  miktar?: number
+  tutar?: number
+  sira?: number
   renkler?: SiparisRenkDto[];
+}
+
+export class SiparisSetGrupDto {
+  id?: number
+  kod?: string
+  dovizCinsi?: string
+  dovizFiyati?: number
+  dovizKuru?: number
+  fiyat?: number
+  tutar?: number
+  sira?: number
 }
 
 export class SiparisAciklamaDto {
@@ -82,6 +95,7 @@ export class CreateSiparisDto {
   guncelleyen?: string;
   guncellemeTarihi?: string;
   cariHesapId?: number;
+  setGruplari?: SiparisSetGrupDto[];
   kalemler?: SiparisKalemDto[];
   aciklamalar?: SiparisAciklamaDto[];
 }

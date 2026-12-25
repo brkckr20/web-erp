@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreateDepoDto } from './dto/create-depo.dto'
 import { UpdateDepoDto } from './dto/update-depo.dto'
-import { ilIlceAdlari } from '../il/adres-il-ilce.util'
+import { ilIlceAdlari, ulkeAdlariEslesiyor } from '../il/adres-il-ilce.util'
 
 @Injectable()
 export class DepoService {
@@ -48,9 +48,13 @@ export class DepoService {
   }
 
   // FK seçilmişse il/ilçe adlarını metin kolonlarına da yazar (geriye dönük uyumluluk).
-  private async depoVerisi<T extends { ilId?: number | null; ilceId?: number | null; sehir?: string | null; ilce?: string | null }>(dto: T) {
+  private async depoVerisi<T extends { ilId?: number | null; ilceId?: number | null; ulke?: string | null; sehir?: string | null; ilce?: string | null }>(dto: T) {
     const { ilId, ilceId, ...rest } = dto
     const adlar = await ilIlceAdlari(this.prisma, ilId, ilceId)
+    const ulkeTexti = (dto.ulke ?? '').trim()
+    if (ilId != null && ulkeTexti && adlar.ulkeAd && !ulkeAdlariEslesiyor(ulkeTexti, adlar.ulkeAd)) {
+      throw new BadRequestException(`Seçilen şehir (${adlar.ilAd}) ${adlar.ulkeAd} ülkesine ait; depoda seçili ülke: ${ulkeTexti}`)
+    }
     return {
       ...rest,
       ...(ilId !== undefined ? { ilId, sehir: adlar.ilAd } : {}),

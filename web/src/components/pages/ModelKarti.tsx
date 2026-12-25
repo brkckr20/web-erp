@@ -338,7 +338,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     iplikBoyali: null,
     ormeTipi: null,
     kumasUretimTipi: null,
-    hesapBirimi: null,
+    hesapBirimi: 'adet',
     barkod: null,
   })
 
@@ -373,7 +373,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setLoading(true)
     try {
       const malzeme = await malzemeApi.getByKod(kod)
-      setModel(malzeme)
+      setModel({ ...malzeme, hesapBirimi: malzeme.hesapBirimi || 'adet' })
       const [data, bedenData] = await Promise.all([
         modelReceteApi.getByMalzeme(malzeme.id),
         modelBedenApi.getByMalzeme(malzeme.id),
@@ -488,12 +488,13 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setSaving(true)
     try {
       let currentId = model.id
+      const modelKayit = { ...model, hesapBirimi: model.hesapBirimi || 'adet' }
       if (!model.id) {
-        const created = await malzemeApi.create({ ...model, tip: 5 } as any)
+        const created = await malzemeApi.create({ ...modelKayit, tip: 5 } as any)
         setModel(created)
         currentId = created.id
       } else {
-        await malzemeApi.update(model.id, model)
+        await malzemeApi.update(model.id, modelKayit)
       }
       if (dosyalar.length > 0 && currentId) {
         const uploaded = await malzemeEkApi.upload(currentId, dosyalar)

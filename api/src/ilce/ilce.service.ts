@@ -6,7 +6,7 @@ import { UpdateIlceDto } from './dto/update-ilce.dto'
 
 const tekilHata = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002'
 
-const ilOzet = { select: { id: true, ad: true } }
+const ilOzet = { select: { id: true, ad: true, ulke: { select: { ad: true, kod: true } } } }
 
 @Injectable()
 export class IlceService {

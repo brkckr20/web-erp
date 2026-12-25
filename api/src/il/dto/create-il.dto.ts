@@ -1,5 +1,6 @@
 export class CreateIlDto {
-  id: number
+  ulkeId: number
   ad: string
+  plaka?: number | null
   kullanimda?: boolean
 }

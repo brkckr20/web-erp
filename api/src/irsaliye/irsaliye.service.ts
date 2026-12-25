@@ -54,6 +54,32 @@ function kalemDataHazirla(k: any): any {
   return { ...rest, fire: fireHesapla(k) }
 }
 
+const TL_KODLARI = new Set(['', 'TL', 'TRY'])
+
+// Döviz başlığı: TL ise kur temizlenir; dövizliyse kur > 0 zorunludur.
+// Alanları taşımayan kısmi güncellemelerde mevcut değer korunur.
+function dovizAlanlariniIsle(data: any, mevcut?: any) {
+  if (!('dovizCinsi' in data) && !('dovizKuru' in data)) return
+  const cinsiGelen = 'dovizCinsi' in data
+    ? String(data.dovizCinsi ?? '').trim().toUpperCase() || null
+    : undefined
+  const kurGelen = 'dovizKuru' in data ? Number(data.dovizKuru) || 0 : undefined
+  const cinsi = cinsiGelen !== undefined
+    ? cinsiGelen
+    : String(mevcut?.dovizCinsi ?? '').trim().toUpperCase() || null
+  if (!cinsi || TL_KODLARI.has(cinsi)) {
+    if (cinsiGelen === null && kurGelen != null && kurGelen > 0)
+      throw new BadRequestException('Dövizli irsaliye için döviz cinsi seçilmelidir')
+    data.dovizCinsi = cinsi && TL_KODLARI.has(cinsi) ? 'TL' : null
+    data.dovizKuru = null
+    return
+  }
+  const kur = kurGelen !== undefined ? kurGelen : Number(mevcut?.dovizKuru) || 0
+  if (!(kur > 0)) throw new BadRequestException('Dövizli irsaliye için döviz kuru giriniz')
+  data.dovizCinsi = cinsi
+  data.dovizKuru = new Prisma.Decimal(kur).toDecimalPlaces(6)
+}
+
 const kalemInclude = {
   malzeme: true,
   varyant1Renk: true,
@@ -642,6 +668,7 @@ export class IrsaliyeService {
     delete data.onayTarihi
     // Otomatik oluşan stok fişleri taslak kalmasın ( örn. 201'den Mal Alım ).
     if (data.tamamlandi !== true && stokTipiTamamlandi(data.irsaliyeTipi)) data.tamamlandi = true
+    dovizAlanlariniIsle(data)
     if (dto.irsaliyeTarihi) data.irsaliyeTarihi = new Date(dto.irsaliyeTarihi)
     if (dto.faturaTarihi) data.faturaTarihi = new Date(dto.faturaTarihi)
     if (dto.sevkTarihi) data.sevkTarihi = new Date(dto.sevkTarihi)
@@ -746,6 +773,7 @@ export class IrsaliyeService {
     if (dto.terminTarihi) data.terminTarihi = new Date(dto.terminTarihi)
     if (dto.kayitTarihi) data.kayitTarihi = new Date(dto.kayitTarihi)
     if (dto.guncellemeTarihi) data.guncellemeTarihi = new Date(dto.guncellemeTarihi)
+    dovizAlanlariniIsle(data, mevcut)
     const kalemler = (dto as any).kalemler
     delete data.kalemler
 

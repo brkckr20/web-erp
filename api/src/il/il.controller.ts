@@ -10,8 +10,11 @@ export class IlController {
   constructor(private readonly service: IlService) {}
 
   @Get()
-  findAll(@Query('kullanimda') kullanimda?: string) {
-    return this.service.findAll(kullanimda === undefined ? undefined : kullanimda === 'true')
+  findAll(@Query('kullanimda') kullanimda?: string, @Query('ulkeId') ulkeId?: string) {
+    return this.service.findAll(
+      kullanimda === undefined ? undefined : kullanimda === 'true',
+      ulkeId === undefined || ulkeId === '' ? undefined : Number(ulkeId),
+    )
   }
 
   @Get(':id')
