@@ -10,6 +10,45 @@ import { UpdateOlcuDto } from './dto/update-olcu.dto'
 const AKSESUAR_RENK_VARYANT_MESAJI =
   'Aksesuar reçete satırında renk seçimi yapıldığı için Varyant-1 (kumaş grubu) seçimi zorunludur. Lütfen Varyant-1 alanını seçin veya renk seçimini kaldırın.'
 
+type KalemBosKontrol = {
+  malzemeId?: number | null
+  suslemeId?: number | null
+  birimFiyat?: unknown
+  dovizCinsi?: string | null
+  aciklama?: string | null
+  islem?: string | null
+  variant1?: string | null
+  variant2?: string | null
+  suslemeSecimi?: string | null
+  malzemeOzellik?: string | null
+  kesilecek?: boolean | null
+  anaKumas?: string | null
+  tedarikHesaplanmayacak?: boolean | null
+  miktarBolen?: boolean | null
+  renkSecimleri?: unknown[]
+  kullanimYerleri?: unknown[]
+  olculer?: unknown[]
+}
+
+function kalemBosMu(k: KalemBosKontrol): boolean {
+  const metinVar = [
+    k.aciklama, k.islem, k.variant1, k.variant2, k.suslemeSecimi,
+    k.malzemeOzellik, k.anaKumas, k.dovizCinsi,
+  ].some((v) => !!(v ?? '').trim())
+  return (
+    !k.malzemeId &&
+    !k.suslemeId &&
+    k.birimFiyat == null &&
+    !metinVar &&
+    !k.kesilecek &&
+    !k.tedarikHesaplanmayacak &&
+    !k.miktarBolen &&
+    (k.renkSecimleri?.length ?? 0) === 0 &&
+    (k.kullanimYerleri?.length ?? 0) === 0 &&
+    (k.olculer?.length ?? 0) === 0
+  )
+}
+
 @Injectable()
 export class ModelReceteService {
   constructor(private prisma: PrismaService) {}
@@ -38,9 +77,9 @@ export class ModelReceteService {
         data: { malzemeId },
         include: { kalemler: { include: { malzeme: { include: { maliyetGrup: { select: { kod: true, ad: true, tur: true } } } }, susleme: { select: { id: true, kod: true, ad: true, birimFiyat: true, dovizCinsi: true, maliyetGrupKodu: true, maliyetGrup: { select: { kod: true, ad: true } } } }, renkSecimleri: { include: { renk: true } }, kullanimYerleri: { select: { islemKod: true } }, olculer: { include: { beden: true } } } } },
       })
-      return created
+      return { ...created, kalemler: created.kalemler.filter((k) => !kalemBosMu(k)) }
     }
-    return recete
+    return { ...recete, kalemler: recete.kalemler.filter((k) => !kalemBosMu(k)) }
   }
 
   async findKullanimByMalzeme(malzemeId: number) {
@@ -88,7 +127,7 @@ export class ModelReceteService {
       },
     })
     if (!r) throw new NotFoundException('Reçete bulunamadı')
-    return r
+    return { ...r, kalemler: r.kalemler.filter((k) => !kalemBosMu(k)) }
   }
 
   async createKalem(receteId: number, dto: CreateKalemDto) {

@@ -11,6 +11,7 @@ export class TahsisSatirDto {
   modelKod?: string | null
   malzemeId: number
   renkId?: number | null
+  bedenId?: number | null
   /** Planlama satırının ölçü birimi; kaynak stok miktarı bu birimden okunur. */
   birim?: string
   /** Tahsis edilecek miktar (ihtiyaç kadar). Free stok yetmezse kısmi yapılır. */

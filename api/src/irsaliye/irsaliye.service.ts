@@ -429,7 +429,7 @@ export class IrsaliyeService {
         tamamlandi: true,
         kalemler: {
           select: {
-            id: true, malzemeId: true, takipNo: true, siparisKalemId: true,
+            id: true, malzemeId: true, takipNo: true, siparisKalemId: true, bedenId: true,
             olcuBirimi: true, miktar: true, netMetre: true, brutMetre: true, netAgirlik: true, brutAgirlik: true, adet: true,
           },
         },
@@ -642,6 +642,7 @@ export class IrsaliyeService {
                 siparisKalemId: h.siparisKalemId,
                 malzemeId: k.malzemeId,
                 renkId: h.renkId,
+                bedenId: k.bedenId ?? null,
                 siparisNo: h.siparisNo,
                 modelKod: h.modelKod,
                 miktar: new Prisma.Decimal(pay),

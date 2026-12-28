@@ -224,7 +224,6 @@
         }
         .ihracat-fatura .kalemler td:last-child { border-right: 0; }
         .ihracat-fatura .kalemler tbody tr:nth-child(even) td { background: #faf4f6; }
-        .ihracat-fatura .kalem-kod { display: block; font-size: 6.8px; color: #8a6b77; }
 
         /* Toplam */
         .ihracat-fatura .toplam { width: 84mm; margin: 1.5mm 0 0 auto; }
@@ -459,8 +458,7 @@
         <table class="kalemler">
           <colgroup>
             <col style="width: 2%;"/>
-            <col style="width: 18%;"/>
-            <col style="width: 17%;"/>
+            <col style="width: 35%;"/>
             <col style="width: 6%;"/>
             <col style="width: 7%;"/>
             <col style="width: 7%;"/>
@@ -474,7 +472,6 @@
             <tr>
               <th class="orta">#</th>
               <th>Mal / Hizmet</th>
-              <th>Açıklama</th>
               <th class="orta">Birim</th>
               <th class="orta">Miktar</th>
               <th class="orta">Kur</th>
@@ -499,14 +496,8 @@
                       <xsl:value-of select="$itm/cbc:Name"/>
                     </xsl:otherwise>
                   </xsl:choose>
-                  <xsl:if test="$itm/cac:SellersItemIdentification/cbc:ID">
-                    <span class="kalem-kod"><xsl:value-of select="$itm/cac:SellersItemIdentification/cbc:ID"/></span>
-                  </xsl:if>
-                </td>
-                <td>
-                  <xsl:value-of select="$itm/cbc:Description"/>
                   <xsl:if test="cbc:Note">
-                    <xsl:if test="$itm/cbc:Description">
+                    <xsl:if test="$itm/cbc:Description or $itm/cbc:Name">
                       <xsl:text> | </xsl:text>
                     </xsl:if>
                     <xsl:value-of select="cbc:Note"/>
@@ -547,7 +538,7 @@
             </xsl:for-each>
             <xsl:if test="count(cac:InvoiceLine)=0">
               <tr>
-                <td colspan="11" class="orta">Kalem bulunmuyor</td>
+                <td colspan="10" class="orta">Kalem bulunmuyor</td>
               </tr>
             </xsl:if>
           </tbody>

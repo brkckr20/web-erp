@@ -45,9 +45,10 @@ const emptyData: AksesuarFormData = {
   boyOlcu: null,
   kapak: null,
   micron: null,
-  adetAgirlik: null,
-  hesapBirimi: null,
-  model: null,
+          adetAgirlik: null,
+          hesapBirimi: null,
+          bedenTakip: null,
+          model: null,
   maliyetGrupKodu: VARSAYILAN_MALIYET_GRUP_KODU,
 }
 
@@ -317,6 +318,7 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
           micron: (data as any).micron ?? null,
           adetAgirlik: (data as any).adetAgirlik ?? null,
           hesapBirimi: (data as any).hesapBirimi ?? null,
+          bedenTakip: (data as any).bedenTakip ?? null,
           model: (data as any).model ?? null,
           maliyetGrupKodu: data.maliyetGrupKodu ?? null,
         })
@@ -690,6 +692,11 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
             ]}
           />
           <span className="!text-[10px] !text-gray-400">Kg seçili ve ağırlık doluysa tedarik hesabı kg üretilir</span>
+        </div>
+        <div className="!flex !items-center !gap-2">
+          <label className="!text-[10px] !font-semibold !uppercase !w-20">Beden Bazlı Takip</label>
+          <Switch checked={Boolean(form.bedenTakip)} onChange={(v) => set('bedenTakip', v)} />
+          <span className="!text-[10px] !text-gray-400">Açıkken stok/ihtiyaç malzeme + beden üzerinden tutulur (renk kullanılmaz)</span>
         </div>
         <div className="!flex !items-center !gap-2">
           <label className="!text-[10px] !font-semibold !uppercase !w-20">Maliyet Grubu</label>

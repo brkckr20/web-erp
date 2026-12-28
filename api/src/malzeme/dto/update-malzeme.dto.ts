@@ -59,6 +59,7 @@ export class UpdateMalzemeDto {
   kumasUretimTipi?: string
   hesapBirimi?: string
   kdvDahil?: boolean
+  bedenTakip?: boolean
   iplikNoId?: number
   iplikCinsiId?: number
   organik?: boolean

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import dayjs from 'dayjs'
-import { Tabs, Input, Select, DatePicker, Button, App, Spin, Popconfirm, Tooltip, Modal, Switch, Dropdown, Tag, Drawer } from 'antd'
+import { Tabs, Input, Select, DatePicker, Button, App, Spin, Popconfirm, Tooltip, Modal, Switch, Dropdown, Tag, Drawer, Checkbox } from 'antd'
 import type { MenuProps } from 'antd'
 import { DeleteOutlined, WarningOutlined, CheckCircleOutlined, ClockCircleOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons'
 import SearchableCariSelect from '@/components/shared/SearchableCariSelect'
@@ -15,6 +15,7 @@ import RaporSecimModal from '@/components/shared/RaporSecimModal'
 import { dovizApi, getMerkezKurTipi, kurDegeri, type KurTipi } from '@/lib/doviz-api'
 import { modelBedenApi, type ModelBeden } from '@/lib/model-beden-api'
 import { modelKumasGrupApi, type ModelKumasGrup } from '@/lib/model-kumas-grup-api'
+import { modelRenkApi, type ModelRenkKayit } from '@/lib/model-renk-api'
 import { numaratorApi } from '@/lib/numarator-api'
 import { parametreApi } from '@/lib/parametre-api'
 import { malzemeApi } from '@/lib/malzeme-api'
@@ -87,6 +88,11 @@ interface StickerModalState {
 }
 
 const STICKER_ADET = 10
+
+const BEDEN_HEADER = {
+  headerStyle: { backgroundColor: '#FFF4E0' },
+  headerClass: '[&_.ag-header-cell-text]:!text-[#9A5B00]',
+}
 
 interface SiparisFormData {
   siparisNo: string
@@ -504,6 +510,10 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
   const [altTab, setAltTab] = useState<AltTabKey>('renkBeden')
   const [setGrupFiyatlari, setSetGrupFiyatlari] = useState<Record<string, SetGrupFiyat>>({})
   const [setGrupDrawerOpen, setSetGrupDrawerOpen] = useState(false)
+  const [modelRenkModalAcik, setModelRenkModalAcik] = useState(false)
+  const [modelRenkKayitlari, setModelRenkKayitlari] = useState<ModelRenkKayit[]>([])
+  const [modelRenkSecili, setModelRenkSecili] = useState<Record<number, boolean>>({})
+  const [modelRenkYukleniyor, setModelRenkYukleniyor] = useState(false)
   const lastLoadedRef = useRef<{ key: string; malzemeId: number | undefined } | null>(null)
 
   // toplamTutar/toplamDoviz satırlardan otomatik hesaplandığı için kirli takibine girmez.
@@ -1130,6 +1140,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
 
   const bedenCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
     headerName: b.beden.kod,
+    ...BEDEN_HEADER,
     field: `miktarlar.${b.bedenId}`,
     width: 70,
     minWidth: 60,
@@ -1183,6 +1194,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
 const fiyatColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   const bedenFiyatCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
     headerName: b.beden.kod,
+    ...BEDEN_HEADER,
     field: `fiyatlar.${b.bedenId}`,
     width: 90,
     minWidth: 70,
@@ -1295,6 +1307,7 @@ const fiyatColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
 const renkBedenAciklamaColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   const bedenAciklamaCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
     headerName: b.beden.kod,
+    ...BEDEN_HEADER,
     field: `aciklamalar.${b.bedenId}`,
     width: 90,
     minWidth: 70,
@@ -1336,6 +1349,7 @@ const renkBedenAciklamaColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
 const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   const bedenBarkodCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
     headerName: b.beden.kod,
+    ...BEDEN_HEADER,
     field: `barkodlar.${b.bedenId}`,
     width: 90,
     minWidth: 70,
@@ -1377,6 +1391,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   const stickerColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     const bedenStickerCols: ColDef<RenkBedenRow>[] = modelBedenler.map((b) => ({
       headerName: b.beden.kod,
+      ...BEDEN_HEADER,
       colId: `sticker.${b.bedenId}`,
       width: 90,
       minWidth: 70,
@@ -2002,6 +2017,86 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     }
   }
 
+  const modelRenkSatirOzet = (kayit: ModelRenkKayit) => {
+    const parcalar = kumasGruplari.map((g) => {
+      const eslesen = kayit.kumasGruplari.find((x) => x.kumasGrupId === g.kumasGrupId)
+      let secim = 'Seçilmedi'
+      if (eslesen?.renkId) secim = eslesen.renk ? `${eslesen.renk.kod} - ${eslesen.renk.ad}` : `#${eslesen.renkId}`
+      else if (eslesen?.desenId) secim = eslesen.desen ? `${eslesen.desen.kod} - ${eslesen.desen.ad}` : `#${eslesen.desenId}`
+      return `${g.kumasGrup?.kod ?? `#${g.kumasGrupId}`}: ${secim}`
+    })
+    return parcalar.length > 0 ? parcalar.join(' | ') : 'Renk seçimi yok'
+  }
+
+  const modelRenkModalAc = async () => {
+    if (!selectedModel?.malzemeId) {
+      message.warning('Önce model bağlı bir satır seçin')
+      return
+    }
+    setModelRenkModalAcik(true)
+    setModelRenkSecili({})
+    setModelRenkYukleniyor(true)
+    try {
+      const list = await modelRenkApi.getByMalzeme(selectedModel.malzemeId)
+      setModelRenkKayitlari(list)
+      if (list.length === 0) message.info('Bu modelde kayıtlı renk satırı yok')
+    } catch (err) {
+      setModelRenkKayitlari([])
+      message.error(err instanceof Error ? err.message : 'Model renkleri yüklenemedi')
+    } finally {
+      setModelRenkYukleniyor(false)
+    }
+  }
+
+  const handleModelRenkAktar = () => {
+    const secilenler = modelRenkKayitlari.filter((k) => modelRenkSecili[k.id])
+    if (secilenler.length === 0) {
+      message.warning('Aktarılacak renk satırı seçin')
+      return
+    }
+    const yeniRows: RenkBedenRow[] = []
+    const yeniSticker: Record<string, Record<number, string[]>> = {}
+    for (const kayit of secilenler) {
+      const row = emptyRenkBedenRow(kumasGruplari, modelBedenler)
+      for (const g of kayit.kumasGruplari) {
+        if (!kumasGruplari.some((x) => x.kumasGrupId === g.kumasGrupId)) continue
+        if (g.desenId) {
+          row.renkler[g.kumasGrupId] = {
+            renkId: null,
+            renkAd: g.desen ? `${g.desen.kod} - ${g.desen.ad}` : '',
+            renkHex: '',
+            desenId: g.desenId,
+          }
+        } else if (g.renkId) {
+          row.renkler[g.kumasGrupId] = {
+            renkId: g.renkId,
+            renkAd: g.renk ? `${g.renk.kod} - ${g.renk.ad}` : '',
+            renkHex: g.renk?.renk ?? '',
+            desenId: null,
+          }
+        }
+      }
+      const bedenSticker: Record<number, string[]> = {}
+      for (const b of kayit.bedenler) {
+        if (!modelBedenler.some((x) => x.bedenId === b.bedenId)) continue
+        if (b.aciklama) row.aciklamalar[b.bedenId] = b.aciklama
+        if (b.barkod) row.barkodlar[b.bedenId] = b.barkod
+        const values = Array<string>(STICKER_ADET).fill('')
+        for (const st of b.stickerler) {
+          if (st.sira >= 1 && st.sira <= STICKER_ADET) values[st.sira - 1] = st.deger ?? ''
+        }
+        bedenSticker[b.bedenId] = values
+      }
+      yeniRows.push(row)
+      yeniSticker[row.key] = bedenSticker
+    }
+    setRenkBedenRows((prev) => [...prev, ...yeniRows])
+    setStickerData((prev) => ({ ...prev, ...yeniSticker }))
+    setModelRenkModalAcik(false)
+    setModelRenkSecili({})
+    message.success(`${yeniRows.length} model renk satırı aktarıldı`)
+  }
+
   const removeRenkBedenRow = (key: string) =>
     setRenkBedenRows((prev) => prev.filter((r) => r.key !== key))
 
@@ -2018,6 +2113,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
 
   const tedarikMenuItems: MenuProps['items'] = [
     { key: 'model-karti', label: 'Model Kartı', disabled: !selectedModel?.modelKod || !onModelKartAc },
+    { key: 'model-renkleri', label: 'Model Renkleri', disabled: !selectedModel?.malzemeId },
     { type: 'divider' },
     {
       key: 'tedarik',
@@ -2068,6 +2164,10 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   const handleTedarikMenuClick: MenuProps['onClick'] = async ({ key }) => {
     if (key === 'model-karti') {
       if (selectedModel?.modelKod && onModelKartAc) onModelKartAc(selectedModel.modelKod)
+      return
+    }
+    if (key === 'model-renkleri') {
+      await modelRenkModalAc()
       return
     }
     if (key.startsWith('siparis-durum:')) {
@@ -2532,6 +2632,78 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
           onClose={() => setStickerModal(null)}
           onModeldenAktar={handleModeldenStickerAktar}
         />}
+        <Modal
+          title={<span className="!text-[11px] !font-semibold">Model Renkleri — {selectedModel?.modelKod || ''}</span>}
+          open={modelRenkModalAcik}
+          onCancel={() => { setModelRenkModalAcik(false); setModelRenkSecili({}) }}
+          width={760}
+          footer={[
+            <Button key="iptal" size="small" onClick={() => { setModelRenkModalAcik(false); setModelRenkSecili({}) }} className="!text-[11px]">İptal</Button>,
+            <Button
+              key="ekle"
+              size="small"
+              type="primary"
+              onClick={handleModelRenkAktar}
+              disabled={modelRenkKayitlari.length === 0 || Object.values(modelRenkSecili).every((v) => !v)}
+              className="!text-[11px]"
+            >
+              Seçilenleri Ekle
+            </Button>,
+          ]}
+        >
+          <div className="!flex !flex-col !gap-2 !py-2">
+            <div className="!text-[10px] !text-gray-500">
+              Seçilen satırlar siparişe renk/barkod/açıklama/sticker bilgileriyle eklenir; adet ve fiyatları burada girebilirsiniz.
+            </div>
+            <Spin spinning={modelRenkYukleniyor}>
+              {modelRenkKayitlari.length === 0 ? (
+                <div className="!text-[11px] !text-gray-400 !py-4">Modelde kayıtlı renk satırı yok</div>
+              ) : (
+                <>
+                  <div className="!flex !items-center !justify-between !gap-2 !pb-1 !border-b !border-gray-200">
+                    <Checkbox
+                      checked={modelRenkKayitlari.every((k) => modelRenkSecili[k.id])}
+                      indeterminate={modelRenkKayitlari.some((k) => modelRenkSecili[k.id]) && !modelRenkKayitlari.every((k) => modelRenkSecili[k.id])}
+                      onChange={(e) => {
+                        const next: Record<number, boolean> = {}
+                        for (const k of modelRenkKayitlari) next[k.id] = e.target.checked
+                        setModelRenkSecili(next)
+                      }}
+                    >
+                      <span className="!text-[11px] !text-[#333]">Tümünü seç</span>
+                    </Checkbox>
+                    <span className="!text-[10px] !text-gray-400">{modelRenkKayitlari.length} satır</span>
+                  </div>
+                  <div className="!flex !flex-col !max-h-[55vh] !overflow-y-auto">
+                    {modelRenkKayitlari.map((k, i) => {
+                      const doluSticker = k.bedenler.reduce((sum, b) => sum + b.stickerler.filter((st) => st.deger && st.deger.trim() !== '').length, 0)
+                      const barkodSayisi = k.bedenler.filter((b) => b.barkod && b.barkod.trim() !== '').length
+                      return (
+                        <label
+                          key={k.id}
+                          className="!flex !items-start !gap-2 !py-1.5 !border-b !border-gray-100 !cursor-pointer hover:!bg-gray-50"
+                        >
+                          <Checkbox
+                            checked={!!modelRenkSecili[k.id]}
+                            onChange={(e) => setModelRenkSecili((prev) => ({ ...prev, [k.id]: e.target.checked }))}
+                          />
+                          <span className="!flex-1 !min-w-0">
+                            <span className="!block !text-[11px] !font-semibold !text-[#333]">
+                              {i + 1}. {modelRenkSatirOzet(k)}
+                            </span>
+                            <span className="!block !text-[10px] !text-gray-500">
+                              Barkod: {barkodSayisi} beden · Sticker: {doluSticker} değer
+                            </span>
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </Spin>
+          </div>
+        </Modal>
         <RaporSecimModal
           open={raporModalAcik}
           ekranAdi="siparis-girisi"

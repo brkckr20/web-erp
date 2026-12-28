@@ -78,6 +78,7 @@ export class MalzemeService {
     delete data.malzemeBedenler
     delete data.malzemeKumasGruplari
     delete data.stickerSablonlari
+    delete data.modelRenkleri
     delete data.markaRef
     delete data.grup
     delete data.kumasTuru
@@ -215,6 +216,9 @@ export class MalzemeService {
 
   async create(dto: CreateMalzemeDto) {
     const data = this.prepareData(dto as any)
+    if (Number(data.tip) === 5 && !String(data.hesapBirimi ?? '').trim()) {
+      data.hesapBirimi = 'adet'
+    }
     data.adetAgirlik = this.hesaplaAdetAgirlik(data.enOlcu, data.boyOlcu, data.micron)
     await this.ureticiKoduKontrol(data.ureticiFirmaKodu)
     await this.maliyetGrupKoduKontrol(data.maliyetGrupKodu)
@@ -231,6 +235,12 @@ export class MalzemeService {
   async update(id: number, dto: UpdateMalzemeDto) {
     const mevcut = await this.findOne(id)
     const data = this.prepareData(dto as any)
+    if (Number(data.tip ?? mevcut.tip) === 5) {
+      const hesapBos = 'hesapBirimi' in data
+        ? !String(data.hesapBirimi ?? '').trim()
+        : !String(mevcut.hesapBirimi ?? '').trim()
+      if (hesapBos) data.hesapBirimi = 'adet'
+    }
     const en = 'enOlcu' in data ? data.enOlcu : mevcut.enOlcu
     const boy = 'boyOlcu' in data ? data.boyOlcu : mevcut.boyOlcu
     const micron = 'micron' in data ? data.micron : mevcut.micron
@@ -297,6 +307,9 @@ export class MalzemeService {
       data.kod = kod
       data.ad = ad
       data.kullanimda = true
+      if (Number(data.tip) === 5 && !String(data.hesapBirimi ?? '').trim()) {
+        data.hesapBirimi = 'adet'
+      }
 
       const yeni = await tx.malzeme.create({ data })
 
@@ -321,6 +334,40 @@ export class MalzemeService {
       if (stickerSablon.length > 0) {
         await tx.malzemeStickerSablon.createMany({
           data: stickerSablon.map((s) => ({ malzemeId: yeni.id, bedenId: s.bedenId, sira: s.sira, deger: s.deger })),
+        })
+      }
+
+      const modelRenkleri = await tx.modelRenk.findMany({
+        where: { malzemeId: id },
+        include: {
+          kumasGruplari: true,
+          bedenler: { include: { stickerler: true } },
+        },
+        orderBy: [{ sira: 'asc' }, { id: 'asc' }],
+      })
+      for (const r of modelRenkleri) {
+        await tx.modelRenk.create({
+          data: {
+            malzemeId: yeni.id,
+            sira: r.sira,
+            kumasGruplari: {
+              create: r.kumasGruplari.map((g) => ({
+                kumasGrupId: g.kumasGrupId,
+                renkId: g.renkId,
+                desenId: g.desenId,
+              })),
+            },
+            bedenler: {
+              create: r.bedenler.map((b) => ({
+                bedenId: b.bedenId,
+                aciklama: b.aciklama,
+                barkod: b.barkod,
+                stickerler: {
+                  create: b.stickerler.map((s) => ({ sira: s.sira, deger: s.deger })),
+                },
+              })),
+            },
+          },
         })
       }
 

@@ -521,9 +521,9 @@ const defaultHiddenColsFor = (irsaliyeTipi: string): Set<string> => {
   return gizle
 }
 
-const formatTR = (v: number) => {
+const formatTR = (v: number, basamak = 2) => {
   if (v === 0) return ''
-  return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)
+  return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: basamak, maximumFractionDigits: basamak }).format(v)
 }
 
 const parseTR = (s: string) => {
@@ -538,11 +538,11 @@ const formatTarih = (d: string | null) => {
   return dt.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-function TurkishNumberInput({ value, onChange, className, onEnter, disabled }: { value: number; onChange: (v: number) => void; className?: string; onEnter?: () => void; disabled?: boolean }) {
+function TurkishNumberInput({ value, onChange, className, onEnter, disabled, basamak = 2 }: { value: number; onChange: (v: number) => void; className?: string; onEnter?: () => void; disabled?: boolean; basamak?: number }) {
   const [focused, setFocused] = useState(false)
   const [draft, setDraft] = useState('')
 
-  const display = focused ? draft : formatTR(value)
+  const display = focused ? draft : formatTR(value, basamak)
 
   return (
     <Input
@@ -552,7 +552,7 @@ function TurkishNumberInput({ value, onChange, className, onEnter, disabled }: {
       disabled={disabled}
       onFocus={() => {
         setFocused(true)
-        setDraft(value === 0 ? '' : String(value).replace('.', ','))
+        setDraft(value === 0 ? '' : (basamak === 4 ? value.toFixed(4) : String(value)).replace('.', ','))
       }}
       onBlur={() => {
         setFocused(false)
@@ -3531,10 +3531,10 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
                       {!TL_KODLARI.has((dovizCinsi || '').toUpperCase()) && (
                         <div className="!flex !items-center !gap-3">
                           <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur</div>
-                          <InputNumber
-                            size="small"
+                          <TurkishNumberInput
                             value={dovizKuru}
-                            onChange={(val) => setDovizKuru(Number(val) || 0)}
+                            onChange={setDovizKuru}
+                            basamak={4}
                             className="!w-48 !text-[12px]"
                           />
                         </div>

@@ -26,6 +26,7 @@ export class CreateFaturaKalemDto {
   aciklama?: string
   uuid?: string
   varyant1RenkId?: number
+  bedenId?: number | null
   varyant2RenkId?: number
   boyahaneRenkId?: number | null
   /** Hizmet satırı: kaynak üretim hareketi (kalan takibi için bağlantı). */

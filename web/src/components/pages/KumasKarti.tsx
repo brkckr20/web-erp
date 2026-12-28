@@ -175,7 +175,7 @@ export default function KumasKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
   }, [kod])
 
   useEffect(() => {
-    numaratorApi.list().then(setNumaratorlar).catch(() => {})
+    numaratorApi.list('kumas').then(setNumaratorlar).catch(() => {})
   }, [])
 
   useEffect(() => {

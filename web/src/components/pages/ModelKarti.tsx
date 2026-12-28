@@ -24,12 +24,15 @@ import SearchableRotaSelect from '@/components/shared/SearchableRotaSelect'
 import RichTextEditor from '@/components/shared/RichTextEditor'
 import { malzemeApi } from '@/lib/malzeme-api'
 import { type Renk } from '@/lib/renk-api'
-import { fetchRenkList } from '@/components/shared/SearchableRenkSelect'
+import SearchableRenkSelect, { fetchRenkList } from '@/components/shared/SearchableRenkSelect'
+import SearchableBaskiDesenSelect from '@/components/shared/SearchableBaskiDesenSelect'
 import type { Malzeme } from '@/lib/malzeme-api'
 import { modelReceteApi } from '@/lib/model-recete-api'
 import type { ModelRecete, ReceteKalem, ReceteOlcu } from '@/lib/model-recete-api'
 import { modelBedenApi } from '@/lib/model-beden-api'
 import type { ModelBeden } from '@/lib/model-beden-api'
+import { modelRenkApi, type ModelRenkKayit } from '@/lib/model-renk-api'
+import { bedenApi, type Beden } from '@/lib/beden-api'
 import { modelKumasGrupApi, type ModelKumasGrup } from '@/lib/model-kumas-grup-api'
 import { kumasGrupApi } from '@/lib/kumas-grup-api'
 import { gtipApi } from '@/lib/gtip-api'
@@ -72,6 +75,11 @@ const innerTabClass =
   '[&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] ' +
   '[&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] ' +
   '[&_.ant-tabs-ink-bar]:!hidden'
+
+const MODEL_BEDEN_HEADER = {
+  headerStyle: { backgroundColor: '#FFF4E0' },
+  headerClass: '[&_.ag-header-cell-text]:!text-[#9A5B00]',
+}
 
 const antGridTheme = themeQuartz.withParams({
   fontFamily: 'inherit',
@@ -167,6 +175,58 @@ interface NakisRow {
   renkAdlar: string[]
 }
 
+interface ModelRenkSecim {
+  renkId: number | null
+  renkAd: string
+  renkHex: string
+  desenId: number | null
+}
+
+interface ModelRenkSatir {
+  key: string
+  renkler: Record<number, ModelRenkSecim>
+  aciklamalar: Record<number, string>
+  barkodlar: Record<number, string>
+  stickerler: Record<number, string[]>
+}
+
+const MODEL_STICKER_ADET = 10
+const bosModelSticker = () => Array<string>(MODEL_STICKER_ADET).fill('')
+
+function modelRenkKaydiniSatiraCevir(r: ModelRenkKayit): ModelRenkSatir {
+  const renkler: Record<number, ModelRenkSecim> = {}
+  for (const g of r.kumasGruplari ?? []) {
+    if (g.desenId) {
+      renkler[g.kumasGrupId] = {
+        renkId: null,
+        renkAd: g.desen ? `${g.desen.kod} - ${g.desen.ad}` : '',
+        renkHex: g.desen?.renk ?? '',
+        desenId: g.desenId,
+      }
+    } else {
+      renkler[g.kumasGrupId] = {
+        renkId: g.renkId ?? null,
+        renkAd: g.renk ? `${g.renk.kod} - ${g.renk.ad}` : '',
+        renkHex: g.renk?.renk ?? '',
+        desenId: null,
+      }
+    }
+  }
+  const aciklamalar: Record<number, string> = {}
+  const barkodlar: Record<number, string> = {}
+  const stickerler: Record<number, string[]> = {}
+  for (const b of r.bedenler ?? []) {
+    aciklamalar[b.bedenId] = b.aciklama ?? ''
+    barkodlar[b.bedenId] = b.barkod ?? ''
+    const values = bosModelSticker()
+    for (const st of b.stickerler ?? []) {
+      if (st.sira >= 1 && st.sira <= MODEL_STICKER_ADET) values[st.sira - 1] = st.deger ?? ''
+    }
+    stickerler[b.bedenId] = values
+  }
+  return { key: `model-renk-${r.id}`, renkler, aciklamalar, barkodlar, stickerler }
+}
+
 function createEmptyKumasKalem(): KumasRow {
   return {
     key: Math.random().toString(36).slice(2),
@@ -187,6 +247,25 @@ function createEmptyKumasKalem(): KumasRow {
   }
 }
 
+function receteKalemBosMu(k: ReceteKalem): boolean {
+  const metinVar = [
+    k.aciklama, k.islem, k.variant1, k.variant2, k.suslemeSecimi,
+    k.malzemeOzellik, k.anaKumas, k.dovizCinsi,
+  ].some((v) => !!(v ?? '').trim())
+  return (
+    !k.malzemeId &&
+    !k.suslemeId &&
+    k.birimFiyat == null &&
+    !metinVar &&
+    !k.kesilecek &&
+    !k.tedarikHesaplanmayacak &&
+    !k.miktarBolen &&
+    (k.renkSecimleri?.length ?? 0) === 0 &&
+    (k.kullanimYerleri?.length ?? 0) === 0 &&
+    (k.olculer?.length ?? 0) === 0
+  )
+}
+
 export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, onKirliChange }: ModelKartiProps) {
   const { message, modal } = App.useApp()
   const { kullanici } = useAuth()
@@ -194,6 +273,10 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [model, setModel] = useState<Malzeme | null>(null)
   const [recete, setRecete] = useState<ModelRecete | null>(null)
   const [bedenler, setBedenler] = useState<ModelBeden[]>([])
+  const [modelRenkleri, setModelRenkleri] = useState<ModelRenkSatir[]>([])
+  const [modelRenkAltTab, setModelRenkAltTab] = useState<'renkler' | 'barkod' | 'aciklama' | 'sticker'>('renkler')
+  const [modelRenkStickerModal, setModelRenkStickerModal] = useState<{ rowKey: string; bedenId: number } | null>(null)
+  const [modelRenkStickerLastEdited, setModelRenkStickerLastEdited] = useState(0)
   const [dragBedenId, setDragBedenId] = useState<number | null>(null)
   const [dragOverBedenId, setDragOverBedenId] = useState<number | null>(null)
   const [kumasGruplari, setKumasGruplari] = useState<ModelKumasGrup[]>([])
@@ -242,6 +325,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     dosyalar,
     bedenler,
     kumasGruplari,
+    modelRenkleri,
     recete,
   ], loading)
   const temizle = useCallback(() => {
@@ -374,9 +458,10 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     try {
       const malzeme = await malzemeApi.getByKod(kod)
       setModel({ ...malzeme, hesapBirimi: malzeme.hesapBirimi || 'adet' })
-      const [data, bedenData] = await Promise.all([
+      const [data, bedenData, modelRenkData] = await Promise.all([
         modelReceteApi.getByMalzeme(malzeme.id),
         modelBedenApi.getByMalzeme(malzeme.id),
+        modelRenkApi.getByMalzeme(malzeme.id).catch(() => []),
       ])
       if (data) {
         setRecete(data)
@@ -384,7 +469,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         const iRows: IplikRow[] = []
         const aRows: AksesuarRow[] = []
         const nRows: NakisRow[] = []
-        data.kalemler.forEach((k: ReceteKalem) => {
+        data.kalemler.filter((k) => !receteKalemBosMu(k)).forEach((k: ReceteKalem) => {
           const shared = {
             key: `recete-${k.id}`,
             backendId: k.id,
@@ -417,6 +502,9 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         setNakisKalemler(nRows)
       }
       setBedenler(bedenData)
+      setModelRenkleri(modelRenkData.map(modelRenkKaydiniSatiraCevir))
+      setModelRenkStickerModal(null)
+      setModelRenkAltTab('renkler')
       try {
         const kumasGrupData = await modelKumasGrupApi.getByMalzeme(malzeme.id)
         setKumasGruplari(kumasGrupData)
@@ -457,6 +545,9 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setModel({ ...emptyModel(), musteriTemsilcisi: kayitYapan || null, kayitYapan: kayitYapan || null } as Malzeme)
     setRecete(null)
     setBedenler([])
+    setModelRenkleri([])
+    setModelRenkStickerModal(null)
+    setModelRenkAltTab('renkler')
     setKumasGruplari([])
     setKumasKalemler([])
     setIplikKalemler([])
@@ -500,6 +591,40 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         const uploaded = await malzemeEkApi.upload(currentId, dosyalar)
         setEkList((prev) => [...uploaded, ...prev])
         setDosyalar([])
+      }
+      if (currentId) {
+        const taslakBedenler = bedenler.filter((b) => b.id < 0)
+        if (taslakBedenler.length > 0) {
+          for (const b of taslakBedenler) {
+            await modelBedenApi.add({ malzemeId: currentId, bedenId: b.bedenId })
+          }
+          const kayitliBedenler = await modelBedenApi.getByMalzeme(currentId)
+          setBedenler(kayitliBedenler)
+        }
+        const modelRenkPayload = modelRenkleri
+          .map((r) => ({
+            kumasGruplari: kumasGruplari
+              .map((g) => {
+                const v = r.renkler[g.kumasGrupId]
+                return {
+                  kumasGrupId: g.kumasGrupId,
+                  renkId: v?.renkId ?? null,
+                  desenId: v?.desenId ?? null,
+                }
+              })
+              .filter((g) => g.renkId != null || g.desenId != null),
+            bedenler: bedenler.map((b) => ({
+              bedenId: b.bedenId,
+              aciklama: r.aciklamalar[b.bedenId] ?? '',
+              barkod: r.barkodlar[b.bedenId] ?? '',
+              stickerler: (r.stickerler[b.bedenId] ?? bosModelSticker()).map((deger, i) => ({
+                sira: i + 1,
+                deger,
+              })),
+            })),
+          }))
+          .filter((r) => r.kumasGruplari.length > 0 || r.bedenler.some((b) => b.aciklama.trim() !== '' || b.barkod.trim() !== '' || b.stickerler.some((st) => (st.deger ?? '').trim() !== '')))
+        await modelRenkApi.kaydet({ malzemeId: currentId, renkler: modelRenkPayload })
       }
 
       if (currentId) {
@@ -556,7 +681,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               const iRows: IplikRow[] = []
               const aRows: AksesuarRow[] = []
               const nRows: NakisRow[] = []
-              fresh.kalemler.forEach((k: ReceteKalem) => {
+              fresh.kalemler.filter((k) => !receteKalemBosMu(k)).forEach((k: ReceteKalem) => {
                 const shared = {
                   key: `recete-${k.id}`,
                   backendId: k.id,
@@ -604,10 +729,22 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     }
   }
 
-  const handleBedenEkle = async (bedenId: number) => {
-    if (!model) return
+  const handleBedenEkle = async (bedenId: number, record?: Beden) => {
+    if (!model || !bedenId) return
     if (!model.id) {
-      message.warning('Önce modeli kaydedin')
+      if (bedenler.some((b) => b.bedenId === bedenId)) return
+      try {
+        const beden = record ?? await bedenApi.get(bedenId)
+        setBedenler((prev) => prev.some((b) => b.bedenId === bedenId) ? prev : [...prev, {
+          id: -bedenId,
+          malzemeId: 0,
+          bedenId,
+          sira: prev.length + 1,
+          beden: { id: beden.id, kod: beden.kod, sira: beden.sira },
+        }])
+      } catch (err: unknown) {
+        message.error(err instanceof Error ? err.message : 'Beden eklenirken hata oluştu')
+      }
       return
     }
     try {
@@ -620,8 +757,9 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
 
   const handleBedenSil = async (bedenId: number) => {
     if (!model) return
-    if (!model.id) {
-      message.warning('Önce modeli kaydedin')
+    const hedef = bedenler.find((b) => b.bedenId === bedenId)
+    if (!model.id || (hedef && hedef.id < 0)) {
+      setBedenler((prev) => prev.filter((b) => b.bedenId !== bedenId))
       return
     }
     try {
@@ -632,52 +770,12 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     }
   }
 
-  const addKumasKalem = async () => {
-    // Reçete başlığı yoksa backend'den aç (kaydedilmiş model gerekir).
-    let aktif = recete
-    if (!aktif) {
-      if (!model?.id) {
-        message.warning('Önce model bilgilerini kaydedin')
-        return
-      }
-      try {
-        const data = await modelReceteApi.getByMalzeme(model.id)
-        if (!data) {
-          message.error('Reçete açılamadı')
-          return
-        }
-        setRecete(data)
-        aktif = data
-      } catch (err: unknown) {
-        message.error(err instanceof Error ? err.message : 'Reçete açılamadı')
-        return
-      }
-    }
-    try {
-      const created = await modelReceteApi.createKalem({ receteId: aktif.id, tip: 2 })
-      const newRow: KumasRow = {
-        key: `recete-${created.id}`,
-        backendId: created.id,
-        kumasKodu: created.malzeme?.kod ?? '',
-        kumasAdi: created.malzeme?.ad ?? '',
-        aciklama: created.aciklama ?? '',
-        islem: created.islem ?? '',
-        variant1: created.variant1 ?? '',
-        variant2: created.variant2 ?? '',
-        suslemeSecimi: created.suslemeSecimi ?? '',
-        bedenSecimi: '',
-        kesilecek: created.kesilecek ? 'true' : 'false',
-        anaKumas: created.anaKumas ?? '',
-        tedarikHesaplanmayacak: created.tedarikHesaplanmayacak ? 'true' : 'false',
-        kullanimYeriKodlari: (created.kullanimYerleri ?? []).map((y) => y.islemKod),
-        renkIds: [],
-        renkAdlar: [],
-      }
-      setKumasKalemler((prev) => [...prev, newRow])
-      setRecete((prev) => prev ? { ...prev, kalemler: [...prev.kalemler, created] } : null)
-    } catch (err: unknown) {
-      message.error(err instanceof Error ? err.message : 'Kalem eklenirken hata oluştu')
-    }
+  const addKumasKalem = () => {
+    setKalemKirli(true)
+    setKumasKalemler((prev) => [...prev, {
+      ...createEmptyKumasKalem(),
+      key: `kumas-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    }])
   }
 
   const removeKumasKalem = async (key: string) => {
@@ -912,8 +1010,98 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setStickerModalSnapshot(null)
   }
 
+  const modelRenkSatirGuncelle = (row: ModelRenkSatir) => {
+    setModelRenkleri((prev) => prev.map((r) => (
+      r.key === row.key
+        ? {
+            ...r,
+            aciklamalar: { ...row.aciklamalar },
+            barkodlar: { ...row.barkodlar },
+            stickerler: { ...row.stickerler },
+          }
+        : r
+    )))
+  }
+
+  const modelRenkEkle = () => {
+    setModelRenkleri((prev) => [...prev, {
+      key: `model-renk-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      renkler: {},
+      aciklamalar: {},
+      barkodlar: {},
+      stickerler: {},
+    }])
+  }
+
+  const modelRenkSil = (key: string) => {
+    setModelRenkleri((prev) => prev.filter((r) => r.key !== key))
+    setModelRenkStickerModal((prev) => (prev?.rowKey === key ? null : prev))
+  }
+
+  const updateModelRenkRenk = (rowKey: string, kumasGrupId: number, secim: ModelRenkSecim) => {
+    setModelRenkleri((prev) => prev.map((r) => (
+      r.key === rowKey ? { ...r, renkler: { ...r.renkler, [kumasGrupId]: secim } } : r
+    )))
+  }
+
+  const modelRenkOzet = (row: ModelRenkSatir) => {
+    if (kumasGruplari.length === 0) return 'Renk grubu yok'
+    return kumasGruplari.map((g) => {
+      const v = row.renkler[g.kumasGrupId]
+      const secim = v?.renkAd || (v?.renkId || v?.desenId ? `#${v?.renkId ?? v?.desenId}` : 'Seçilmedi')
+      return `${g.kumasGrup?.kod ?? `#${g.kumasGrupId}`}: ${secim}`
+    }).join(' | ')
+  }
+
+  const modelRenkStickerAc = (rowKey: string, bedenId: number) => {
+    setModelRenkStickerLastEdited(0)
+    setModelRenkStickerModal({ rowKey, bedenId })
+  }
+
+  const modelRenkStickerDegerleri = (rowKey: string, bedenId: number) => {
+    const row = modelRenkleri.find((r) => r.key === rowKey)
+    return row?.stickerler[bedenId] ?? bosModelSticker()
+  }
+
+  const modelRenkStickerGuncelle = (rowKey: string, bedenId: number, index: number, value: string) => {
+    setModelRenkStickerLastEdited(index)
+    setModelRenkleri((prev) => prev.map((r) => {
+      if (r.key !== rowKey) return r
+      const values = [...(r.stickerler[bedenId] ?? bosModelSticker())]
+      values[index] = value
+      return { ...r, stickerler: { ...r.stickerler, [bedenId]: values } }
+    }))
+  }
+
+  const modelRenkStickerTumuneUygula = () => {
+    if (!modelRenkStickerModal) return
+    const { rowKey, bedenId } = modelRenkStickerModal
+    setModelRenkleri((prev) => prev.map((r) => {
+      if (r.key !== rowKey) return r
+      const values = [...(r.stickerler[bedenId] ?? bosModelSticker())]
+      const deger = values[modelRenkStickerLastEdited] ?? ''
+      return { ...r, stickerler: { ...r.stickerler, [bedenId]: Array<string>(MODEL_STICKER_ADET).fill(deger) } }
+    }))
+  }
+
   const saveBedenModal = async () => {
-    if (!bedenModalRowKey || !recete) return
+    if (!bedenModalRowKey) return
+    let aktifRecete = recete
+    if (!aktifRecete) {
+      if (!model?.id) {
+        message.warning('Önce modeli kaydedin')
+        return
+      }
+      try {
+        const data = await modelReceteApi.getByMalzeme(model.id)
+        if (!data) return
+        setRecete(data)
+        aktifRecete = data
+      } catch (err: unknown) {
+        message.error(err instanceof Error ? err.message : 'Reçete açılamadı')
+        return
+      }
+    }
     let items: (KumasRow | IplikRow | AksesuarRow)[]
     if (bedenModalFor === 'kumas') items = kumasKalemler
     else if (bedenModalFor === 'iplik') items = iplikKalemler
@@ -924,7 +1112,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     try {
       let kalemId = row.backendId
       if (!kalemId) {
-        const createPayload: any = { receteId: recete.id, tip: bedenModalFor === 'kumas' ? 2 : bedenModalFor === 'iplik' ? 3 : 4 }
+        const createPayload: any = { receteId: aktifRecete.id, tip: bedenModalFor === 'kumas' ? 2 : bedenModalFor === 'iplik' ? 3 : 4 }
         if ('malzemeId' in row && row.malzemeId) createPayload.malzemeId = row.malzemeId
         if ('aciklama' in row && row.aciklama) createPayload.aciklama = row.aciklama
         if ('islem' in row && row.islem) createPayload.islem = row.islem
@@ -1384,7 +1572,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           <FormField label="Beden Ekle">
             <SearchableBedenSelect
               value={null}
-              onChange={(bedenId) => handleBedenEkle(bedenId)}
+              onChange={(bedenId, record) => handleBedenEkle(bedenId, record)}
               widthClass="!w-[180px]"
               excludeIds={bedenler.map((b) => b.bedenId)}
             />
@@ -2245,6 +2433,280 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     </div>
   )
 
+  const modelRenkDeleteCol: ColDef<ModelRenkSatir> = {
+    colId: 'islem',
+    headerName: '',
+    width: 40,
+    minWidth: 40,
+    maxWidth: 40,
+    resizable: false,
+    sortable: false,
+    filter: false,
+    cellClass: '!p-0',
+    cellRenderer: (p: any) => {
+      const row = p.data as ModelRenkSatir | undefined
+      if (!row) return null
+      return (
+        <div className="!flex !items-center !justify-center !h-full !w-full">
+          <Button type="text" danger size="small" icon={<DeleteOutlined />} onClick={() => modelRenkSil(row.key)} />
+        </div>
+      )
+    },
+  }
+
+  const modelRenkOzetCol: ColDef<ModelRenkSatir> = {
+    colId: 'renkOzet',
+    headerName: 'Renk',
+    width: 220,
+    minWidth: 180,
+    sortable: false,
+    filter: false,
+    cellClass: '!p-1 !font-medium',
+    cellRenderer: (p: any) => {
+      const row = p.data as ModelRenkSatir | undefined
+      if (!row) return null
+      const v = kumasGruplari
+        .map((g) => row.renkler[g.kumasGrupId])
+        .find((x) => x && (x.renkId || x.desenId || x.renkAd))
+      return (
+        <div className="!flex !items-center !gap-2 !h-full">
+          <span
+            className="!inline-block !w-3.5 !h-3.5 !rounded-sm !border !border-gray-300 !shrink-0"
+            style={{ backgroundColor: v?.renkHex || '#fff' }}
+          />
+          <span className="!text-[11px] !text-[#333]">{v?.renkAd || 'Renk seçilmedi'}</span>
+        </div>
+      )
+    },
+  }
+
+  const modelRenkKumasColDefs: ColDef<ModelRenkSatir>[] = [
+    modelRenkDeleteCol,
+    ...kumasGruplari.map((g) => ({
+      colId: `renk_${g.kumasGrupId}`,
+      headerName: g.kumasGrup?.kod ?? `#${g.kumasGrupId}`,
+      width: 220,
+      minWidth: 180,
+      sortable: false,
+      filter: false,
+      cellDataType: false,
+      cellClass: '!p-1',
+      cellRenderer: (p: any) => {
+        const row = p.data as ModelRenkSatir | undefined
+        if (!row) return null
+        const v = row.renkler[g.kumasGrupId]
+        const tip = (g.kumasGrup as any)?.tip ?? 'renk'
+        if (tip === 'desen') {
+          return (
+            <div className="!flex !items-center !gap-2 !h-full">
+              <SearchableBaskiDesenSelect
+                value={v?.desenId ?? null}
+                widthClass="!w-[170px]"
+                adGoster={false}
+                onChange={(id, rec) => updateModelRenkRenk(row.key, g.kumasGrupId, {
+                  renkId: null,
+                  renkAd: rec ? `${rec.kod} - ${rec.ad}` : '',
+                  renkHex: '',
+                  desenId: id ?? null,
+                })}
+              />
+            </div>
+          )
+        }
+        return (
+          <div className="!flex !items-center !gap-2 !h-full">
+            <span
+              className="!inline-block !w-3.5 !h-3.5 !rounded-sm !border !border-gray-300 !shrink-0"
+              style={{ backgroundColor: v?.renkHex || '#fff' }}
+            />
+            <SearchableRenkSelect
+              tip={1}
+              value={v?.renkId ?? null}
+              widthClass="!w-[150px]"
+              onChange={(id, rec) => updateModelRenkRenk(row.key, g.kumasGrupId, {
+                renkId: id ?? null,
+                renkAd: rec ? `${rec.kod} - ${rec.ad}` : '',
+                renkHex: rec?.renk ?? '',
+                desenId: null,
+              })}
+            />
+          </div>
+        )
+      },
+    })),
+  ]
+
+  const makeModelRenkBedenColDefs = (
+    kind: 'barkod' | 'aciklama' | 'sticker',
+  ): ColDef<ModelRenkSatir>[] => [
+    modelRenkDeleteCol,
+    modelRenkOzetCol,
+    ...bedenler.map((b) => {
+      if (kind === 'barkod') {
+        return {
+          colId: `barkod_${b.bedenId}`,
+          field: `barkodlar.${b.bedenId}`,
+          headerName: b.beden.kod,
+          width: 150,
+          minWidth: 120,
+          editable: true,
+          valueGetter: (p) => p.data?.barkodlar?.[b.bedenId] ?? '',
+          valueSetter: (p) => {
+            if (!p.data) return false
+            p.data.barkodlar = { ...p.data.barkodlar, [b.bedenId]: p.newValue == null ? '' : String(p.newValue) }
+            return true
+          },
+          ...MODEL_BEDEN_HEADER,
+        } as ColDef<ModelRenkSatir>
+      }
+      if (kind === 'aciklama') {
+        return {
+          colId: `aciklama_${b.bedenId}`,
+          field: `aciklamalar.${b.bedenId}`,
+          headerName: b.beden.kod,
+          width: 240,
+          minWidth: 180,
+          editable: true,
+          valueGetter: (p) => p.data?.aciklamalar?.[b.bedenId] ?? '',
+          valueSetter: (p) => {
+            if (!p.data) return false
+            p.data.aciklamalar = { ...p.data.aciklamalar, [b.bedenId]: p.newValue == null ? '' : String(p.newValue) }
+            return true
+          },
+          ...MODEL_BEDEN_HEADER,
+        } as ColDef<ModelRenkSatir>
+      }
+      return {
+        colId: `sticker_${b.bedenId}`,
+        field: `sticker_${b.bedenId}`,
+        headerName: b.beden.kod,
+        width: 100,
+        minWidth: 80,
+        sortable: false,
+        filter: false,
+        cellClass: '!p-1 !cursor-pointer',
+        cellRenderer: (p: any) => {
+          const row = p.data as ModelRenkSatir | undefined
+          if (!row) return null
+          const values = row.stickerler[b.bedenId] ?? bosModelSticker()
+          const dolu = values.filter((v) => v && v.trim() !== '').length
+          return (
+            <div className="!flex !items-center !justify-center !gap-1 !h-full">
+              <span className={`!inline-block !w-2 !h-2 !rounded-full ${dolu > 0 ? '!bg-[#FF9933]' : '!bg-gray-200'}`} />
+              <span className="!text-[11px] !text-gray-500">{dolu > 0 ? `${dolu}/${MODEL_STICKER_ADET}` : ''}</span>
+            </div>
+          )
+        },
+        ...MODEL_BEDEN_HEADER,
+      } as unknown as ColDef<ModelRenkSatir>
+    }),
+  ]
+
+  const modelRenkBarkodColDefs = makeModelRenkBedenColDefs('barkod')
+  const modelRenkAciklamaColDefs = makeModelRenkBedenColDefs('aciklama')
+  const modelRenkStickerColDefs = makeModelRenkBedenColDefs('sticker')
+
+  const modelRenkGridProps = {
+    rowData: modelRenkleri,
+    theme: antGridTheme,
+    localeText: agGridLocaleTR,
+    headerHeight: 28,
+    rowHeight: 34,
+    getRowId: (p: any) => p.data.key as string,
+    defaultColDef: { resizable: true, sortable: false, filter: false },
+    onCellValueChanged: (e: any) => {
+      if (e.data) modelRenkSatirGuncelle(e.data as ModelRenkSatir)
+    },
+  }
+
+  const modelRenkContent = (
+    <div className="!flex !flex-col !h-full !min-h-0">
+      <div className="!flex !items-center !justify-between !gap-2 !px-3 !py-2 !border-b !border-gray-200 !bg-gray-50 !shrink-0">
+        <span className="!text-[10px] !text-gray-500">Model renkleri Kaydet ile kaydedilir; siparişte sağ tık menüsünden aktarılır.</span>
+        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={modelRenkEkle} className="!text-[11px]">Renk Ekle</Button>
+      </div>
+      <Tabs
+        size="small"
+        tabBarGutter={2}
+        className={innerTabClass}
+        activeKey={modelRenkAltTab}
+        onChange={(k) => setModelRenkAltTab(k as 'renkler' | 'barkod' | 'aciklama' | 'sticker')}
+        items={[
+          {
+            key: 'renkler',
+            label: 'Renkler',
+            children: (
+              <div className="!p-3 !flex !flex-col !gap-2 !h-full !min-h-0">
+                {kumasGruplari.length === 0 ? (
+                  <div className="!text-[11px] !text-gray-400 !py-6">Genel sekmesinden önce modele kumaş grubu ekleyin</div>
+                ) : (
+                  <div style={{ height: 'calc(100vh - 330px)', minHeight: 220, width: '100%' }} className="model-renk-grid">
+                    <AgGridReact<ModelRenkSatir> {...modelRenkGridProps} columnDefs={modelRenkKumasColDefs} />
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            key: 'barkod',
+            label: 'Barkod',
+            children: (
+              <div className="!p-3 !flex !flex-col !gap-2 !h-full !min-h-0">
+                {bedenler.length === 0 ? (
+                  <div className="!text-[11px] !text-gray-400 !py-6">Önce modele beden ekleyin</div>
+                ) : (
+                  <div style={{ height: 'calc(100vh - 330px)', minHeight: 220, width: '100%' }} className="model-renk-grid">
+                    <AgGridReact<ModelRenkSatir> {...modelRenkGridProps} columnDefs={modelRenkBarkodColDefs} />
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            key: 'aciklama',
+            label: 'Açıklamalar',
+            children: (
+              <div className="!p-3 !flex !flex-col !gap-2 !h-full !min-h-0">
+                {bedenler.length === 0 ? (
+                  <div className="!text-[11px] !text-gray-400 !py-6">Önce modele beden ekleyin</div>
+                ) : (
+                  <div style={{ height: 'calc(100vh - 330px)', minHeight: 220, width: '100%' }} className="model-renk-grid">
+                    <AgGridReact<ModelRenkSatir> {...modelRenkGridProps} columnDefs={modelRenkAciklamaColDefs} />
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            key: 'sticker',
+            label: 'Sticker',
+            children: (
+              <div className="!p-3 !flex !flex-col !gap-2 !h-full !min-h-0">
+                <span className="!text-[10px] !text-gray-500">Beden hücresine çift tıklayarak sticker değerlerini düzenleyin</span>
+                {bedenler.length === 0 ? (
+                  <div className="!text-[11px] !text-gray-400 !py-6">Önce modele beden ekleyin</div>
+                ) : (
+                  <div style={{ height: 'calc(100vh - 350px)', minHeight: 200, width: '100%' }} className="model-renk-grid">
+                    <AgGridReact<ModelRenkSatir>
+                      {...modelRenkGridProps}
+                      columnDefs={modelRenkStickerColDefs}
+                      onCellDoubleClicked={(e) => {
+                        const field = e.colDef.field
+                        if (!field || !field.startsWith('sticker_')) return
+                        const bedenId = Number(field.slice(8))
+                        if (bedenId && e.data) modelRenkStickerAc(e.data.key, bedenId)
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </div>
+  )
+
   const orderContent = (
     <div className="!p-3">
       <div className="!flex !justify-end !mb-1">
@@ -2380,6 +2842,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               { key: 'aciklama', label: 'Açıklama', children: aciklamaContent },
               { key: 'olcu', label: 'Ölçü Tablosu', children: olcuContent },
               { key: 'recete', label: 'Reçete Detayı', children: receteContent },
+              { key: 'modelRenk', label: 'Model Renkleri', children: modelRenkContent },
               { key: 'sticker', label: 'Sticker Detayları', children: stickerContent },
               { key: 'order', label: 'Order Bilgileri', children: orderContent },
               { key: 'ekler', label: 'Ekler', children: eklerContent },
@@ -2409,7 +2872,7 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
           <label className="!text-[11px] !font-semibold !text-[#333]">Yeni Ad</label>
           <Input size="small" value={kopyaAd} onChange={(e) => setKopyaAd(e.target.value)} className="!text-[11px]" />
           <div className="!text-[10px] !text-gray-400">
-            Reçete/ölçü, bedenler ve kumaş grupları kopyalanır. Ek dosyalar kopyalanmaz.
+            Reçete/ölçü, bedenler, kumaş grupları ve model renkleri kopyalanır. Ek dosyalar kopyalanmaz.
           </div>
         </div>
       </Modal>
@@ -2588,6 +3051,34 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
                   size="small"
                   value={stickerDegerleri(stickerModalBedenId)[i] ?? ''}
                   onChange={(e) => stickerDegerGuncelle(stickerModalBedenId, i, e.target.value)}
+                  className="!text-[11px]"
+                  placeholder={`Sticker-${i + 1} değeri`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+      <Modal
+        title={<span className="!text-[11px] !font-semibold">Model Sticker — {modelRenkStickerModal ? `${modelRenkOzet(modelRenkleri.find((r) => r.key === modelRenkStickerModal.rowKey) ?? { key: '', renkler: {}, aciklamalar: {}, barkodlar: {}, stickerler: {} })} / ${bedenler.find((b) => b.bedenId === modelRenkStickerModal.bedenId)?.beden.kod ?? ''}` : ''}</span>}
+        open={modelRenkStickerModal != null}
+        onCancel={() => setModelRenkStickerModal(null)}
+        footer={[
+          <Button key="tumu" size="small" onClick={modelRenkStickerTumuneUygula} className="!text-[11px]">Tümüne Uygula</Button>,
+          <Button key="tamam" size="small" type="primary" onClick={() => setModelRenkStickerModal(null)} className="!text-[11px]">Tamam</Button>,
+        ]}
+        width={480}
+      >
+        {modelRenkStickerModal != null && (
+          <div className="!flex !flex-col !gap-2 !max-h-[60vh] !overflow-auto">
+            {Array.from({ length: MODEL_STICKER_ADET }, (_, i) => (
+              <div key={i} className="!flex !items-center !gap-3">
+                <span className="!w-24 !text-[11px] !font-semibold !text-[#333] !shrink-0">Sticker-{i + 1}</span>
+                <Input
+                  size="small"
+                  value={modelRenkStickerDegerleri(modelRenkStickerModal.rowKey, modelRenkStickerModal.bedenId)[i] ?? ''}
+                  onChange={(e) => modelRenkStickerGuncelle(modelRenkStickerModal.rowKey, modelRenkStickerModal.bedenId, i, e.target.value)}
+                  onFocus={() => setModelRenkStickerLastEdited(i)}
                   className="!text-[11px]"
                   placeholder={`Sticker-${i + 1} değeri`}
                 />

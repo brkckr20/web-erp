@@ -56,6 +56,7 @@ interface MalzemeDetaySatir {
   malzemeAdi: string
   varyant: string
   renk: string
+  beden: string
   miktar: number
   kfMiktar: number
   birim: string
@@ -66,6 +67,7 @@ interface MalzemeIhtiyacSatir {
   malzemeAdi: string
   varyant: string
   renk: string
+  beden: string
   miktar: number
   kfMiktar: number
   birim: string
@@ -78,6 +80,7 @@ interface SatirKaynak {
   kumasGrupKod?: string | null
   renkKod?: string | null
   renkAd?: string | null
+  bedenKod?: string | null
   birim: string
   brutMiktar: number
   netMiktar: number
@@ -263,6 +266,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
           malzemeAdi: s.malzemeAd,
           varyant: s.kumasGrupKod ?? '',
           renk: s.renkKod ? `${s.renkKod} - ${s.renkAd ?? ''}`.trim() : (s.renkAd ?? ''),
+          beden: s.bedenKod ?? '',
           miktar: Number(s.brutMiktar) || 0,
           kfMiktar: Number(s.netMiktar) || 0,
           birim: s.birim,
@@ -273,21 +277,24 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
       for (const s of satirlar) {
         const varyant = s.kumasGrupKod ?? ''
         const renk = s.renkKod ? `${s.renkKod} - ${s.renkAd ?? ''}`.trim() : (s.renkAd ?? '')
+        const beden = s.bedenKod ?? ''
         // Aynı malzemenin (varyant + renk + birim) satırları tek satırda toplanır.
         // Malzeme kodu anahtarda: renksiz aksesuarlar birbirine karışmasın.
-        const key = `${s.malzemeKod}|${varyant}|${renk}|${s.birim}`
+        const key = `${s.malzemeKod}|${varyant}|${renk}|${s.birim}|${beden}`
         const mevcut = ihtiyacTopla.get(key)
         if (mevcut) {
           mevcut.miktar += Number(s.brutMiktar) || 0
           mevcut.kfMiktar += Number(s.netMiktar) || 0
           mevcut.malzemeKodu = birlestirDeger(mevcut.malzemeKodu, s.malzemeKod)
           mevcut.malzemeAdi = birlestirDeger(mevcut.malzemeAdi, s.malzemeAd)
+          mevcut.beden = mevcut.beden || beden
         } else {
           ihtiyacTopla.set(key, {
             malzemeKodu: s.malzemeKod,
             malzemeAdi: s.malzemeAd,
             varyant,
             renk,
+            beden,
             miktar: Number(s.brutMiktar) || 0,
             kfMiktar: Number(s.netMiktar) || 0,
             birim: s.birim,
@@ -369,6 +376,9 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
       try {
         const sonuc: HesaplaSonuc = await tedarikApi.hesapla(siparisId, kalem.id ?? null)
         uyarRenkEksik(kalem)
+        if (sonuc.uyarilar?.length) {
+          message.warning(sonuc.uyarilar.join(' | '))
+        }
         const { detaySayisi, ihtiyacSayisi } = gridlerDoldur(sonuc.satirlar)
 
         if (detaySayisi === 0) {
@@ -410,6 +420,9 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
       try {
         const sonuc: HesaplaSonuc = await tedarikApi.hesapla(siparisId, kalem.id ?? null, hesapTip)
         uyarRenkEksik(kalem)
+        if (sonuc.uyarilar?.length) {
+          message.warning(sonuc.uyarilar.join(' | '))
+        }
         const { detaySayisi, ihtiyacSayisi } = gridlerDoldur(sonuc.satirlar)
 
         if (detaySayisi === 0) {
@@ -451,6 +464,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
         { headerName: 'Malzeme Adı', field: 'malzemeAdi', flex: 1, minWidth: 160 },
         { headerName: 'Varyant-1', field: 'varyant', width: 100 },
         { headerName: 'Renk', field: 'renk', width: 150 },
+        { headerName: 'Beden', field: 'beden', width: 80 },
         { headerName: 'Miktar', field: tip === 'aksesuar' ? 'kfMiktar' : 'miktar', width: 100, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },
         { headerName: 'Birim', field: 'birim', width: 80 },
       ]
@@ -473,6 +487,7 @@ export default function TedarikEkrani({ tip, baslangicSiparisId }: TedarikEkrani
         { headerName: 'Malzeme Adı', field: 'malzemeAdi', flex: 1, minWidth: 180 },
         { headerName: 'Varyant-1', field: 'varyant', width: 110 },
         { headerName: 'Renk', field: 'renk', width: 150 },
+        { headerName: 'Beden', field: 'beden', width: 80 },
         { headerName: 'Miktar', field: tip === 'aksesuar' ? 'kfMiktar' : 'miktar', width: 110, cellClass: '!text-right', valueFormatter: (p) => fmt(p.value) },
         { headerName: 'Birim', field: 'birim', width: 80 },
       ]

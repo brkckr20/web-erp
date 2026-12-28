@@ -11,6 +11,8 @@ export interface TedarikHesaplaSatir {
   renkId: number
   renkKod: string
   renkAd: string
+  bedenId?: number | null
+  bedenKod?: string | null
   receteKalemId: number
   siparisKalemId: number
   birim: string
@@ -23,6 +25,7 @@ export interface HesaplaSonuc {
   satirlar: TedarikHesaplaSatir[]
   toplamNet: number
   kaydedildi: boolean
+  uyarilar?: string[]
 }
 
 export interface TedarikIhtiyac {

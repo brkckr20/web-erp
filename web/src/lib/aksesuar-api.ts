@@ -36,6 +36,8 @@ export type AksesuarFormData = {
   hesapBirimi?: string | null
   /** Salt okunur: EN × BOY × MİKRON / 1000 (backend hesaplar). */
   adetAgirlik?: number | string | null
+  /** Beden bazlı takip: etiket vb. malzemelerde stok/ihtiyaç malzeme + beden üzerinden tutulur. */
+  bedenTakip?: boolean | null
 }
 
 export const aksesuarApi = {

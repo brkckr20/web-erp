@@ -176,9 +176,9 @@ const kaynakMatrahVeKdv = (kalemler?: FaturaKalem[]) => {
 const uretimKolonlari = ['tip', 'barkod', 'brutKg', 'kg', 'brutMt', 'mt', 'adet', 'hesapBirimi']
 const defaultHiddenColsFor = (): Set<string> => new Set<string>()
 
-const formatTR = (v: number) => {
+const formatTR = (v: number, basamak = 2) => {
   if (v === 0) return ''
-  return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)
+  return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: basamak, maximumFractionDigits: basamak }).format(v)
 }
 
 const parseTR = (s: string) => {
@@ -189,10 +189,10 @@ const parseTR = (s: string) => {
 const numberFormat = (v: number) => (v ?? 0).toFixed(2)
 const formatTRTutar = (v: number) => new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v ?? 0)
 
-function TurkishNumberInput({ value, onChange, onEnter, disabled, className }: { value: number; onChange: (v: number) => void; onEnter?: () => void; disabled?: boolean; className?: string }) {
+function TurkishNumberInput({ value, onChange, onEnter, disabled, className, basamak = 2 }: { value: number; onChange: (v: number) => void; onEnter?: () => void; disabled?: boolean; className?: string; basamak?: number }) {
   const [focused, setFocused] = useState(false)
   const [draft, setDraft] = useState('')
-  const display = focused ? draft : formatTR(value)
+  const display = focused ? draft : formatTR(value, basamak)
   return (
     <Input
       size="small"
@@ -201,7 +201,7 @@ function TurkishNumberInput({ value, onChange, onEnter, disabled, className }: {
       value={display}
       onFocus={() => {
         setFocused(true)
-        setDraft(value === 0 ? '' : String(value).replace('.', ','))
+        setDraft(value === 0 ? '' : (basamak === 4 ? value.toFixed(4) : String(value)).replace('.', ','))
       }}
       onBlur={() => {
         setFocused(false)
@@ -1934,7 +1934,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                   {!kurFarkiFaturasi && dovizliFatura && (
                     <div className="!flex !items-center !gap-3">
                       <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kur</div>
-                      <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
+                      <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} basamak={4} className="!w-48 !text-[12px]" />
                     </div>
                   )}
                   {kurFarkiFaturasi && (
@@ -1945,11 +1945,11 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
                       </div>
                       <div className="!flex !items-center !gap-3">
                         <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Kaynak Kur</div>
-                        <Input size="small" value={formatTR(Number(kaynakFatura?.dovizKuru ?? 0))} readOnly className="!w-48 !text-[12px]" />
+                        <Input size="small" value={formatTR(Number(kaynakFatura?.dovizKuru ?? 0), 4)} readOnly className="!w-48 !text-[12px]" />
                       </div>
                       <div className="!flex !items-center !gap-3">
                         <div className="!text-[12px] !text-[#6b7280] !w-24 !shrink-0">Yeni Kur</div>
-                        <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} className="!w-48 !text-[12px]" />
+                        <TurkishNumberInput value={dovizKuru} onChange={setDovizKuru} basamak={4} className="!w-48 !text-[12px]" />
                       </div>
                       {kurFarkiOzet && (
                         <div className="!flex !items-center !gap-3">

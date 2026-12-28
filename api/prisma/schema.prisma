@@ -398,6 +398,8 @@ model Malzeme {
   hesapBirimi       String?  @map("hesap_birimi") @db.VarChar(50)
   // Fiyat/KDV varsayılanı: KDV dahil mi girilir? Fatura satırına malzeme seçilince otomatik taşınır.
   kdvDahil          Boolean? @map("kdv_dahil")
+  // Beden bazlı takip: etiket gibi malzemelerde ihtiyaç/stok beden kırılımında tutulur; renk kullanılmaz.
+  bedenTakip        Boolean  @default(false) @map("beden_takip")
 
   iplikNoId         Int?     @map("iplik_no_id")
   iplikNoRef        OzellikKodlama? @relation("IplikNo", fields: [iplikNoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -427,6 +429,7 @@ model Malzeme {
   maliyetHamMaddeKalemleri ModelMaliyetHamMadde[] @relation("MaliyetHamMaddeMalzeme")
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantMalzeme")
   stickerSablonlari MalzemeStickerSablon[] @relation("MalzemeStickerSablon")
+  modelRenkleri     ModelRenk[] @relation("ModelRenkMalzeme")
   islemHizmetleri   Islem[] @relation("IslemHizmetMalzeme")
   setKalemleri      SetKalem[] @relation("SetKalemMalzeme")
 
@@ -1150,6 +1153,7 @@ model IrsaliyeKalem {
   // Şimdilik boş bırakıldı. varyant1 = sipariş/müşteri rengi.
   // Boyahane hedef rengi (Renk.tip=2, Boyahane Renk Kartı) ayrı kolonlarda tutulur.
   boyahaneRenkId    Int?     @map("boyahane_renk_id")
+  bedenId           Int?     @map("beden_id")
 
   varyant1Renk      Renk?    @relation("IrsaliyeKalemVaryant1Renk", fields: [varyant1RenkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   varyant2Renk      Renk?    @relation("IrsaliyeKalemVaryant2Renk", fields: [varyant2RenkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1208,6 +1212,7 @@ model StokTahsis {
   // Hedef ihtiyaç satırı: malzeme ve sipariş rengi (renk yoksa NULL).
   malzemeId       Int      @map("malzeme_id")
   renkId          Int?     @map("renk_id")
+  bedenId         Int?     @map("beden_id")
   // Görüntüleme snapshot'ı (sipariş/model sonradan silinse bile tahsis izi korunur).
   siparisNo       String?  @map("siparis_no") @db.VarChar(50)
   modelKod        String?  @map("model_kod") @db.VarChar(100)
@@ -1379,6 +1384,7 @@ model FaturaKalem {
   varyant1RenkId    Int?     @map("varyant1_renk_id")
   varyant2RenkId    Int?     @map("varyant2_renk_id")
   boyahaneRenkId    Int?     @map("boyahane_renk_id")
+  bedenId           Int?     @map("beden_id")
 
   varyant1Renk      Renk?    @relation("FaturaKalemVaryant1Renk", fields: [varyant1RenkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   varyant2Renk      Renk?    @relation("FaturaKalemVaryant2Renk", fields: [varyant2RenkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1676,6 +1682,7 @@ model Renk {
   faturaBoyahane    FaturaKalem[] @relation("FaturaKalemBoyahaneRenk")
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantRenk")
   receteKalemRenkleri ReceteKalemRenk[] @relation("ReceteKalemRenkRef")
+  modelRenkKumasGruplar ModelRenkKumasGrup[] @relation("ModelRenkRenkRef")
 
   @@unique([kod, tip])
   @@map("renk")
@@ -1695,6 +1702,7 @@ model Beden {
   siparisRenkBedenler SiparisRenkBeden[] @relation("SiparisRenkBedenRef")
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantBeden")
   stickerSablonlari MalzemeStickerSablon[] @relation("MalzemeStickerSablonBeden")
+  modelRenkBedenler ModelRenkBeden[] @relation("ModelRenkBedenRef")
 
   @@map("beden")
 }
@@ -1893,6 +1901,7 @@ model KumasGrup {
 
   malzemeKumasGruplari MalzemeKumasGrup[] @relation("MalzemeKumasGrupRef")
   siparisRenkKumasGruplar SiparisRenkKumasGrup[] @relation("SiparisRenkKumasGrupRef")
+  modelRenkKumasGruplar ModelRenkKumasGrup[] @relation("ModelRenkKumasGrupRef")
 
   @@map("kumas_grup")
 }
@@ -1914,6 +1923,7 @@ model BaskiDesen {
 
   cariHesap               CariHesap?             @relation("BaskiDesenCariHesap", fields: [cariKodu], references: [kod])
   siparisRenkKumasGruplar SiparisRenkKumasGrup[] @relation("SiparisRenkDesenRef")
+  modelRenkKumasGruplar ModelRenkKumasGrup[] @relation("ModelRenkDesenRef")
 
   @@map("baski_desen")
 }
@@ -1931,6 +1941,71 @@ model MalzemeKumasGrup {
 
   @@unique([malzemeId, kumasGrupId])
   @@map("malzeme_kumas_grup")
+}
+
+model ModelRenk {
+  id                Int      @id @default(autoincrement())
+  malzemeId         Int      @map("malzeme_id")
+  sira              Int      @default(0)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  malzeme           Malzeme @relation("ModelRenkMalzeme", fields: [malzemeId], references: [id], onDelete: Cascade)
+  kumasGruplari     ModelRenkKumasGrup[] @relation("ModelRenkKumasGruplar")
+  bedenler          ModelRenkBeden[] @relation("ModelRenkBedenler")
+
+  @@index([malzemeId])
+  @@map("model_renk")
+}
+
+model ModelRenkKumasGrup {
+  id           Int    @id @default(autoincrement())
+  modelRenkId  Int    @map("model_renk_id")
+  kumasGrupId  Int    @map("kumas_grup_id")
+  renkId       Int?   @map("renk_id")
+  desenId      Int?   @map("desen_id")
+
+  modelRenk    ModelRenk @relation("ModelRenkKumasGruplar", fields: [modelRenkId], references: [id], onDelete: Cascade)
+  kumasGrup    KumasGrup @relation("ModelRenkKumasGrupRef", fields: [kumasGrupId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  renk         Renk?     @relation("ModelRenkRenkRef", fields: [renkId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  desen        BaskiDesen? @relation("ModelRenkDesenRef", fields: [desenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([modelRenkId, kumasGrupId])
+  @@map("model_renk_kumas_grup")
+}
+
+model ModelRenkBeden {
+  id           Int     @id @default(autoincrement())
+  modelRenkId  Int     @map("model_renk_id")
+  bedenId      Int     @map("beden_id")
+  aciklama     String? @db.NVarChar(1000)
+  barkod       String? @db.VarChar(100)
+
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  modelRenk    ModelRenk @relation("ModelRenkBedenler", fields: [modelRenkId], references: [id], onDelete: Cascade)
+  beden        Beden @relation("ModelRenkBedenRef", fields: [bedenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stickerler   ModelRenkSticker[] @relation("ModelRenkStickerler")
+
+  @@unique([modelRenkId, bedenId])
+  @@index([modelRenkId])
+  @@map("model_renk_beden")
+}
+
+model ModelRenkSticker {
+  id                Int     @id @default(autoincrement())
+  modelRenkBedenId  Int     @map("model_renk_beden_id")
+  sira              Int
+  deger             String? @db.NVarChar(200)
+
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  modelRenkBeden    ModelRenkBeden @relation("ModelRenkStickerler", fields: [modelRenkBedenId], references: [id], onDelete: Cascade)
+
+  @@unique([modelRenkBedenId, sira])
+  @@map("model_renk_sticker")
 }
 
 model Gtip {
@@ -2301,6 +2376,8 @@ model TedarikIhtiyac {
   renkId          Int?     @map("renk_id")
   renkKod         String?  @map("renk_kod") @db.NVarChar(50)
   renkAd          String?  @map("renk_ad") @db.NVarChar(200)
+  bedenId         Int?     @map("beden_id")
+  bedenKod        String?  @map("beden_kod") @db.NVarChar(20)
   brutMiktar      Decimal  @map("brut_miktar") @db.Decimal(18, 4)
   netMiktar       Decimal  @map("net_miktar") @db.Decimal(18, 4)
   birim           String   @default("mt") @db.NVarChar(20)

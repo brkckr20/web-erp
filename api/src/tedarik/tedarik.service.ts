@@ -23,7 +23,7 @@ export class TedarikService {
   }
 
   private async kaydet(params: HesaplaParamsDto, ham: HesaplaSonuc): Promise<HesaplaSonuc> {
-    const { satirlar: tumSatirlar, toplamNet } = ham
+    const { satirlar: tumSatirlar, toplamNet, uyarilar } = ham
     const satirlar = tumSatirlar.filter((s) => Math.abs(Number(s.netMiktar) || 0) > 0.0001)
 
     await this.prisma.$transaction(async (tx) => {
@@ -49,6 +49,8 @@ export class TedarikService {
             renkId: s.renkId,
             renkKod: s.renkKod,
             renkAd: s.renkAd,
+            bedenId: s.bedenId ?? null,
+            bedenKod: s.bedenKod ?? null,
             birim: s.birim,
             brutMiktar: s.brutMiktar,
             netMiktar: s.netMiktar,
@@ -59,7 +61,7 @@ export class TedarikService {
       }
     })
 
-    return { satirlar, toplamNet, kaydedildi: true }
+    return { satirlar, toplamNet, kaydedildi: true, ...(uyarilar?.length ? { uyarilar } : {}) }
   }
 
   /** Siparişe ait tedarik kaydı özeti (Sipariş Kartı'ndaki onay kutusu için) */
@@ -335,6 +337,8 @@ export class TedarikService {
           AND srb.beden_id = ro.beden_id
         WHERE s.id = ${siparisId}
           AND (${kalemId} IS NULL OR sk.id = ${kalemId})
+          -- Beden bazlı takip edilen malzemeler ayrı sorguda beden kırılımıyla hesaplanır.
+          AND ISNULL(m.beden_takip, 0) = 0
           -- Kumaş grubu olan kalemlerde eşleme yoksa satır üretilmez; grupsuz
           -- (varyantsız) erişim kalemleri bugünkü gibi renksiz hesaplanır.
           AND (kg.id IS NULL OR g.id IS NOT NULL)
@@ -406,11 +410,132 @@ export class TedarikService {
       ORDER BY d.malzeme_kod
     `
 
+    // Beden bazlı takip (etiket vb.): renk yok, stok/ihtiyaç anahtarı malzeme + beden.
+    // Reçete ölçüsü (miktar) beden bazında tutulur; eksikse o kalem hesaplanmaz ve uyarı döner.
+    const bedenRows = await this.prisma.$queryRaw<TedarikHesaplaSatir[]>`
+      WITH detay AS (
+        SELECT
+          m.id           AS malzeme_id,
+          m.kod          AS malzeme_kod,
+          m.ad           AS malzeme_ad,
+          m.hesap_birimi AS hesap_birimi,
+          gr.hesap_birimi AS grup_hesap_birimi,
+          rk.tip         AS recete_tip,
+          rk.miktar_bolen AS miktar_bolen,
+          m.adet_agirlik   AS adet_agirlik,
+          CASE
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(m.hesap_birimi)
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(gr.hesap_birimi)
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN rk.miktar_bolen = 1 THEN N'ADET'
+            WHEN rk.tip = 4 THEN N'ADET'
+            ELSE N'KG'
+          END AS birim_cozulmus,
+          b.id           AS beden_id,
+          b.kod          AS beden_kod,
+          rk.id          AS recete_kalem_id,
+          sk.id          AS siparis_kalem_id,
+          CASE WHEN rk.miktar_bolen = 1
+               THEN ISNULL(SUM(ISNULL(srb.miktar, 0) / NULLIF(ro.miktar, 0)), 0)
+               ELSE SUM(ISNULL(ro.miktar, 0) * ISNULL(srb.miktar, 0)) END AS brut
+        FROM siparis s
+        JOIN siparis_kalem sk        ON sk.siparis_id   = s.id
+        JOIN model_recete mr         ON mr.malzeme_id   = sk.malzeme_id
+        JOIN recete_kalem rk         ON rk.recete_id  = mr.id
+          AND rk.tip = ${receteTip}
+          AND ISNULL(rk.tedarik_hesaplanmayacak, 0) = 0
+        JOIN malzeme m               ON m.id          = rk.malzeme_id
+          AND ISNULL(m.beden_takip, 0) = 1
+        LEFT JOIN grup gr            ON gr.id         = m.grup_id
+        JOIN recete_olcu ro          ON ro.kalem_id  = rk.id
+          AND ro.miktar IS NOT NULL AND ro.miktar > 0
+        JOIN beden b                 ON b.id          = ro.beden_id
+        JOIN siparis_renk sr         ON sr.siparis_kalem_id = sk.id
+        JOIN siparis_renk_beden srb  ON srb.siparis_renk_id = sr.id
+          AND srb.beden_id = ro.beden_id
+          AND ISNULL(srb.miktar, 0) > 0
+        WHERE s.id = ${siparisId}
+          AND (${kalemId} IS NULL OR sk.id = ${kalemId})
+        GROUP BY
+          m.id, m.kod, m.ad, m.hesap_birimi, gr.hesap_birimi, rk.tip, rk.miktar_bolen, m.adet_agirlik,
+          CASE
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(m.hesap_birimi)
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(m.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) IN (N'ADET', N'MT', N'KG') THEN UPPER(gr.hesap_birimi)
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTMT' THEN N'MT'
+            WHEN UPPER(ISNULL(gr.hesap_birimi, '')) = N'BRUTKG' THEN N'KG'
+            WHEN rk.miktar_bolen = 1 THEN N'ADET'
+            WHEN rk.tip = 4 THEN N'ADET'
+            ELSE N'KG'
+          END,
+          b.id, b.kod, rk.id, sk.id
+        HAVING
+          CASE WHEN rk.miktar_bolen = 1
+               THEN ISNULL(SUM(ISNULL(srb.miktar, 0) / NULLIF(ro.miktar, 0)), 0)
+               ELSE SUM(ISNULL(ro.miktar, 0) * ISNULL(srb.miktar, 0)) END > 0.0001
+      )
+      SELECT
+        d.malzeme_id          AS malzemeId,
+        d.malzeme_kod         AS malzemeKod,
+        d.malzeme_ad          AS malzemeAd,
+        CAST(NULL AS INT)     AS kumasGrupId,
+        CAST(NULL AS NVARCHAR(50)) AS kumasGrupKod,
+        CAST(NULL AS INT)     AS renkId,
+        CAST(NULL AS NVARCHAR(50)) AS renkKod,
+        CAST(NULL AS NVARCHAR(200)) AS renkAd,
+        d.beden_id            AS bedenId,
+        d.beden_kod           AS bedenKod,
+        d.recete_kalem_id     AS receteKalemId,
+        d.siparis_kalem_id    AS siparisKalemId,
+        d.birim_cozulmus AS birim,
+        CAST(d.brut AS FLOAT) AS brutMiktar,
+        CASE WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'ADET'
+             THEN CAST(CEILING(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) AS FLOAT)
+             ELSE CAST(ROUND(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0), 6) AS FLOAT) END AS netMiktar,
+        CASE WHEN UPPER(ISNULL(d.hesap_birimi, '')) = N'ADET'
+             THEN CAST(CEILING(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id, d.beden_id)) AS FLOAT)
+             ELSE CAST(ROUND(SUM(d.brut * (1 + ISNULL(TRY_CAST(REPLACE(s.kesim_fazlasi, ',', '.') AS FLOAT), 0) / 100.0)) OVER (PARTITION BY d.malzeme_id, d.beden_id), 6) AS FLOAT) END AS kumasNetToplam
+      FROM detay d
+      JOIN siparis s ON s.id = ${siparisId}
+      ORDER BY d.malzeme_kod, d.beden_kod
+    `
+
+    const eksikler = await this.prisma.$queryRaw<{ malzemeKod: string; bedenKod: string | null; siparisKalemId: number }[]>`
+      SELECT DISTINCT
+        m.kod AS malzemeKod,
+        b.kod AS bedenKod,
+        sk.id AS siparisKalemId
+      FROM siparis s
+      JOIN siparis_kalem sk        ON sk.siparis_id = s.id
+      JOIN model_recete mr         ON mr.malzeme_id = sk.malzeme_id
+      JOIN recete_kalem rk         ON rk.recete_id = mr.id
+        AND rk.tip = ${receteTip}
+        AND ISNULL(rk.tedarik_hesaplanmayacak, 0) = 0
+      JOIN malzeme m               ON m.id = rk.malzeme_id
+        AND ISNULL(m.beden_takip, 0) = 1
+      JOIN siparis_renk sr         ON sr.siparis_kalem_id = sk.id
+      JOIN siparis_renk_beden srb  ON srb.siparis_renk_id = sr.id
+        AND ISNULL(srb.miktar, 0) > 0
+      LEFT JOIN beden b            ON b.id = srb.beden_id
+      LEFT JOIN recete_olcu ro     ON ro.kalem_id = rk.id AND ro.beden_id = srb.beden_id
+      WHERE s.id = ${siparisId}
+        AND (${kalemId} IS NULL OR sk.id = ${kalemId})
+        AND (ro.miktar IS NULL OR ro.miktar <= 0)
+    `
+
+    const uyarilar = eksikler.map(
+      (e) => `${e.malzemeKod} / beden ${e.bedenKod ?? '-'}: reçetede beden miktarı girilmemiş, hesaplanmadı`,
+    )
+    const tumSatirlar = [...rows, ...bedenRows]
     const toplamNet = Math.round(
-      rows.reduce((acc, r) => acc + (Number(r.netMiktar) || 0) * 1e6, 0) / 1e6,
+      tumSatirlar.reduce((acc, r) => acc + (Number(r.netMiktar) || 0) * 1e6, 0) / 1e6,
     )
 
-    return { satirlar: rows, toplamNet }
+    return { satirlar: tumSatirlar, toplamNet, ...(uyarilar.length ? { uyarilar } : {}) }
   }
 
   // Kumaş planlaması + stok karşılaması.
@@ -1045,6 +1170,8 @@ export class TedarikService {
         varyant1: string
         varyant1Aciklama: string
         varyant1RenkId: number | null
+        bedenId: number | null
+        bedenKod: string | null
         gerekenMiktar: unknown
         bayat: unknown
         birim: string
@@ -1065,6 +1192,8 @@ export class TedarikService {
         ti.renk_kod         AS varyant1,
         ti.renk_ad          AS varyant1Aciklama,
         ti.renk_id          AS varyant1RenkId,
+        ti.beden_id         AS bedenId,
+        ti.beden_kod        AS bedenKod,
         SUM(ti.net_miktar)  AS gerekenMiktar,
         MIN(CASE WHEN ti.durum = N'guncel-degil' THEN 1 ELSE 0 END) AS bayat,
         MIN(ti.birim)       AS birim
@@ -1080,8 +1209,8 @@ export class TedarikService {
         ti.malzeme_kod,         ti.malzeme_ad,
         ti.malzeme_id,
         rk.islem,
-        ti.renk_id, ti.renk_kod, ti.renk_ad
-      ORDER BY s.siparis_no, mm.kod, ti.malzeme_kod, ti.renk_kod
+        ti.renk_id, ti.renk_kod, ti.renk_ad, ti.beden_id, ti.beden_kod
+      ORDER BY s.siparis_no, mm.kod, ti.malzeme_kod, ti.renk_kod, ti.beden_kod
     `
 
     const freeCache = new Map<string, number>()
@@ -1100,6 +1229,8 @@ export class TedarikService {
       varyant1: string
       varyant1Aciklama: string
       varyant1RenkId: number | null
+      bedenId: number | null
+      bedenKod: string | null
       gerekenMiktar: number
       guncelMi: boolean
       birim: string
@@ -1113,18 +1244,19 @@ export class TedarikService {
       const malzemeId = r.malzemeId ?? null
       const gereken = Number(r.gerekenMiktar) || 0
       const renkId = r.varyant1RenkId ?? null
+      const bedenId = r.bedenId ?? null
       let freeStok = 0
       if (malzemeId != null) {
-        const fk = `${malzemeId}|${birim}|${renkId ?? 0}`
-        if (!freeCache.has(fk)) freeCache.set(fk, await this.serbestMalzeme(malzemeId, birim, renkId))
+        const fk = `${malzemeId}|${birim}|${renkId ?? 0}|${bedenId ?? 0}`
+        if (!freeCache.has(fk)) freeCache.set(fk, await this.serbestMalzeme(malzemeId, birim, renkId, bedenId))
         freeStok = freeCache.get(fk) ?? 0
       }
       let tahsisEdilen = 0
       const sk = r.siparisKalemId ?? null
       if (malzemeId != null && sk != null) {
-        const tk = `${sk}|${malzemeId}|${birim}|${renkId ?? 0}`
+        const tk = `${sk}|${malzemeId}|${birim}|${renkId ?? 0}|${bedenId ?? 0}`
         if (!tahsisCache.has(tk))
-          tahsisCache.set(tk, await this.siparisKalemTahsisli(sk, malzemeId, birim, renkId))
+          tahsisCache.set(tk, await this.siparisKalemTahsisli(sk, malzemeId, birim, renkId, bedenId))
         tahsisEdilen = tahsisCache.get(tk) ?? 0
       }
       const acikMiktar = this.yuvarla(Math.max(0, gereken - tahsisEdilen))
@@ -1146,6 +1278,8 @@ export class TedarikService {
         varyant1: r.varyant1,
         varyant1Aciklama: r.varyant1Aciklama,
         varyant1RenkId: r.varyant1RenkId,
+        bedenId,
+        bedenKod: r.bedenKod,
         gerekenMiktar: gereken,
         guncelMi: Number(r.bayat ?? 0) === 0,
         birim,
@@ -1528,7 +1662,7 @@ export class TedarikService {
       throw new BadRequestException('Tahsis edilecek satır yok')
     }
     return this.prisma.$transaction(async (tx) => {
-      const kalanFree = new Map<number, number>()
+      const kalanFree = new Map<string, number>()
       // Aynı kaynak satırı birden fazla hedefe dağıtılabilir; transaction içinde
       // kullanılan miktar takip edilir, kaynağın kalanı aşılamaz.
       const kaynakKullanim = new Map<number, number>()
@@ -1536,6 +1670,7 @@ export class TedarikService {
         siparisKalemId: number
         malzemeId: number
         renkId: number | null
+        bedenId: number | null
         tahsisEdilen: number
         kalan: number
       }[] = []
@@ -1543,7 +1678,8 @@ export class TedarikService {
       for (const s of satirlar) {
         const istenen = this.yuvarla(Number(s.miktar) || 0)
         // Renksiz ihtiyaçta ham stok zaten renkli havuzda sayıldığı için tahsis tutulmaz.
-        if (!s.siparisKalemId || !s.malzemeId || s.renkId == null || istenen <= 0) continue
+        // Beden bazlı takipte renk olmaz; tahsis beden üzerinden yapılır.
+        if (!s.siparisKalemId || !s.malzemeId || (s.renkId == null && s.bedenId == null) || istenen <= 0) continue
 
         // Elle seçilen kaynaklar varsa FIFO yerine yalnızca bunlardan yazılır.
         const seciliKaynaklar = (Array.isArray(s.kaynaklar) ? s.kaynaklar : [])
@@ -1561,33 +1697,36 @@ export class TedarikService {
             kaynakKullanim,
           )
           // Aynı malzemede sonraki FIFO satırı bayat önbellek kullanmasın.
-          kalanFree.delete(s.malzemeId)
+          kalanFree.delete(`${s.malzemeId}|${s.bedenId ?? 0}`)
           sonuc.push({
             siparisKalemId: s.siparisKalemId,
             malzemeId: s.malzemeId,
             renkId: s.renkId ?? null,
+            bedenId: s.bedenId ?? null,
             tahsisEdilen,
             kalan: this.yuvarla(istenen - tahsisEdilen),
           })
           continue
         }
 
-        if (kalanFree.get(s.malzemeId) == null) {
-          kalanFree.set(s.malzemeId, await this.serbestHam(tx, s.malzemeId, s.birim ?? ''))
+        const freeKey = `${s.malzemeId}|${s.bedenId ?? 0}`
+        if (kalanFree.get(freeKey) == null) {
+          kalanFree.set(freeKey, await this.serbestHam(tx, s.malzemeId, s.birim ?? '', s.bedenId ?? null))
         }
-        const hedef = this.yuvarla(Math.min(istenen, kalanFree.get(s.malzemeId) ?? 0))
+        const hedef = this.yuvarla(Math.min(istenen, kalanFree.get(freeKey) ?? 0))
         if (hedef <= 0) {
           sonuc.push({
             siparisKalemId: s.siparisKalemId,
             malzemeId: s.malzemeId,
             renkId: s.renkId ?? null,
+            bedenId: s.bedenId ?? null,
             tahsisEdilen: 0,
             kalan: istenen,
           })
           continue
         }
 
-        const kaynaklar = await this.tahsisKaynaklari(tx, s.malzemeId, s.birim ?? '')
+        const kaynaklar = await this.tahsisKaynaklari(tx, s.malzemeId, s.birim ?? '', s.bedenId ?? null)
         let kalanHedef = hedef
         for (const k of kaynaklar) {
           if (kalanHedef <= 0.00005) break
@@ -1600,6 +1739,7 @@ export class TedarikService {
               siparisKalemId: s.siparisKalemId,
               malzemeId: s.malzemeId,
               renkId: s.renkId ?? null,
+              bedenId: s.bedenId ?? null,
               siparisNo: s.siparisNo ?? null,
               modelKod: s.modelKod ?? null,
               miktar: new Prisma.Decimal(pay),
@@ -1609,11 +1749,12 @@ export class TedarikService {
         }
 
         const tahsisEdilen = this.yuvarla(hedef - kalanHedef)
-        kalanFree.set(s.malzemeId, this.yuvarla((kalanFree.get(s.malzemeId) ?? 0) - tahsisEdilen))
+        kalanFree.set(freeKey, this.yuvarla((kalanFree.get(freeKey) ?? 0) - tahsisEdilen))
         sonuc.push({
           siparisKalemId: s.siparisKalemId,
           malzemeId: s.malzemeId,
           renkId: s.renkId ?? null,
+          bedenId: s.bedenId ?? null,
           tahsisEdilen,
           kalan: this.yuvarla(istenen - tahsisEdilen),
         })
@@ -1640,6 +1781,7 @@ export class TedarikService {
         id: true,
         malzemeId: true,
         varyant1RenkId: true,
+        bedenId: true,
         siparisKalemId: true,
         brutAgirlik: true,
         netAgirlik: true,
@@ -1678,6 +1820,9 @@ export class TedarikService {
       if (kaynak.varyant1RenkId != null || kaynak.siparisKalemId != null) {
         throw new BadRequestException(`${fisNo}: kaynak satır renksiz ve siparişe bağlı olmayan bir giriş olmalı.`)
       }
+      if ((s.bedenId ?? null) !== (kaynak.bedenId ?? null)) {
+        throw new BadRequestException(`${fisNo}: kaynak satırın bedeni hedefle uyuşmuyor.`)
+      }
 
       const kaynakMiktar = this.yuvarla(this.kalemMiktari(kaynak, s.birim ?? ''))
       const kalanKaynak = this.yuvarla(
@@ -1694,6 +1839,7 @@ export class TedarikService {
           siparisKalemId: s.siparisKalemId,
           malzemeId: s.malzemeId,
           renkId: s.renkId ?? null,
+          bedenId: s.bedenId ?? null,
           siparisNo: s.siparisNo ?? null,
           modelKod: s.modelKod ?? null,
           miktar: new Prisma.Decimal(pay),
@@ -1715,9 +1861,13 @@ export class TedarikService {
   }
 
   // Tahsis edilmiş serbest stoğu geri bırakır (satır: sipariş kalemi + malzeme + renk).
-  async tahsisKaldir(siparisKalemId: number, malzemeId: number, renkId?: number | null) {
+  async tahsisKaldir(siparisKalemId: number, malzemeId: number, renkId?: number | null, bedenId?: number | null) {
     const res = await this.prisma.stokTahsis.deleteMany({
-      where: { siparisKalemId, malzemeId, renkId: renkId ?? null },
+      where: {
+        siparisKalemId,
+        malzemeId,
+        ...(bedenId != null ? { bedenId } : { renkId: renkId ?? null }),
+      },
     })
     return { silinen: res.count }
   }
@@ -1735,8 +1885,9 @@ export class TedarikService {
   }
 
   // Malzemenin serbest ham bakiyesi: toplam ham − siparişe bağlı girişler − tahsisler.
-  private async serbestHam(tx: Prisma.TransactionClient, malzemeId: number, birim: string) {
+  private async serbestHam(tx: Prisma.TransactionClient, malzemeId: number, birim: string, bedenId: number | null = null) {
     const qty = this.stokMiktarIfadesi(birim, 'ik2')
+    const bedenFiltresi = bedenId != null ? `AND ik2.beden_id = ${Number(bedenId)}` : 'AND ik2.beden_id IS NULL'
     const rows = await tx.$queryRawUnsafe<{ toplam: unknown; bagli: unknown }[]>(`
       SELECT
         SUM(CASE WHEN i2.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI} THEN ${qty}
@@ -1749,9 +1900,10 @@ export class TedarikService {
         AND ISNULL(ik2.tip, 'Malzeme') <> 'Hizmet'
         AND ik2.malzeme_id = ${malzemeId}
         AND ik2.varyant1_renk_id IS NULL
+        AND ${bedenFiltresi}
     `)
     const tahsis = await tx.stokTahsis.aggregate({
-      where: { malzemeId },
+      where: { malzemeId, bedenId },
       _sum: { miktar: true },
     })
     const toplam = Number(rows[0]?.toplam) || 0
@@ -1764,12 +1916,14 @@ export class TedarikService {
   // Renk bazlıdır: satırın rengi + renksiz (NULL) ortak havuz sayılır; başka renklerin
   // stoğu bu satıra sayılmaz (miktar Decimal(18,4) üzerinden, RULES.md #4).
   // Tahsis de aynı renk (+ NULL) ile süzülür.
-  private async serbestMalzeme(malzemeId: number, birim: string, renkId: number | null) {
+  private async serbestMalzeme(malzemeId: number, birim: string, renkId: number | null, bedenId: number | null = null) {
     const qty = this.stokMiktarIfadesi(birim, 'ik2')
     const renkFiltresi =
-      renkId != null
-        ? `(ik2.varyant1_renk_id = ${Number(renkId)} OR ik2.varyant1_renk_id IS NULL)`
-        : `ik2.varyant1_renk_id IS NULL`
+      bedenId != null
+        ? `ik2.beden_id = ${Number(bedenId)} AND ik2.varyant1_renk_id IS NULL`
+        : renkId != null
+          ? `(ik2.varyant1_renk_id = ${Number(renkId)} OR ik2.varyant1_renk_id IS NULL) AND ik2.beden_id IS NULL`
+          : `ik2.varyant1_renk_id IS NULL AND ik2.beden_id IS NULL`
     const rows = await this.prisma.$queryRawUnsafe<{ toplam: unknown; bagli: unknown }[]>(`
       SELECT
         SUM(CASE WHEN i2.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI} THEN ${qty}
@@ -1786,7 +1940,11 @@ export class TedarikService {
     const tahsis = await this.prisma.stokTahsis.aggregate({
       where: {
         malzemeId,
-        ...(renkId != null ? { OR: [{ renkId }, { renkId: null }] } : { renkId: null }),
+        ...(bedenId != null
+          ? { bedenId }
+          : renkId != null
+            ? { bedenId: null, OR: [{ renkId }, { renkId: null }] }
+            : { renkId: null, bedenId: null }),
       },
       _sum: { miktar: true },
     })
@@ -1800,8 +1958,9 @@ export class TedarikService {
   // İki kaynak toplanır: tamamlanmış siparişe bağlı giriş satırları (siparis_kalem_id = X)
   // ve StokTahsis üzerinden bu sipariş kalemine elle tahsis edilen miktarlar.
   // Tahsis, satırın rengi (+ NULL) ile süzülür.
-  private async siparisKalemTahsisli(siparisKalemId: number, malzemeId: number, birim: string, renkId: number | null) {
+  private async siparisKalemTahsisli(siparisKalemId: number, malzemeId: number, birim: string, renkId: number | null, bedenId: number | null = null) {
     const qty = this.stokMiktarIfadesi(birim, 'ik3')
+    const bedenFiltresi = bedenId != null ? `AND ik3.beden_id = ${Number(bedenId)}` : 'AND ik3.beden_id IS NULL'
     const rows = await this.prisma.$queryRawUnsafe<{ bagli: unknown }[]>(`
       SELECT ISNULL(SUM(${qty}), 0) AS bagli
       FROM irsaliye_kalem ik3
@@ -1810,12 +1969,17 @@ export class TedarikService {
         AND i3.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI}
         AND ik3.malzeme_id = ${malzemeId}
         AND ik3.siparis_kalem_id = ${siparisKalemId}
+        ${bedenFiltresi}
     `)
     const tahsis = await this.prisma.stokTahsis.aggregate({
       where: {
         siparisKalemId,
         malzemeId,
-        ...(renkId != null ? { OR: [{ renkId }, { renkId: null }] } : { renkId: null }),
+        ...(bedenId != null
+          ? { bedenId }
+          : renkId != null
+            ? { bedenId: null, OR: [{ renkId }, { renkId: null }] }
+            : { renkId: null, bedenId: null }),
       },
       _sum: { miktar: true },
     })
@@ -1823,8 +1987,9 @@ export class TedarikService {
   }
 
   // FIFO kaynaklar: en eski tamamlanmış, renksiz, siparişe bağlı olmayan giriş kalemleri.
-  private async tahsisKaynaklari(tx: Prisma.TransactionClient, malzemeId: number, birim: string) {
+  private async tahsisKaynaklari(tx: Prisma.TransactionClient, malzemeId: number, birim: string, bedenId: number | null = null) {
     const qty = this.stokMiktarIfadesi(birim, 'ik')
+    const bedenFiltresi = bedenId != null ? `AND ik.beden_id = ${Number(bedenId)}` : 'AND ik.beden_id IS NULL'
     return tx.$queryRawUnsafe<{ kalemId: number; miktar: unknown; tahsisli: unknown }[]>(`
       SELECT
         ik.id AS kalemId,
@@ -1836,6 +2001,7 @@ export class TedarikService {
         AND i.irsaliye_tipi IN ${STOK_GIRIS_TIPLERI}
         AND ik.malzeme_id = ${malzemeId}
         AND ik.varyant1_renk_id IS NULL
+        AND ${bedenFiltresi}
         AND ik.siparis_kalem_id IS NULL
       ORDER BY i.irsaliye_tarihi ASC, i.id ASC
     `)

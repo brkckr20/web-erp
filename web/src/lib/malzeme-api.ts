@@ -45,6 +45,8 @@ export interface Malzeme {
   kumasTuruId: number | null
   kumasTuru?: { id: number; ad: string } | null
   numaratorId: number | null
+  // Beden bazlı takip: etiket vb. malzemelerde stok/ihtiyaç malzeme + beden üzerinden tutulur; renk kullanılmaz.
+  bedenTakip?: boolean | null
   numarator?: { id: number; ad: string; onEk: string } | null
   cinsi: string | null
   grm2: number | null
