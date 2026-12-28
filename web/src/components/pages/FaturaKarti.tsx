@@ -14,6 +14,7 @@ import SearchableDepoSelect from '@/components/shared/SearchableDepoSelect'
 import SearchableMalzemeSelect from '@/components/shared/SearchableMalzemeSelect'
 import SearchableRenkSelect from '@/components/shared/SearchableRenkSelect'
 import { faturaApi, type Fatura, type FaturaKalem, type FaturaFormData } from '@/lib/fatura-api'
+import { bedenKodlariGetir } from '@/lib/beden-api'
 import { masrafYeriApi } from '@/lib/masraf-yeri-api'
 import type { Irsaliye } from '@/lib/irsaliye-api'
 import { irsaliyeApi } from '@/lib/irsaliye-api'
@@ -110,6 +111,8 @@ interface KalemRow {
   boyahaneRenkId: number | null
   boyahaneRenkKod: string
   boyahaneRenkAd: string
+  bedenId: number | null
+  bedenKod: string
 }
 
 const emptyKalem = (tip: KalemRow['tip'] = 'Malzeme', doviz = 'TL'): KalemRow => ({
@@ -143,6 +146,8 @@ const emptyKalem = (tip: KalemRow['tip'] = 'Malzeme', doviz = 'TL'): KalemRow =>
   boyahaneRenkId: null,
   boyahaneRenkKod: '',
   boyahaneRenkAd: '',
+  bedenId: null,
+  bedenKod: '',
 })
 
 // Fason fişleri: miktarlar brüt/net ayrı girilir (irsaliye ile aynı kolon seti).
@@ -334,7 +339,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     if (propId) {
       faturaApi
         .get(propId)
-        .then((f) => {
+        .then(async (f) => {
           if (cancelled) return
           setFaturaNo(f.faturaNo)
           if (f.faturaTarihi) setFaturaTarihi(dayjs(f.faturaTarihi))
@@ -365,6 +370,8 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
             eFaturaTuru: f.eFaturaTuru ?? '',
             xsltDosyaAdi: f.xsltDosyaAdi ?? '',
           })
+          const bedenKodlari = await bedenKodlariGetir()
+          if (cancelled) return
           const rows: KalemRow[] = (f.kalemler ?? []).map((k) => ({
             key: Math.random().toString(36).slice(2),
             irsaliyeKalemId: k.irsaliyeKalemId ?? null,
@@ -396,6 +403,10 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
             boyahaneRenkId: k.boyahaneRenkId ?? k.boyahaneRenk?.id ?? null,
             boyahaneRenkKod: k.boyahaneRenk?.kod ?? '',
             boyahaneRenkAd: k.boyahaneRenk?.ad ?? '',
+            bedenId: k.bedenId ?? k.beden?.id ?? null,
+            bedenKod:
+              k.beden?.kod ??
+              (k.bedenId != null ? (bedenKodlari.get(k.bedenId) ?? '') : ''),
           }))
           setKalemler(rows.length > 0 ? rows : [])
         })
@@ -848,7 +859,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   }
 
   // İrsaliye listesinden "Fatura Oluştur" ile açıldıysa: kalemler kilitli taşınır.
-  const irsaliyelerdenSatirlar = (secilen: Irsaliye[]): KalemRow[] => {
+  const irsaliyelerdenSatirlar = (secilen: Irsaliye[], bedenKodlari?: Map<number, string>): KalemRow[] => {
     const rows: KalemRow[] = []
     for (const irs of secilen) {
       for (const k of irs.kalemler ?? []) {
@@ -883,6 +894,10 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           boyahaneRenkId: k.boyahaneRenkId ?? k.boyahaneRenk?.id ?? null,
           boyahaneRenkKod: k.boyahaneRenk?.kod ?? '',
           boyahaneRenkAd: k.boyahaneRenk?.ad ?? '',
+          bedenId: k.bedenId ?? k.beden?.id ?? null,
+          bedenKod:
+            k.beden?.kod ??
+            (k.bedenId != null ? (bedenKodlari?.get(k.bedenId) ?? '') : ''),
         })
       }
     }
@@ -893,8 +908,11 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     if (propId || !baslangicIrsaliyeIds?.length) return
     let cancelled = false
     setLoading(true)
-    Promise.all(baslangicIrsaliyeIds.map((irsId) => irsaliyeApi.get(irsId)))
-      .then((list) => {
+    Promise.all([
+      Promise.all(baslangicIrsaliyeIds.map((irsId) => irsaliyeApi.get(irsId))),
+      bedenKodlariGetir(),
+    ])
+      .then(([list, bedenKodlari]) => {
         if (cancelled) return
         if (list[0]?.cariHesap?.kod) setCariKod(list[0].cariHesap.kod)
         // Faturaya taşınan ilk irsaliyenin deposu varsayılan olur.
@@ -906,7 +924,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
           setDovizCinsi(dovizli.dovizCinsi)
           setDovizKuru(Number(dovizli.dovizKuru) || 0)
         }
-        setKalemler(irsaliyelerdenSatirlar(list))
+        setKalemler(irsaliyelerdenSatirlar(list, bedenKodlari))
       })
       .catch((err) => message.error('İrsaliye kalemleri alınamadı: ' + (err?.message || err)))
       .finally(() => {
@@ -918,7 +936,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [propId])
 
-  const confirmIrsaliyeEkle = () => {
+  const confirmIrsaliyeEkle = async () => {
     const secilen = baglanabilir.filter((i) => seciliIrsaliyeler.includes(i.id))
     if (secilen.length === 0) {
       message.warning('İrsaliye seçilmedi')
@@ -934,7 +952,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
         setDovizKuru(Number(dovizli.dovizKuru) || 0)
       }
     }
-    const rows = irsaliyelerdenSatirlar(secilen)
+    const rows = irsaliyelerdenSatirlar(secilen, await bedenKodlariGetir())
     setKalemler((prev) => {
       const bosMu = prev.every((p) => !p.malzemeKod)
       return bosMu ? rows : [...prev, ...rows]
@@ -1012,6 +1030,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
         aciklama: k.aciklama || null,
         varyant1RenkId: k.varyant1RenkId,
         boyahaneRenkId: k.boyahaneRenkId,
+        bedenId: k.bedenId ?? null,
       })) as FaturaKalem[]
 
       if (id) {
@@ -1193,6 +1212,10 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
       },
     },
     { headerName: 'Malzeme Adı', field: 'malzemeAd', flex: 1, minWidth: 120 },
+    {
+      headerName: 'Beden', field: 'bedenKod', width: 80,
+      valueFormatter: (p) => p.value || '-',
+    },
     {
       headerName: 'Varyant 1', field: 'varyant1RenkId', width: 130, cellClass: '!p-0',
       cellRenderer: (p: { data: KalemRow }) => (
@@ -1432,7 +1455,7 @@ export default function FaturaKarti({ faturaTipi = '120', fasonTipiId, id: propI
   ], [faturaTipi, dovizliFatura, dovizKuru])
 
   const focusNextCell = (currentColId: string, rowIndex: number) => {
-    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'irsaliyeNo' && f !== 'satirTutari' && f !== 'dovizTutari')
+    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'irsaliyeNo' && f !== 'satirTutari' && f !== 'dovizTutari' && f !== 'bedenKod')
     const idx = editableCols.indexOf(currentColId)
     if (idx === -1) return
     if (idx < editableCols.length - 1) {

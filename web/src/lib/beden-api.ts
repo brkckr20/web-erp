@@ -20,3 +20,20 @@ export const bedenApi = {
   update: (id: number, data: Partial<BedenFormData>) => api.put<Beden>(`/beden/${id}`, data),
   delete: (id: number) => api.delete<void>(`/beden/${id}`),
 }
+
+let bedenKodlariCache: Map<number, string> | null = null
+
+export async function bedenKodlariGetir(): Promise<Map<number, string>> {
+  if (bedenKodlariCache) return bedenKodlariCache
+  try {
+    const list = await bedenApi.list()
+    bedenKodlariCache = new Map(list.map((b) => [b.id, b.kod]))
+  } catch {
+    return new Map()
+  }
+  return bedenKodlariCache
+}
+
+export function bedenKodlariTemizle() {
+  bedenKodlariCache = null
+}

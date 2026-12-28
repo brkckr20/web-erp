@@ -6,7 +6,7 @@ import type { MenuProps } from 'antd'
 import { AgGridReact } from 'ag-grid-react'
 import { ModuleRegistry, AllCommunityModule, themeQuartz } from 'ag-grid-community'
 import type { ColDef, GridApi } from 'ag-grid-community'
-import { PlusOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, SettingOutlined, UpOutlined, DownOutlined, CopyOutlined, HolderOutlined } from '@ant-design/icons'
+import { PlusOutlined, DeleteOutlined, UploadOutlined, DownloadOutlined, SettingOutlined, UpOutlined, DownOutlined, CopyOutlined, HolderOutlined, ZoomInOutlined } from '@ant-design/icons'
 import CardToolbar, { createToolbarButtons } from '@/components/shared/CardToolbar'
 import RaporSecimModal from '@/components/shared/RaporSecimModal'
 import SearchableMarkaSelect from '@/components/shared/SearchableMarkaSelect'
@@ -306,6 +306,8 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [gtipAd, setGtipAd] = useState<string | null>(null)
   const [dosyalar, setDosyalar] = useState<File[]>([])
   const [ekList, setEkList] = useState<MalzemeEk[]>([])
+  const [buyukResim, setBuyukResim] = useState<MalzemeEk | null>(null)
+  const [resimIndiriliyor, setResimIndiriliyor] = useState(false)
   const [orderRows, setOrderRows] = useState<SiparisModelOzet[]>([])
   const [orderLoading, setOrderLoading] = useState(false)
   const [selectedDosya, setSelectedDosya] = useState<{ type: 'pending'; file: File } | { type: 'existing'; ek: MalzemeEk } | null>(null)
@@ -315,9 +317,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
   const [kopyaKod, setKopyaKod] = useState('')
   const [kopyaAd, setKopyaAd] = useState('')
   const [kopyaLoading, setKopyaLoading] = useState(false)
-  const [stickerSablon, setStickerSablon] = useState<Record<number, string[]>>({})
-  const [stickerModalBedenId, setStickerModalBedenId] = useState<number | null>(null)
-  const [stickerSablonKaydediyor, setStickerSablonKaydediyor] = useState(false)
   // Reçete alt satır değişiklikleri Kaydet ile yazılır (beden seçimi modalı hariç).
   const [kalemKirli, setKalemKirli] = useState(false)
   const { kirli: formKirli, temizle: temizleForm } = useKirli([
@@ -511,7 +510,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       } catch {
         setKumasGruplari([])
       }
-      await stickerSablonYukle(malzeme.id)
       if (malzeme.gtipNo) {
         try {
           const gtipList = await gtipApi.list()
@@ -557,8 +555,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     setEkList([])
     setSelectedDosya(null)
     setGtipAd(null)
-    setStickerSablon({})
-    setStickerModalBedenId(null)
     temizle()
   }
 
@@ -940,74 +936,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     else updateNakisKalem(renkModalRowKey, patch)
     setRenkModalVisible(false)
     setRenkModalRowKey(null)
-  }
-
-  const STICKER_ADET = 10
-  const bosSticker = () => Array<string>(STICKER_ADET).fill('')
-  const stickerSablonYukle = async (malzemeId: number) => {
-    try {
-      const list = await malzemeApi.getStickerSablon(malzemeId)
-      const map: Record<number, string[]> = {}
-      for (const s of list) {
-        if (!map[s.bedenId]) map[s.bedenId] = bosSticker()
-        if (s.sira >= 1 && s.sira <= STICKER_ADET) map[s.bedenId][s.sira - 1] = s.deger ?? ''
-      }
-      setStickerSablon(map)
-    } catch {
-      setStickerSablon({})
-    }
-  }
-  const stickerDegerleri = (bedenId: number) => stickerSablon[bedenId] ?? bosSticker()
-  const [stickerModalSnapshot, setStickerModalSnapshot] = useState<string[] | null>(null)
-  const [stickerModalLastEdited, setStickerModalLastEdited] = useState(0)
-  const stickerModalAc = (bedenId: number) => {
-    setStickerModalSnapshot([...(stickerSablon[bedenId] ?? bosSticker())])
-    setStickerModalLastEdited(0)
-    setStickerModalBedenId(bedenId)
-  }
-  const stickerDegerGuncelle = (bedenId: number, index: number, value: string) => {
-    setStickerModalLastEdited(index)
-    setStickerSablon((prev) => {
-      const values = [...(prev[bedenId] ?? bosSticker())]
-      values[index] = value
-      return { ...prev, [bedenId]: values }
-    })
-  }
-  const stickerTumuneUygula = () => {
-    if (stickerModalBedenId == null) return
-    const values = stickerSablon[stickerModalBedenId] ?? bosSticker()
-    const deger = values[stickerModalLastEdited] ?? ''
-    setStickerSablon((prev) => ({ ...prev, [stickerModalBedenId]: Array<string>(STICKER_ADET).fill(deger) }))
-  }
-  const stickerSablonKaydet = async (kapat = false) => {
-    if (!model?.id) { message.warning('Önce modeli kaydedin'); return }
-    setStickerSablonKaydediyor(true)
-    try {
-      const items: { bedenId: number; sira: number; deger: string }[] = []
-      for (const b of bedenler) {
-        const values = stickerSablon[b.bedenId] ?? bosSticker()
-        values.forEach((deger, i) => items.push({ bedenId: b.bedenId, sira: i + 1, deger }))
-      }
-      await malzemeApi.saveStickerSablon(model.id, items)
-      await stickerSablonYukle(model.id)
-      if (kapat) {
-        setStickerModalBedenId(null)
-        setStickerModalSnapshot(null)
-      } else {
-        message.success('Sticker şablonu kaydedildi')
-      }
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : 'Sticker şablonu kaydedilemedi')
-    } finally {
-      setStickerSablonKaydediyor(false)
-    }
-  }
-  const stickerModalIptal = () => {
-    if (stickerModalBedenId != null && stickerModalSnapshot) {
-      setStickerSablon((prev) => ({ ...prev, [stickerModalBedenId]: [...stickerModalSnapshot] }))
-    }
-    setStickerModalBedenId(null)
-    setStickerModalSnapshot(null)
   }
 
   const modelRenkSatirGuncelle = (row: ModelRenkSatir) => {
@@ -1459,6 +1387,29 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
 
   const imageEkler = ekList.filter((e) => e.mimetype.startsWith('image/')).slice(0, 3)
 
+  const resimIndir = async () => {
+    if (!buyukResim) return
+    const url = malzemeEkApi.getDosyaUrl(buyukResim.id)
+    setResimIndiriliyor(true)
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(String(res.status))
+      const blob = await res.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = objectUrl
+      a.download = buyukResim.dosyaAdi || `resim-${buyukResim.id}`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(objectUrl)
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } finally {
+      setResimIndiriliyor(false)
+    }
+  }
+
   const genelContent = (
     <div className="!flex !flex-row !gap-4 !h-full">
       <div className="!flex !flex-col !h-full !gap-3">
@@ -1551,15 +1502,32 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
       </div>
       <div className="!flex-1 !h-full">
         <div className="!grid !grid-cols-3 !gap-3">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="!aspect-square !bg-gray-100 !border !border-gray-200 !rounded-sm !flex !items-center !justify-center !text-[11px] !text-gray-400 !overflow-hidden">
-                {imageEkler[i] ? (
-                  <img src={malzemeEkApi.getDosyaUrl(imageEkler[i].id)} alt={imageEkler[i].dosyaAdi} className="!w-full !h-full !object-contain !p-1" />
-                ) : (
-                  `Görsel ${i + 1}`
-                )}
-              </div>
-            ))}
+            {[0, 1, 2].map((i) => {
+              const ek = imageEkler[i]
+              return (
+                <div key={i} className="!aspect-square !bg-gray-100 !border !border-gray-200 !rounded-sm !flex !items-center !justify-center !text-[11px] !text-gray-400 !overflow-hidden">
+                  {ek ? (
+                    <Dropdown
+                      trigger={['contextMenu']}
+                      menu={{
+                        items: [
+                          {
+                            key: 'buyut',
+                            icon: <ZoomInOutlined />,
+                            label: 'Resmi Büyüt',
+                            onClick: () => setBuyukResim(ek),
+                          },
+                        ],
+                      }}
+                    >
+                      <img src={malzemeEkApi.getDosyaUrl(ek.id)} alt={ek.dosyaAdi} className="!w-full !h-full !object-contain !p-1 !cursor-zoom-in" />
+                    </Dropdown>
+                  ) : (
+                    `Görsel ${i + 1}`
+                  )}
+                </div>
+              )
+            })}
           </div>
       </div>
     </div>
@@ -2379,60 +2347,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
     [orderRows],
   )
 
-  const stickerSablonRow = useMemo(() => [{ key: 'sablon', label: 'Model Sticker' }], [])
-  const stickerSablonColDefs = useMemo<ColDef<any>[]>(() => [
-    { headerName: 'Şablon', field: 'label', width: 140, minWidth: 120, pinned: 'left', sortable: false, filter: false },
-    ...bedenler.map((b) => ({
-      headerName: b.beden.kod,
-      field: `b_${b.bedenId}`,
-      width: 100,
-      minWidth: 80,
-      sortable: false,
-      filter: false,
-      cellClass: '!p-1 !cursor-pointer',
-      cellRenderer: (p: any) => {
-        const values = stickerSablon[b.bedenId] ?? Array<string>(STICKER_ADET).fill('')
-        const dolu = values.filter((v) => v && v.trim() !== '').length
-        return (
-          <div className="!flex !items-center !justify-center !gap-1 !h-full">
-            <span className={`!inline-block !w-2 !h-2 !rounded-full ${dolu > 0 ? '!bg-[#FF9933]' : '!bg-gray-200'}`} />
-            <span className="!text-[11px] !text-gray-500">{dolu > 0 ? `${dolu}/${STICKER_ADET}` : ''}</span>
-          </div>
-        )
-      },
-    })),
-  ], [bedenler, stickerSablon])
-
-  const stickerContent = (
-    <div className="!p-3 !flex !flex-col !gap-2 !h-full">
-      <div className="!flex !items-center !justify-between !gap-2">
-        <span className="!text-[10px] !text-gray-500">Beden hücresine çift tıklayarak sticker şablonunu düzenleyin</span>
-      </div>
-      {bedenler.length === 0 ? (
-        <div className="!text-[11px] !text-gray-400 !py-6">Önce modele beden ekleyin</div>
-      ) : (
-        <div style={{ height: 120, width: '100%' }}>
-          <AgGridReact
-            rowData={stickerSablonRow}
-            columnDefs={stickerSablonColDefs}
-            theme={antGridTheme}
-            localeText={agGridLocaleTR}
-            headerHeight={28}
-            rowHeight={40}
-            getRowId={(p) => p.data.key}
-            defaultColDef={{ resizable: true, sortable: false, filter: false }}
-            onCellDoubleClicked={(e) => {
-              const field = e.colDef.field
-              if (!field || !field.startsWith('b_')) return
-              const bedenId = Number(field.slice(2))
-              if (bedenId) stickerModalAc(bedenId)
-            }}
-          />
-        </div>
-      )}
-    </div>
-  )
-
   const modelRenkDeleteCol: ColDef<ModelRenkSatir> = {
     colId: 'islem',
     headerName: '',
@@ -2843,7 +2757,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               { key: 'olcu', label: 'Ölçü Tablosu', children: olcuContent },
               { key: 'recete', label: 'Reçete Detayı', children: receteContent },
               { key: 'modelRenk', label: 'Model Renkleri', children: modelRenkContent },
-              { key: 'sticker', label: 'Sticker Detayları', children: stickerContent },
               { key: 'order', label: 'Order Bilgileri', children: orderContent },
               { key: 'ekler', label: 'Ekler', children: eklerContent },
             ]}
@@ -3032,34 +2945,6 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
         </div>
       </Modal>
       <Modal
-        title={<span className="!text-[11px] !font-semibold">Sticker Şablonu — {bedenler.find((b) => b.bedenId === stickerModalBedenId)?.beden.kod ?? ''}</span>}
-        open={stickerModalBedenId != null}
-        onCancel={stickerModalIptal}
-        footer={[
-          <Button key="tumu" size="small" onClick={stickerTumuneUygula} className="!text-[11px]">Tümüne Uygula</Button>,
-          <Button key="iptal" size="small" onClick={stickerModalIptal} className="!text-[11px]">İptal</Button>,
-          <Button key="tamam" size="small" type="primary" onClick={() => stickerSablonKaydet(true)} loading={stickerSablonKaydediyor} className="!text-[11px]">Tamam</Button>,
-        ]}
-        width={480}
-      >
-        {stickerModalBedenId != null && (
-          <div className="!flex !flex-col !gap-2 !max-h-[60vh] !overflow-auto">
-            {Array.from({ length: STICKER_ADET }, (_, i) => (
-              <div key={i} className="!flex !items-center !gap-3">
-                <span className="!w-24 !text-[11px] !font-semibold !text-[#333] !shrink-0">Sticker-{i + 1}</span>
-                <Input
-                  size="small"
-                  value={stickerDegerleri(stickerModalBedenId)[i] ?? ''}
-                  onChange={(e) => stickerDegerGuncelle(stickerModalBedenId, i, e.target.value)}
-                  className="!text-[11px]"
-                  placeholder={`Sticker-${i + 1} değeri`}
-                />
-              </div>
-            ))}
-          </div>
-        )}
-      </Modal>
-      <Modal
         title={<span className="!text-[11px] !font-semibold">Model Sticker — {modelRenkStickerModal ? `${modelRenkOzet(modelRenkleri.find((r) => r.key === modelRenkStickerModal.rowKey) ?? { key: '', renkler: {}, aciklamalar: {}, barkodlar: {}, stickerler: {} })} / ${bedenler.find((b) => b.bedenId === modelRenkStickerModal.bedenId)?.beden.kod ?? ''}` : ''}</span>}
         open={modelRenkStickerModal != null}
         onCancel={() => setModelRenkStickerModal(null)}
@@ -3085,6 +2970,27 @@ export default function ModelKarti({ isNew, kod, onOpenSiparis, onKopyalandi, on
               </div>
             ))}
           </div>
+        )}
+      </Modal>
+      <Modal
+        title={<span className="!text-[11px] !font-semibold">{buyukResim?.dosyaAdi ?? 'Resim'}</span>}
+        open={buyukResim != null}
+        onCancel={() => setBuyukResim(null)}
+        centered
+        width="90vw"
+        footer={[
+          <Button key="indir" size="small" type="primary" icon={<DownloadOutlined />} loading={resimIndiriliyor} onClick={resimIndir} className="!text-[11px]">İndir</Button>,
+          <Button key="kapat" size="small" onClick={() => setBuyukResim(null)} className="!text-[11px]">Kapat</Button>,
+        ]}
+        styles={{ body: { padding: 8, background: '#111', textAlign: 'center' } }}
+      >
+        {buyukResim && (
+          <img
+            src={malzemeEkApi.getDosyaUrl(buyukResim.id)}
+            alt={buyukResim.dosyaAdi}
+            className="!max-w-full !object-contain !mx-auto"
+            style={{ maxHeight: '78vh' }}
+          />
         )}
       </Modal>
       <RaporSecimModal

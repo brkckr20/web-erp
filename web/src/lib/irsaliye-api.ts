@@ -131,11 +131,13 @@ export interface IrsaliyeKalem {
    * rengi, varyant2 = baskı deseni (kartı yok, sonraki aşama) olarak ayrılmıştır.
    */
   boyahaneRenkId?: number | null
+  bedenId?: number | null
   varyant1RenkId?: number | null
   varyant2RenkId?: number | null
   varyant1Renk?: { id: number; kod: string; ad: string } | null
   varyant2Renk?: { id: number; kod: string; ad: string } | null
   boyahaneRenk?: { id: number; kod: string; ad: string } | null
+  beden?: { id: number; kod: string } | null
   malzeme?: { id: number; kod: string; ad: string; barkod?: string | null; tip?: number } | null
   /** Birleşmiş 202 talimat satırının sipariş/model dağılımı (salt-okunur). */
   tahsisler?: IrsaliyeKalemTahsis[]

@@ -27,6 +27,7 @@ import { kaliteKontrolApi, type KaliteKontrolKalemDetay } from '@/lib/kalite-kon
 import { fasonTipiApi } from '@/lib/fason-tipi-api'
 import { uretimHareketApi, type HizmetAdayi } from '@/lib/uretim-hareket-api'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
+import { bedenKodlariGetir } from '@/lib/beden-api'
 import { cariHesapApi } from '@/lib/cari-hesap-api'
 import { depoApi } from '@/lib/depo-api'
 import { depoBarkodApi, type DepoBarkodSatir } from '@/lib/depo-bazli-stok-api'
@@ -149,6 +150,8 @@ export interface IrsaliyeBaslangicKalem {
   varyant1RenkId?: number | null
   varyant1RenkKod?: string | null
   varyant1RenkAd?: string | null
+  bedenId?: number | null
+  bedenKod?: string | null
   /** Barkod (KK/Depo barkod). */
   barkod?: string | null
   /** Tek satır + alt tablo: kaynak barkod detayları (barkod stok raporundan 134). */
@@ -174,6 +177,8 @@ export interface KalemTahsis {
   siparisNo: string
   modelKod: string
   miktar: number
+  bedenId?: number | null
+  bedenKod?: string | null
 }
 
 /** Satıra seçilen proses (İşlem kartı + satırdaki sıra). */
@@ -199,7 +204,7 @@ export function prosesAdlariGetir(prosesler: KalemProses[] | undefined): string 
 export function baslangicKalemleriBirlestir(kalemler: IrsaliyeBaslangicKalem[]): IrsaliyeBaslangicKalem[] {
   const gruplar = new Map<string, IrsaliyeBaslangicKalem>()
   for (const k of kalemler) {
-    const anahtar = `${k.malzemeKod}||${k.varyant1RenkId ?? ''}||${k.birim}||${k.partiNo ?? ''}||${k.kaynakKalemId ?? ''}`
+    const anahtar = `${k.malzemeKod}||${k.varyant1RenkId ?? ''}||${k.bedenId ?? ''}||${k.birim}||${k.partiNo ?? ''}||${k.kaynakKalemId ?? ''}`
     const mevcut = gruplar.get(anahtar)
     if (!mevcut) {
       gruplar.set(anahtar, { ...k, tahsis: [...(k.tahsis ?? [])] })
@@ -300,6 +305,8 @@ interface KalemRow {
   varyant1RenkId: number | null
   varyant1RenkKod: string
   varyant1RenkAd: string
+  bedenId: number | null
+  bedenKod: string
   fire: number | null
   /** Kalite kontrol gerekmez mi? (11-Fasondan Giriş). true ise kalem "Kalite Bekleyen" listesine girmez. */
   kaliteYapilmayacak: boolean
@@ -355,6 +362,8 @@ const emptyKalem = (doviz = 'TL'): KalemRow => ({
   varyant1RenkId: null,
   varyant1RenkKod: '',
   varyant1RenkAd: '',
+  bedenId: null,
+  bedenKod: '',
   fire: null,
   kaliteYapilmayacak: false,
   kalemDbId: null,
@@ -422,6 +431,8 @@ const baslangicKalemToRow = (b: IrsaliyeBaslangicKalem): KalemRow => {
     varyant1RenkId: b.varyant1RenkId ?? null,
     varyant1RenkKod: b.varyant1RenkKod ?? '',
     varyant1RenkAd: b.varyant1RenkAd ?? '',
+    bedenId: b.bedenId ?? null,
+    bedenKod: b.bedenKod ?? '',
     barkodDetaylari: (b.barkodDetaylari ?? []).map((d) => ({
       barkod: d.barkod,
       partiNo: d.partiNo,
@@ -921,7 +932,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
     if (propId) {
       irsaliyeApi
         .get(propId)
-        .then((i) => {
+        .then(async (i) => {
           if (cancelled) return
           setIrsaliyeNo(i.irsaliyeNo)
           if (i.irsaliyeTarihi) setIrsaliyeTarihi(dayjs(i.irsaliyeTarihi))
@@ -969,6 +980,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           setFasonTipiAd((i as Irsaliye).fasonTipi?.ad ?? '')
           setCariKod((i as Irsaliye).cariHesap?.kod ?? String((i as Irsaliye).cariHesapId ?? ''))
           setDepoKod((i as Irsaliye).depo?.kod ?? String((i as Irsaliye).depoId ?? ''))
+          const bedenKodlari = await bedenKodlariGetir()
+          if (cancelled) return
           const kalemList = (i as Irsaliye).kalemler ?? []
           const rows: KalemRow[] = kalemList.map((k) => {
             const belge = (k as IrsaliyeKalem).uretimHareketBelgeleri?.find((b) => b.uretimHareket)
@@ -1023,6 +1036,12 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             varyant1RenkId: (k as IrsaliyeKalem).varyant1RenkId ?? (k as IrsaliyeKalem).varyant1Renk?.id ?? null,
             varyant1RenkKod: (k as IrsaliyeKalem).varyant1Renk?.kod ?? '',
             varyant1RenkAd: (k as IrsaliyeKalem).varyant1Renk?.ad ?? '',
+            bedenId: (k as IrsaliyeKalem).bedenId ?? (k as IrsaliyeKalem).beden?.id ?? null,
+            bedenKod:
+              (k as IrsaliyeKalem).beden?.kod ??
+              ((k as IrsaliyeKalem).bedenId != null
+                ? (bedenKodlari.get((k as IrsaliyeKalem).bedenId as number) ?? '')
+                : ''),
             fire: (k as IrsaliyeKalem).fire != null ? Number((k as IrsaliyeKalem).fire) : null,
             kaliteYapilmayacak: !!(k as IrsaliyeKalem).kaliteYapilmayacak,
             kalemDbId: k.id ?? null,
@@ -1073,7 +1092,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
             for (const r of rows) {
               const anahtar = [
                 r.malzemeKod, r.hesapBirimi, r.kaynakKalemId ?? '', r.uretimHareketId ?? '', r.siparisKalemId ?? '',
-                r.boyahaneRenkId ?? '', r.varyant1RenkId ?? '', r.ebat ?? '', r.aciklama ?? '',
+                r.boyahaneRenkId ?? '', r.varyant1RenkId ?? '', r.bedenId ?? '', r.ebat ?? '', r.aciklama ?? '',
                 (r.tahsis ?? []).map((t) => `${t.siparisKalemId}:${t.miktar}`).join('|'),
                 // Yeni tek satır + alt tablo kayıtları kendi alt detaylarını taşır; gruplanmaz.
                 r.barkodDetaylari?.length ? `#${r.kalemId ?? r.uuid ?? r.key}` : '',
@@ -1381,6 +1400,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           ebat: k.ebat || null,
           boyahaneRenkId: k.boyahaneRenkId,
           varyant1RenkId: k.varyant1RenkId,
+          bedenId: k.bedenId ?? null,
           kaliteYapilmayacak: k.kaliteYapilmayacak,
           kkBarkodVar: k.kkBarkodVar ?? false,
           prosesler: (k.prosesler ?? []).map((p) => ({ islemId: p.islemId, sira: p.sira })),
@@ -1680,7 +1700,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
   }
 
   const focusNextCell = (currentColId: string, rowIndex: number) => {
-    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'kaynakKalemId' && f !== 'siparisNo' && f !== 'modelKod' && f !== 'modelAd' && f !== 'beden' && f !== 'ilkRenk' && f !== 'dovizTutari')
+    const editableCols = colDefs.map((c) => c.field as string).filter((f) => f && f !== 'key' && f !== 'malzemeAd' && f !== 'varyant1RenkAd' && f !== 'kaynakKalemId' && f !== 'siparisNo' && f !== 'modelKod' && f !== 'modelAd' && f !== 'beden' && f !== 'bedenKod' && f !== 'ilkRenk' && f !== 'dovizTutari')
     const idx = editableCols.indexOf(currentColId)
     if (idx === -1) return
     if (idx < editableCols.length - 1) {
@@ -1761,6 +1781,14 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
       ),
     },
     { headerName: 'Malzeme Adı', field: 'malzemeAd', flex: 1, minWidth: 120 },
+    ...(irsaliyeTipi === '134'
+      ? []
+      : [
+          {
+            headerName: 'Beden', field: 'bedenKod', width: 80,
+            valueFormatter: (p) => p.value || '-',
+          } as ColDef<KalemRow>,
+        ]),
     // 134-Fasona Çıkış: satırın kaynaklandığı 202 talimat kaleminin id'si.
     // Aktarım sırasında görünür; kalan hesabı bu bağ üzerinden yürür (salt-okunur).
     ...(irsaliyeTipi === '134'
@@ -1773,7 +1801,7 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
           { headerName: 'Sipariş No', field: 'siparisNo', width: 110, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
           { headerName: 'Model', field: 'modelKod', width: 120, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
           { headerName: 'Model Adı', field: 'modelAd', width: 160, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
-          { headerName: 'Beden', field: 'beden', width: 80, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
+          { headerName: 'Beden', field: 'beden', width: 80, valueFormatter: (p) => p.value || p.data?.bedenKod || '-' } as ColDef<KalemRow>,
           { headerName: 'Renk', field: 'ilkRenk', width: 160, valueFormatter: (p) => p.value || '-' } as ColDef<KalemRow>,
         ]
       : []),
@@ -2682,6 +2710,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         // 202 → 134 ham kumaş çıkışıdır: sipariş rengi (varyant) taşınmaz.
         // 201 → 1 (satın alma irsaliyesi) akışında varyant korunur.
         varyant1RenkId: irsaliyeTipi === '202' ? null : (k.varyant1RenkId ?? null),
+        bedenId: k.bedenId ?? null,
+        bedenKod: k.bedenKod || null,
         // Birleşmiş satırın tahsis dağılımı sonraki fişe de taşınır (salt-okunur detay).
         tahsis: k.tahsis ?? [],
         // Satıra seçilen prosesler sonraki fişe de taşınır (134'te düzenlenebilir).
@@ -3032,6 +3062,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         varyant1RenkId: talimatVaryant?.id ?? null,
         varyant1RenkKod: talimatVaryant?.kod ?? '',
         varyant1RenkAd: talimatVaryant?.ad ?? '',
+        bedenId: k.bedenId ?? k.beden?.id ?? null,
+        bedenKod: k.beden?.kod ?? '',
         fire: null,
         // 134'teki birleşmiş satırın tahsis dağılımı 11 girişine de taşınır.
         tahsis: (k.tahsisler ?? []).map((t) => ({
@@ -3085,6 +3117,8 @@ export default function IrsaliyeKarti({ irsaliyeTipi = '120', fasonTipiId, id: p
         malzemeKod: k.malzeme?.kod ?? (k.malzemeId != null ? String(k.malzemeId) : ''),
         malzemeAd: k.malzeme?.ad ?? '',
         barkod: k.id != null ? String(k.id) : '',
+        bedenId: k.bedenId ?? k.beden?.id ?? null,
+        bedenKod: k.beden?.kod ?? '',
         brutKg: olcek(Number(k.brutAgirlik) || 0),
         kg: olcek(Number(k.netAgirlik) || 0),
         brutMt: olcek(Number(k.brutMetre) || 0),

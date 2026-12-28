@@ -145,7 +145,8 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
         r.malzemeAd.toLowerCase().includes(q) ||
         (r.islem ?? '').toLowerCase().includes(q) ||
         r.varyant1.toLowerCase().includes(q) ||
-        r.varyant1Aciklama.toLowerCase().includes(q),
+        r.varyant1Aciklama.toLowerCase().includes(q) ||
+        (r.bedenKod ?? '').toLowerCase().includes(q),
     )
   }, [satirlar, arama])
 
@@ -205,6 +206,7 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
     { headerName: 'Müşteri Adı', field: 'musteriAd', width: 180, resizable: true },
     { headerName: 'Malzeme Kodu', field: 'malzemeKod', width: 130, resizable: true },
     { headerName: 'Malzeme Adı', field: 'malzemeAd', width: 160, resizable: true },
+    { headerName: 'Beden', field: 'bedenKod', width: 80, resizable: true },
     { headerName: 'İşlem', field: 'islem', width: 140, resizable: true },
     { headerName: 'Varyant-1', field: 'varyant1', width: 190, resizable: true },
     { headerName: 'Varyant-1 Açıklama', field: 'varyant1Aciklama', width: 190, resizable: true },
@@ -304,12 +306,16 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
           varyant1RenkId: r.varyant1RenkId ?? null,
           varyant1RenkKod: r.varyant1 || null,
           varyant1RenkAd: r.varyant1Aciklama || null,
+          bedenId: r.bedenId ?? null,
+          bedenKod: r.bedenKod ?? null,
           tahsis: [
             {
               siparisKalemId: r.siparisKalemId ?? null,
               siparisNo: r.siparisNo ?? '',
               modelKod: r.modelKod ?? '',
               miktar,
+              bedenId: r.bedenId ?? null,
+              bedenKod: r.bedenKod ?? null,
             },
           ],
         }
@@ -327,6 +333,8 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
           varyant1RenkId: r.varyant1RenkId ?? null,
           varyant1RenkKod: r.varyant1 || '',
           varyant1RenkAd: r.varyant1Aciklama ?? '',
+          bedenId: r.bedenId ?? null,
+          bedenKod: r.bedenKod ?? null,
           aciklama: `${r.siparisNo}${r.modelKod ? ' - ' + r.modelKod : ''}`,
         }
         const birim = (r.birim || 'adet').toLowerCase()
@@ -359,6 +367,8 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
               siparisNo: r.siparisNo ?? '',
               modelKod: r.modelKod ?? '',
               miktar,
+              bedenId: r.bedenId ?? null,
+              bedenKod: r.bedenKod ?? null,
             },
           ],
         }
@@ -367,6 +377,8 @@ export default function AksesuarPlanlama({ onYeniSatinalmaSiparis, onIrsaliyeAc,
           kalem.varyant1RenkKod = r.varyant1 || null
           kalem.varyant1RenkAd = r.varyant1Aciklama || null
         }
+        kalem.bedenId = r.bedenId ?? null
+        kalem.bedenKod = r.bedenKod ?? null
         return kalem
       })
       // Birleştirilmiş seçenek: aynı iplik+renk tek satırda toplanır (tahsis detayı korunur).

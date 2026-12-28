@@ -86,11 +86,13 @@ export interface FaturaKalem {
   aciklama?: string | null
   uuid?: string | null
   boyahaneRenkId?: number | null
+  bedenId?: number | null
   varyant1RenkId?: number | null
   varyant2RenkId?: number | null
   varyant1Renk?: { id: number; kod: string; ad: string } | null
   varyant2Renk?: { id: number; kod: string; ad: string } | null
   boyahaneRenk?: { id: number; kod: string; ad: string } | null
+  beden?: { id: number; kod: string } | null
   malzeme?: { id: number; kod: string; ad: string; tip?: number; barkod?: string | null } | null
   verilenHizmet?: { id: number; kod: string; ad: string } | null
 }

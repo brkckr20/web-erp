@@ -26,6 +26,8 @@ export interface StokFisiBaslangicKalem {
   varyant1RenkId?: number | null
   varyant1RenkKod?: string
   varyant1RenkAd?: string
+  bedenId?: number | null
+  bedenKod?: string | null
   brutKg?: number
   kg?: number
   brutMt?: number

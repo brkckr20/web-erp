@@ -1338,10 +1338,6 @@ export class RaporService {
             SELECT os.sira, os.deger, 0 AS oncelik
             FROM siparis_sticker os
             WHERE os.siparis_renk_beden_id = rb.id
-            UNION ALL
-            SELECT ms.sira, ms.deger, 1 AS oncelik
-            FROM malzeme_sticker_sablon ms
-            WHERE ms.malzeme_id = sk.malzeme_id AND ms.beden_id = rb.beden_id
           ) y
           WHERE NULLIF(LTRIM(RTRIM(y.deger)), '') IS NOT NULL
         ) x

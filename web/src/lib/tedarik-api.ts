@@ -73,6 +73,8 @@ export interface KumasPlanlamaSatir {
   varyant1: string
   varyant1Aciklama: string
   varyant1RenkId: number | null
+  bedenId: number | null
+  bedenKod: string | null
   brutMiktar: number
   gerekenMiktar: number
   birim: string

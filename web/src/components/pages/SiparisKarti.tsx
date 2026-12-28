@@ -18,7 +18,6 @@ import { modelKumasGrupApi, type ModelKumasGrup } from '@/lib/model-kumas-grup-a
 import { modelRenkApi, type ModelRenkKayit } from '@/lib/model-renk-api'
 import { numaratorApi } from '@/lib/numarator-api'
 import { parametreApi } from '@/lib/parametre-api'
-import { malzemeApi } from '@/lib/malzeme-api'
 import { siparisApi, SIPARIS_DURUM_ETIKET, siparisDurumKodu, type SiparisKalem, type SiparisRenk, type SiparisSetGrup, type SiparisDurum } from '@/lib/siparis-api'
 import { barkodApi } from '@/lib/barkod-api'
 import { tedarikApi, type TedarikOzet } from '@/lib/tedarik-api'
@@ -1984,15 +1983,31 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       return
     }
     const { rowKey, bedenId } = stickerModal
+    const row = renkBedenRows.find((r) => r.key === rowKey)
+    if (!row) {
+      message.info('Renk satırı bulunamadı')
+      return
+    }
     try {
-      const list = await malzemeApi.getStickerSablon(selectedModel.malzemeId)
+      const list = await modelRenkApi.getByMalzeme(selectedModel.malzemeId)
+      const eslesen = list.find((k) =>
+        k.kumasGruplari.length > 0 &&
+        k.kumasGruplari.every((g) => {
+          const v = row.renkler[g.kumasGrupId]
+          if (!v) return false
+          if (g.renkId != null) return v.renkId === g.renkId
+          if (g.desenId != null) return v.desenId === g.desenId
+          return false
+        }),
+      )
+      const bedenKaydi = eslesen?.bedenler.find((b) => b.bedenId === bedenId)
       const sablon = Array<string>(STICKER_ADET).fill('')
-      for (const s of list) {
-        if (s.bedenId === bedenId && s.sira >= 1 && s.sira <= STICKER_ADET) sablon[s.sira - 1] = s.deger ?? ''
+      for (const s of bedenKaydi?.stickerler ?? []) {
+        if (s.sira >= 1 && s.sira <= STICKER_ADET) sablon[s.sira - 1] = s.deger ?? ''
       }
       const doluVar = sablon.some((v) => v && v.trim() !== '')
       if (!doluVar) {
-        message.info('Bu beden için modelde sticker şablonu yok')
+        message.info('Bu renk ve beden için modelde sticker bulunamadı')
         return
       }
       let aktarilan = 0

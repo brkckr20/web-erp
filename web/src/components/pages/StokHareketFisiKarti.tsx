@@ -17,6 +17,7 @@ import SearchableNakliyeciSelect from '@/components/shared/SearchableNakliyeciSe
 import SearchableMalzemeSelect from '@/components/shared/SearchableMalzemeSelect'
 import SearchableRenkSelect from '@/components/shared/SearchableRenkSelect'
 import { renkApi } from '@/lib/renk-api'
+import { bedenKodlariGetir } from '@/lib/beden-api'
 import StokSecimiModal from '@/components/shared/StokSecimiModal'
 import BarkodSecimiModal from '@/components/shared/BarkodSecimiModal'
 import KKSecimModal from '@/components/shared/KKSecimModal'
@@ -112,6 +113,8 @@ interface KalemRow {
   varyant2RenkId: number | null
   varyant2RenkKod: string
   varyant2RenkAd: string
+  bedenId?: number | null
+  bedenKod?: string
   boyahaneRenkId: number | null
   boyahaneRenkKod: string
   boyahaneRenkAd: string
@@ -384,6 +387,8 @@ const baslangicKalemToRow = (k: StokFisiBaslangicKalem): KalemRow => ({
   varyant1RenkId: k.varyant1RenkId ?? null,
   varyant1RenkKod: k.varyant1RenkKod ?? '',
   varyant1RenkAd: k.varyant1RenkAd ?? '',
+  bedenId: k.bedenId ?? null,
+  bedenKod: k.bedenKod ?? '',
   brutKg: k.brutKg ?? k.kg ?? 0,
   kg: k.kg ?? 0,
   brutMt: k.brutMt ?? k.mt ?? 0,
@@ -488,7 +493,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
       setLoading(true)
       malzemeYonetimFisleriApi
         .get(id)
-        .then((f) => {
+        .then(async (f) => {
           setFisNo(f.irsaliyeNo)
           setFisTipiState(f.irsaliyeTipi)
           if (f.irsaliyeTarihi) setFisTarihi(dayjs(f.irsaliyeTarihi))
@@ -508,6 +513,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             nakliyeciTc: f.nakliyeciTc ?? '',
             nakliyeciPlaka: f.nakliyeciPlaka ?? '',
           })
+          const bedenKodlari = await bedenKodlariGetir()
           const rows: KalemRow[] = (f.kalemler ?? []).map((k) => ({
             key: Math.random().toString(36).slice(2),
             tip: 'Malzeme',
@@ -539,6 +545,10 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
             boyahaneRenkId: (k as any).boyahaneRenkId ?? (k as any).boyahaneRenk?.id ?? null,
             boyahaneRenkKod: (k as any).boyahaneRenk?.kod ?? '',
             boyahaneRenkAd: (k as any).boyahaneRenk?.ad ?? '',
+            bedenId: k.bedenId ?? k.beden?.id ?? null,
+            bedenKod:
+              k.beden?.kod ??
+              (k.bedenId != null ? (bedenKodlari.get(k.bedenId) ?? '') : ''),
             ebat: (k as unknown as { malzeme?: { ebat?: string | null } }).malzeme?.ebat ?? null,
             mamulKod: (k as unknown as { malzeme?: { ozelKod?: string | null } }).malzeme?.ozelKod ?? null,
             brutKg: Number(k.brutAgirlik) || 0,
@@ -653,6 +663,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
           varyant1RenkId: r.varyant1RenkId ?? null,
           varyant2RenkId: r.varyant2RenkId ?? null,
           boyahaneRenkId: r.boyahaneRenkId ?? null,
+          bedenId: r.bedenId ?? null,
         })
 
         // Eski çok satırlı 10 kaydı: ekranda gruplu görünür, kaydetmede eski satırlara birebir açılır.
@@ -1138,6 +1149,10 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
     },
     { headerName: 'Malzeme Adı', field: 'malzemeAd' },
     {
+      headerName: 'Beden', field: 'bedenKod', width: 80,
+      valueFormatter: (p) => p.value || '-',
+    },
+    {
       headerName: 'Barkod', field: 'barkod', width: 140, cellClass: '!p-0',
       cellRenderer: (p: { data: KalemRow }) => (
         <div className="!flex !items-center !h-full !w-full !gap-1 !px-1">
@@ -1340,7 +1355,7 @@ export default function StokHareketFisiKarti({ fisTipi = '10', id, baslangicKale
   // olduğundan Enter/Tab ve odak dolaşımında atlanır.
   const odaklanabilirKolonlar = minimalColDefs
     .map((c) => c.field as string)
-    .filter((f) => f && !['key', 'malzemeAd', 'varyant1RenkAd', 'varyant2RenkAd'].includes(f))
+    .filter((f) => f && !['key', 'malzemeAd', 'bedenKod', 'varyant1RenkAd', 'varyant2RenkAd'].includes(f))
   const odaklanabilir = (colId?: string) => !!colId && odaklanabilirKolonlar.includes(colId)
 
   const storageKey = `malzemeYonetimFisleriKarti`

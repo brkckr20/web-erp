@@ -428,7 +428,6 @@ model Malzeme {
   maliyetCalismalari ModelMaliyetCalisma[] @relation("ModelMaliyetCalisma")
   maliyetHamMaddeKalemleri ModelMaliyetHamMadde[] @relation("MaliyetHamMaddeMalzeme")
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantMalzeme")
-  stickerSablonlari MalzemeStickerSablon[] @relation("MalzemeStickerSablon")
   modelRenkleri     ModelRenk[] @relation("ModelRenkMalzeme")
   islemHizmetleri   Islem[] @relation("IslemHizmetMalzeme")
   setKalemleri      SetKalem[] @relation("SetKalemMalzeme")
@@ -1701,7 +1700,6 @@ model Beden {
   malzemeBedenler   MalzemeBeden[] @relation("BedenMalzeme")
   siparisRenkBedenler SiparisRenkBeden[] @relation("SiparisRenkBedenRef")
   mamulVaryantlari  MamulVaryant[] @relation("MamulVaryantBeden")
-  stickerSablonlari MalzemeStickerSablon[] @relation("MalzemeStickerSablonBeden")
   modelRenkBedenler ModelRenkBeden[] @relation("ModelRenkBedenRef")
 
   @@map("beden")
@@ -1720,22 +1718,6 @@ model MalzemeBeden {
 
   @@unique([malzemeId, bedenId])
   @@map("malzeme_beden")
-}
-
-model MalzemeStickerSablon {
-  id        Int      @id @default(autoincrement())
-  malzemeId Int      @map("malzeme_id")
-  bedenId   Int      @map("beden_id")
-  sira      Int
-  deger     String?  @db.NVarChar(200)
-  createdAt DateTime @default(now()) @map("created_at")
-
-  malzeme Malzeme @relation("MalzemeStickerSablon", fields: [malzemeId], references: [id], onDelete: Cascade)
-  beden   Beden   @relation("MalzemeStickerSablonBeden", fields: [bedenId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@unique([malzemeId, bedenId, sira])
-  @@index([malzemeId])
-  @@map("malzeme_sticker_sablon")
 }
 
 /// Mamül satış varyantı: renk x beden kombinasyonunun fiyat + barkodu.

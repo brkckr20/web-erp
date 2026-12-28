@@ -77,10 +77,12 @@ export interface MalzemeYonetimFisiKalem {
   varyant1RenkId: number | null
   varyant2RenkId: number | null
   boyahaneRenkId?: number | null
+  bedenId?: number | null
   malzeme?: { id: number; kod: string; ad: string; tip?: number | null } | null
   varyant1Renk?: { id: number; kod: string; ad: string } | null
   varyant2Renk?: { id: number; kod: string; ad: string } | null
   boyahaneRenk?: { id: number; kod: string; ad: string } | null
+  beden?: { id: number; kod: string } | null
   /** 134/10 tek satır + alt tablo barkod detayları. */
   barkodDetaylari?: MalzemeYonetimFisiBarkodDetay[]
 }
