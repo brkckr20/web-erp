@@ -94,6 +94,10 @@ export class MalzemeService {
     if (data.maliyetGrupKodu != null && String(data.maliyetGrupKodu).trim() === '') {
       data.maliyetGrupKodu = null
     }
+    // bedenTakip zorunlu Boolean (@default(false)): formdan null gelirse varsayılana çek.
+    if ('bedenTakip' in data && data.bedenTakip == null) {
+      data.bedenTakip = false
+    }
     return data
   }
 

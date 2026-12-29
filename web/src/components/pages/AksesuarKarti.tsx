@@ -47,7 +47,7 @@ const emptyData: AksesuarFormData = {
   micron: null,
           adetAgirlik: null,
           hesapBirimi: null,
-          bedenTakip: null,
+          bedenTakip: false,
           model: null,
   maliyetGrupKodu: VARSAYILAN_MALIYET_GRUP_KODU,
 }
@@ -318,7 +318,7 @@ export default function AksesuarKarti({ isNew, kod, selectedTipId, onOpenSiparis
           micron: (data as any).micron ?? null,
           adetAgirlik: (data as any).adetAgirlik ?? null,
           hesapBirimi: (data as any).hesapBirimi ?? null,
-          bedenTakip: (data as any).bedenTakip ?? null,
+          bedenTakip: Boolean((data as any).bedenTakip),
           model: (data as any).model ?? null,
           maliyetGrupKodu: data.maliyetGrupKodu ?? null,
         })

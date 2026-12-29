@@ -518,6 +518,7 @@ export class SablonService {
   // Opsiyonel: barkod=kesim_barkod bosluk=2 cerceve="1px solid black" baslikZemin="#eee" stil="font-family:Arial;font-size:10px"
   // Olculer: genislik=70 yukseklik=24 maxGenislik=90 (px)
   // Beden sıralama: siralama=beden (varsayılan, küçükten büyüğe) | siralama=yazim (bsira'ya göre)
+  // setKolon=<kolon>: renk satırında bu kolondaki set grubu değeri ilk sütunda [KOD] olarak gösterilir.
   // kumas sorgusu: kalem_id, renk_id, rsira, kgrup, kkod, kad, khex
   // beden sorgusu: kalem_id, renk_id, rsira, beden, bsira, siparis, kesilecek
   // filtre kolonu kapsamdan okunup iki sorgu da o kaleme süzülür.
@@ -531,6 +532,7 @@ export class SablonService {
       }
       const filtreKolon = params['filtre']
       const barkodAd = params['barkod']
+      const setKolon = params['setKolon']
       const bosluk = Math.max(0, parseInt(params['bosluk'] ?? '2', 10) || 0)
       // Stil parametreleri: stil="font-family:Arial;font-size:12px" cerceve="1px solid black" baslikZemin="#eee"
       const tabloStil = params['stil'] ? ` ${params['stil'].replace(/;?$/, ';')}` : ''
@@ -614,6 +616,21 @@ export class SablonService {
       for (const r of kRows) kMap.set(`${r['renk_id']}|${r['kgrup']}`, r)
       const bMap = new Map<string, any>()
       for (const r of bRows) bMap.set(`${r['renk_id']}|${r['beden']}`, r)
+      const renkSet = new Map<string, string>()
+      if (setKolon) {
+        for (const r of [...kRows, ...bRows]) {
+          const v = r[setKolon]
+          const rid = r['renk_id'] != null ? String(r['renk_id']) : ''
+          if (rid && v != null && String(v).trim() !== '' && !renkSet.has(rid)) {
+            renkSet.set(rid, String(v).trim())
+          }
+        }
+      }
+      const setVar =
+        !!setKolon &&
+        [...(sorguSonuclari[kumasAd] || []), ...(sorguSonuclari[bedenAd] || [])].some(
+          (r: any) => r[setKolon] != null && String(r[setKolon]).trim() !== '',
+        )
       // Hex normalize: #RRGGBB veya #AARRGGBB (alpha düşer); geçersizse ''
       const normHex = (hex: any): string => {
         const m = /^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(String(hex ?? '').trim())
@@ -635,6 +652,7 @@ export class SablonService {
       const rs = etiketVar ? ' rowspan="2"' : ''
       let out = `<table style="border-collapse:collapse; margin-top:4px; font-size:10px;${tabloStil}">`
       out += '<thead><tr>'
+      if (setVar) out += `<td${rs} style="${tdC};${baslikZemin}">Set</td>`
       for (const g of kGruplar) out += `<td${rs} style="${tdC};${baslikZemin}">${kacis(g)}</td>`
       if (etiketAralikVar) out += `<td${rs} style="${tdC};${baslikZemin}width:${etiketBosluk}px"></td>`
       if (etiketVar) out += `<td${rs} style="${tdC};${baslikZemin}"></td>`
@@ -646,6 +664,10 @@ export class SablonService {
       renkler.forEach((rid, ri) => {
         // 1. satır: renk kodları + sipariş + barkod
         out += '<tr>'
+        if (setVar) {
+          const setKod = renkSet.get(rid) ?? ''
+          out += `<td style="${tdC};font-weight:bold;white-space:nowrap;" rowspan="2">${setKod ? `[${kacis(setKod)}]` : ''}</td>`
+        }
         for (const g of kGruplar) {
           const r = kMap.get(`${rid}|${g}`)
           const bg = normHex(r?.['khex'])
@@ -676,7 +698,8 @@ export class SablonService {
         out += '</tr>'
         // Renk grupları arası boşluk (son gruptan sonra yok)
         if (bosluk > 0 && ri < renkler.length - 1) {
-          const colspan = kGruplar.length + bedenler.length + 2 + (etiketVar ? 1 : 0) + (etiketAralikVar ? 1 : 0)
+          const colspan =
+            kGruplar.length + bedenler.length + 2 + (setVar ? 1 : 0) + (etiketVar ? 1 : 0) + (etiketAralikVar ? 1 : 0)
           out += `<tr><td colspan="${colspan}" style="border:none; height:${bosluk}px"></td></tr>`
         }
       })

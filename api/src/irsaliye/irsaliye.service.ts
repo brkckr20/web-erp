@@ -23,6 +23,18 @@ export function stokTipiTamamlandi(irsaliyeTipi: any): boolean {
   return STOK_TAMAMLANDI_TIPLERI.includes(String(irsaliyeTipi ?? ''))
 }
 
+// Faturadan otomatik oluşan irsaliyeler (faturaId dolu) fatura kaydıyla bağlantılıdır;
+// irsaliye ekranından silinemez/değiştirilemez, işlem fatura kartından yapılır.
+function faturadanOlusanIrsaliyeEngeli(
+  fis: { faturaId?: number | null; faturaNo?: string | null },
+  islem: 'silinemez' | 'değiştirilemez',
+): string {
+  const no = fis.faturaNo ? ` (Fatura No: ${fis.faturaNo})` : ''
+  return islem === 'silinemez'
+    ? `Bu irsaliye faturadan otomatik oluşturuldu${no}. Faturadan oluşan irsaliye silinemez; silmek için fatura kaydını silin.`
+    : `Bu irsaliye faturadan otomatik oluşturuldu${no}. Faturadan oluşan irsaliye değiştirilemez; işlemi fatura kartından yapın.`
+}
+
 // Fason fire'ı kalemin ölçü birimine göre brüt − net'ten hesaplanır (Decimal(18,4)).
 // İstemciden gelen fire değeri yok sayılır; fire her kayıtta yeniden yazılır.
 // kg tarafı brut_agirlik − net_agirlik, mt tarafı brut_metre − net_metre.
@@ -728,6 +740,9 @@ export class IrsaliyeService {
 
   async update(id: number, dto: UpdateIrsaliyeDto) {
     const mevcut = await this.findOne(id)
+    if (mevcut.faturaId != null) {
+      throw new BadRequestException(faturadanOlusanIrsaliyeEngeli(mevcut, 'değiştirilemez'))
+    }
     const data: any = { ...dto }
     // 201 onaylı sipariş: satır silme/ekleme ve mikroitar/ölçü değişikliği kapalı,
     // diğer alanlar (fiyat/KDV/iskonto/döviz/açıklama/varyant vb.) düzenlenebilir.
@@ -976,6 +991,9 @@ export class IrsaliyeService {
   // Onaylı 201'ler yalnız "Onaylı Sil" izni olan rollerce silinebilir (ekran.satinalma.satinalma-siparis.onayliSil).
   async remove(id: number, onayliSilIzni = false) {
     const fis = await this.findOne(id)
+    if (fis.faturaId != null) {
+      throw new BadRequestException(faturadanOlusanIrsaliyeEngeli(fis, 'silinemez'))
+    }
     if (fis.irsaliyeTipi === '201' && fis.onaylandi && !onayliSilIzni) {
       throw new ForbiddenException('Onaylı satın alma siparişini yalnızca "Onaylı Sil" yetkisi olan roller silebilir.')
     }
@@ -1034,8 +1052,17 @@ export class IrsaliyeService {
       if (dto.irsaliyeId) {
         fis = await tx.irsaliye.findUnique({
           where: { id: dto.irsaliyeId },
-          select: { irsaliyeTipi: true, onaylandi: true, cariHesap: { select: { kod: true } } },
+          select: {
+            irsaliyeTipi: true,
+            onaylandi: true,
+            faturaId: true,
+            faturaNo: true,
+            cariHesap: { select: { kod: true } },
+          },
         })
+        if (fis?.faturaId != null) {
+          throw new BadRequestException(faturadanOlusanIrsaliyeEngeli(fis, 'değiştirilemez'))
+        }
         if (fis?.irsaliyeTipi === '201' && fis.onaylandi) {
           throw new BadRequestException('Onaylı siparişin satırları değiştirilemez. Önce onayı kaldırın.')
         }
@@ -1060,10 +1087,21 @@ export class IrsaliyeService {
       const mevcut = await tx.irsaliyeKalem.findUnique({
         where: { id },
         select: {
-          irsaliye: { select: { irsaliyeTipi: true, onaylandi: true, cariHesap: { select: { kod: true } } } },
+          irsaliye: {
+            select: {
+              irsaliyeTipi: true,
+              onaylandi: true,
+              faturaId: true,
+              faturaNo: true,
+              cariHesap: { select: { kod: true } },
+            },
+          },
           uretimHareketBelgeleri: { select: { id: true, uretimHareketId: true, miktar: true } },
         },
       })
+      if (mevcut?.irsaliye?.faturaId != null) {
+        throw new BadRequestException(faturadanOlusanIrsaliyeEngeli(mevcut.irsaliye, 'değiştirilemez'))
+      }
       if (mevcut?.irsaliye?.irsaliyeTipi === '201' && mevcut.irsaliye.onaylandi) {
         throw new BadRequestException('Onaylı siparişin satırları değiştirilemez. Önce onayı kaldırın.')
       }
@@ -1088,7 +1126,15 @@ export class IrsaliyeService {
 
   async removeKalem(id: number) {
     return this.prisma.$transaction(async (tx) => {
-      const mevcut = await tx.irsaliyeKalem.findUnique({ where: { id }, select: { irsaliye: { select: { irsaliyeTipi: true, onaylandi: true } } } })
+      const mevcut = await tx.irsaliyeKalem.findUnique({
+        where: { id },
+        select: {
+          irsaliye: { select: { irsaliyeTipi: true, onaylandi: true, faturaId: true, faturaNo: true } },
+        },
+      })
+      if (mevcut?.irsaliye?.faturaId != null) {
+        throw new BadRequestException(faturadanOlusanIrsaliyeEngeli(mevcut.irsaliye, 'değiştirilemez'))
+      }
       if (mevcut?.irsaliye?.irsaliyeTipi === '201' && mevcut.irsaliye.onaylandi) {
         throw new BadRequestException('Onaylı siparişin satırları değiştirilemez. Önce onayı kaldırın.')
       }
