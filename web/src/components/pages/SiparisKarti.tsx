@@ -88,6 +88,20 @@ interface StickerModalState {
 
 const STICKER_ADET = 10
 
+function htmlMetneCevir(deger?: string | null): string {
+  if (!deger) return ''
+  if (!/[<&]/.test(deger)) return deger
+  if (typeof document === 'undefined') return deger.replace(/<[^>]*>/g, '').trim()
+  const kap = document.createElement('div')
+  kap.innerHTML = deger
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/\s*(p|div|li|h[1-6]|blockquote)\s*>/gi, '\n')
+  return (kap.textContent ?? '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 const BEDEN_HEADER = {
   headerStyle: { backgroundColor: '#FFF4E0' },
   headerClass: '[&_.ag-header-cell-text]:!text-[#9A5B00]',
@@ -742,7 +756,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
         malzemeId: k.malzemeId ?? undefined,
         modelKod: k.malzeme?.kod ?? '',
         modelAd: k.malzeme?.ad ?? '',
-        aciklama: k.aciklama ?? '',
+        aciklama: htmlMetneCevir(k.aciklama),
         ozelKod: k.ozelKod ?? '',
         musteriSiparisNo: k.musteriSiparisNo ?? '',
         dovizCinsi: k.dovizCinsi ?? '',
@@ -949,7 +963,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
                         malzemeId: rec?.id,
                         modelKod: kod,
                         modelAd: rec?.ad ?? '',
-                        aciklama: row.aciklama || rec?.aciklama || '',
+                        aciklama: row.aciklama || htmlMetneCevir(rec?.aciklama),
                         ozelKod: row.ozelKod || rec?.ozelKod || '',
                       }
                     : row,
@@ -960,7 +974,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
                 malzemeId: rec?.id,
                 modelKod: kod,
                 modelAd: rec?.ad ?? '',
-                aciklama: p.data.aciklama || rec?.aciklama || '',
+                aciklama: p.data.aciklama || htmlMetneCevir(rec?.aciklama),
                 ozelKod: p.data.ozelKod || rec?.ozelKod || '',
               })
             }}

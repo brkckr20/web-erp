@@ -372,14 +372,14 @@ export default function IplikKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
     <div className="!p-3 !overflow-y-auto !h-full">
       <div className="!border !border-gray-200 !rounded-sm !p-3">
         <div className="!text-[10px] !font-bold !text-[#333] !uppercase !tracking-wide !mb-3">İplik Bilgileri</div>
-        <div className="!grid !grid-cols-3 !gap-x-6 !gap-y-2.5">
+        <div className="!flex !flex-col !gap-2.5">
           <FormField label="İplik No">
-            <Input size="small" value={iplikNoAd} className="!text-[11px]" readOnly
+            <Input size="small" value={iplikNoAd} className="!w-[240px] !text-[11px]" readOnly
               suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A', cursor: 'pointer' }} onClick={() => openOzellikModal('iplikNo', iplikNoId, (id, rec) => { setIplikNoId(id); setIplikNoAd(rec?.ad ?? '') })} />}
               onClick={() => openOzellikModal('iplikNo', iplikNoId, (id, rec) => { setIplikNoId(id); setIplikNoAd(rec?.ad ?? '') })} />
           </FormField>
           <FormField label="İplik Cinsi">
-            <Input size="small" value={iplikCinsiAd} className="!text-[11px]" readOnly
+            <Input size="small" value={iplikCinsiAd} className="!w-[240px] !text-[11px]" readOnly
               suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A', cursor: 'pointer' }} onClick={() => openOzellikModal('iplikCinsi', iplikCinsiId, (id, rec) => { setIplikCinsiId(id); setIplikCinsiAd(rec?.ad ?? '') })} />}
               onClick={() => openOzellikModal('iplikCinsi', iplikCinsiId, (id, rec) => { setIplikCinsiId(id); setIplikCinsiAd(rec?.ad ?? '') })} />
           </FormField>
@@ -387,12 +387,12 @@ export default function IplikKarti({ isNew, kod, onOpenSiparis, onKirliChange }:
             <Switch checked={organik} onChange={setOrganik} />
           </FormField>
           <FormField label="İplik Kompozisyon">
-            <Input size="small" value={iplikKompozisyonAd} className="!text-[11px]" readOnly
+            <Input size="small" value={iplikKompozisyonAd} className="!w-[240px] !text-[11px]" readOnly
               suffix={<SearchOutlined style={{ fontSize: 12, color: '#7A7A7A', cursor: 'pointer' }} onClick={() => openOzellikModal('iplikKompozisyon', iplikKompozisyonId, (id, rec) => { setIplikKompozisyonId(id); setIplikKompozisyonAd(rec?.ad ?? '') })} />}
               onClick={() => openOzellikModal('iplikKompozisyon', iplikKompozisyonId, (id, rec) => { setIplikKompozisyonId(id); setIplikKompozisyonAd(rec?.ad ?? '') })} />
           </FormField>
           <FormField label="Maliyet Grubu">
-            <SearchableMaliyetGrupSelect tur="iplik" value={form.maliyetGrupKodu} onChange={(kod) => set('maliyetGrupKodu', kod || null)} />
+            <SearchableMaliyetGrupSelect tur="iplik" widthClass="!w-[240px]" value={form.maliyetGrupKodu} onChange={(kod) => set('maliyetGrupKodu', kod || null)} />
           </FormField>
         </div>
       </div>

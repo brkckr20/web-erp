@@ -9,6 +9,15 @@ import SearchableIslemSelect from '@/components/shared/SearchableIslemSelect'
 import { rotaApi, type Rota, type RotaOperasyon } from '@/lib/rota-api'
 import { useKirli } from '@/lib/kirli'
 
+const tabClass =
+  '!px-3 !pt-2 !flex-1 !flex !flex-col !min-h-0 ' +
+  '[&_.ant-tabs-body-holder]:!flex [&_.ant-tabs-body-holder]:!flex-col [&_.ant-tabs-body-holder]:!flex-1 [&_.ant-tabs-body-holder]:!min-h-0 ' +
+  '[&_.ant-tabs-body]:!flex-1 [&_.ant-tabs-body]:!min-h-0 [&_.ant-tabs-tabpane]:!h-full ' +
+  '[&_.ant-tabs-nav]:!mb-2 [&_.ant-tabs-nav]:!border-b [&_.ant-tabs-nav]:!border-gray-200 [&_.ant-tabs-nav]:!flex-shrink-0 ' +
+  '[&_.ant-tabs-tab]:!text-[11px] [&_.ant-tabs-tab]:!px-2 [&_.ant-tabs-tab]:!py-1 [&_.ant-tabs-tab]:!bg-[#E0E0E0] [&_.ant-tabs-tab]:!border [&_.ant-tabs-tab]:!border-gray-200 [&_.ant-tabs-tab]:!text-[#333] ' +
+  '[&_.ant-tabs-tab-active]:!bg-white [&_.ant-tabs-tab-active]:!border-t-2 [&_.ant-tabs-tab-active]:!border-t-[#FF9933] [&_.ant-tabs-tab-active]:!text-[#FF9933] ' +
+  '[&_.ant-tabs-ink-bar]:!hidden'
+
 interface RotaKartiProps {
   isNew?: boolean
   kod?: string
@@ -227,9 +236,11 @@ export default function RotaKarti({ isNew, kod, onKirliChange }: RotaKartiProps)
           </div>
         </div>
 
-        <div className="!flex-1 !min-h-0 !px-3 !py-2">
+        <div className="!flex-1 !min-h-0 !overflow-hidden !flex !flex-col">
           <Tabs
             size="small"
+            tabBarGutter={2}
+            className={tabClass}
             items={[
               {
                 key: 'operasyonlar',

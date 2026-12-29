@@ -1,12 +1,13 @@
 'use client'
 
-import { Button } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { Button, Dropdown } from 'antd'
+import type { MenuProps } from 'antd'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useState, useEffect, useMemo } from 'react'
 import type { ColDef } from 'ag-grid-community'
 import DataGrid from '@/components/shared/DataGrid'
 import { malzemeApi, type Malzeme } from '@/lib/malzeme-api'
-import YeniButonu from '@/components/shared/YeniButonu'
+import YeniButonu, { useYeniYetkisi } from '@/components/shared/YeniButonu'
 
 interface IplikRow {
   key: string
@@ -22,6 +23,7 @@ interface IplikListesiProps {
 }
 
 export default function IplikListesi({ onSelect, onNew }: IplikListesiProps) {
+  const yeniIzinli = useYeniYetkisi().izinli
   const [data, setData] = useState<IplikRow[]>([])
   const [selectedRow, setSelectedRow] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -50,6 +52,12 @@ export default function IplikListesi({ onSelect, onNew }: IplikListesiProps) {
     load()
   }, [])
 
+  const contextMenuItems: MenuProps['items'] = [
+    { key: 'yeni', label: 'Yeni', icon: <PlusOutlined />, disabled: !yeniIzinli, onClick: () => onNew?.() },
+    { key: 'duzenle', label: 'Düzenle', disabled: !selectedRow, onClick: () => selectedRow && onSelect?.(selectedRow) },
+    { type: 'divider' },
+  ]
+
   const columns = useMemo<ColDef<IplikRow>[]>(
     () => [
       {
@@ -71,33 +79,35 @@ export default function IplikListesi({ onSelect, onNew }: IplikListesiProps) {
   )
 
   return (
-    <div className="!p-3 !h-full !flex !flex-col">
-      <div className="!flex !items-center !justify-between !mb-3 !flex-shrink-0">
-        <div className="!text-[10px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider">
-          İplik Kartları Listesi
+    <Dropdown menu={{ items: contextMenuItems }} trigger={['contextMenu']}>
+      <div className="!p-3 !h-full !flex !flex-col">
+        <div className="!flex !items-center !justify-between !mb-3 !flex-shrink-0">
+          <div className="!text-[10px] !font-semibold !text-[#9ca3af] !uppercase !tracking-wider">
+            İplik Kartları Listesi
+          </div>
+          <div className="!flex !items-center !gap-1.5">
+            <Button size="small" icon={<ReloadOutlined />} onClick={load} className="!text-[11px] !h-7" />
+            <YeniButonu onClick={onNew} className="!text-[11px] !h-7" />
+          </div>
         </div>
-        <div className="!flex !items-center !gap-1.5">
-          <Button size="small" icon={<ReloadOutlined />} onClick={load} className="!text-[11px] !h-7" />
-          <YeniButonu onClick={onNew} className="!text-[11px] !h-7" />
-        </div>
-      </div>
 
-      <div className="!bg-white !rounded-sm !flex-1 !min-h-0" style={{ minHeight: 300 }}>
-        <DataGrid
-          loading={loading}
-          rowData={data}
-          columnDefs={columns}
-          domLayout="normal"
-          exportFileName="iplik-kartlari"
-          storageKey="iplikKarti"
-          rowSelection="single"
-          onSelectionChanged={(e) => {
-            const sel = e.api.getSelectedRows()
-            setSelectedRow(sel[0]?.kod ?? null)
-          }}
-          onRowDoubleClicked={(e) => e.data && onSelect?.(e.data.kod)}
-        />
+        <div className="!bg-white !rounded-sm !flex-1 !min-h-0" style={{ minHeight: 300 }}>
+          <DataGrid
+            loading={loading}
+            rowData={data}
+            columnDefs={columns}
+            domLayout="normal"
+            exportFileName="iplik-kartlari"
+            storageKey="iplikKarti"
+            rowSelection="single"
+            onSelectionChanged={(e) => {
+              const sel = e.api.getSelectedRows()
+              setSelectedRow(sel[0]?.kod ?? null)
+            }}
+            onRowDoubleClicked={(e) => e.data && onSelect?.(e.data.kod)}
+          />
+        </div>
       </div>
-    </div>
+    </Dropdown>
   )
 }
