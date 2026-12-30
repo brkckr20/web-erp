@@ -527,6 +527,7 @@ export default function SiparisKarti({ isNew, id, onTedarik, onKirliChange, onMo
   const [modelRenkKayitlari, setModelRenkKayitlari] = useState<ModelRenkKayit[]>([])
   const [modelRenkSecili, setModelRenkSecili] = useState<Record<number, boolean>>({})
   const [modelRenkYukleniyor, setModelRenkYukleniyor] = useState(false)
+  const [modelSagTikRow, setModelSagTikRow] = useState<ModelRow | null>(null)
   const lastLoadedRef = useRef<{ key: string; malzemeId: number | undefined } | null>(null)
 
   // toplamTutar/toplamDoviz satırlardan otomatik hesaplandığı için kirli takibine girmez.
@@ -2141,9 +2142,6 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
   })
 
   const tedarikMenuItems: MenuProps['items'] = [
-    { key: 'model-karti', label: 'Model Kartı', disabled: !selectedModel?.modelKod || !onModelKartAc },
-    { key: 'model-renkleri', label: 'Model Renkleri', disabled: !selectedModel?.malzemeId },
-    { type: 'divider' },
     {
       key: 'tedarik',
       label: 'Tedarik İşlemleri',
@@ -2190,9 +2188,23 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     },
   ]
 
+  const modelRenkMenuItems: MenuProps['items'] = [
+    { key: 'model-renkleri', label: 'Model Renkleri', disabled: !selectedModel?.malzemeId },
+  ]
+
+  const modelSatirMenuItems: MenuProps['items'] = [
+    { key: 'model-karti', label: 'Model Kartı', disabled: !modelSagTikRow?.modelKod || !onModelKartAc },
+    { type: 'divider' },
+  ]
+
+  const contextMenuItems: MenuProps['items'] = [
+    ...(modelSagTikRow ? modelSatirMenuItems : []),
+    ...(tedarikMenuItems ?? []),
+  ]
+
   const handleTedarikMenuClick: MenuProps['onClick'] = async ({ key }) => {
     if (key === 'model-karti') {
-      if (selectedModel?.modelKod && onModelKartAc) onModelKartAc(selectedModel.modelKod)
+      if (modelSagTikRow?.modelKod && onModelKartAc) onModelKartAc(modelSagTikRow.modelKod)
       return
     }
     if (key === 'model-renkleri') {
@@ -2225,8 +2237,20 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
 
   return (
     <>
-    <Dropdown menu={{ items: tedarikMenuItems, onClick: handleTedarikMenuClick }} trigger={['contextMenu']}>
-    <div className="!h-full !flex !flex-col">
+    <Dropdown
+      menu={{ items: contextMenuItems, onClick: handleTedarikMenuClick }}
+      trigger={['contextMenu']}
+      onOpenChange={(open) => { if (!open) setModelSagTikRow(null) }}
+    >
+    <div
+      className="!h-full !flex !flex-col"
+      onContextMenuCapture={(e) => {
+        const hedef = e.target as HTMLElement | null
+        const satirEl = hedef?.closest?.('.model-bilgileri-grid .ag-row')
+        const rowId = satirEl?.getAttribute('row-id') ?? null
+        setModelSagTikRow(rowId ? rows.find((r) => r.key === rowId) ?? null : null)
+      }}
+    >
       <div className="!bg-white !border !border-gray-200 !rounded-sm !flex-1 !flex !flex-col !overflow-hidden">
         <CardToolbar buttons={toolbarButtons} />
         <Spin
@@ -2389,7 +2413,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                           enableExcelExport={false}
                           height={140}
                           rowHeight={27}
-                          wrapperClassName="!flex-shrink-0"
+                          wrapperClassName="!flex-shrink-0 model-bilgileri-grid"
                           onCellValueChanged={handleCellValueChanged}
                           rowSelection="single"
                           suppressCellFocus={false}
@@ -2523,19 +2547,29 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                       </Button>
                     </div>
                     {selectedModel ? (
-                      <DataGrid
-                        rowData={renkBedenRows}
-                        getRowId={(p) => p.data.key}
-                        columnDefs={renkBedenColDefs}
-                        defaultColDef={{ suppressKeyboardEvent: renkBedenEnterIleri }}
-                        rowSelection="single"
-                        suppressCellFocus={false}
-                        domLayout="normal"
-                        enableColumnChooser={false}
-                        enableExcelExport={false}
-                        wrapperClassName="!flex-1 !min-h-0"
-                        onCellValueChanged={handleRenkBedenCellValueChanged}
-                      />
+                      <Dropdown
+                        menu={{ items: modelRenkMenuItems, onClick: handleTedarikMenuClick }}
+                        trigger={['contextMenu']}
+                      >
+                        <div
+                          className="!flex-1 !min-h-0 !flex !flex-col"
+                          onContextMenu={(e) => e.stopPropagation()}
+                        >
+                          <DataGrid
+                            rowData={renkBedenRows}
+                            getRowId={(p) => p.data.key}
+                            columnDefs={renkBedenColDefs}
+                            defaultColDef={{ suppressKeyboardEvent: renkBedenEnterIleri }}
+                            rowSelection="single"
+                            suppressCellFocus={false}
+                            domLayout="normal"
+                            enableColumnChooser={false}
+                            enableExcelExport={false}
+                            wrapperClassName="!flex-1 !min-h-0"
+                            onCellValueChanged={handleRenkBedenCellValueChanged}
+                          />
+                        </div>
+                      </Dropdown>
                     ) : (
                       <div className="!h-full !flex !items-center !justify-center !text-[11px] !text-gray-400">
                         Model seçilmedi — üst tablodaki Model Bilgileri gridinden bir satır seçin

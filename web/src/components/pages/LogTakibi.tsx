@@ -69,13 +69,14 @@ export default function LogTakibi() {
           <Button size="small" icon={<ReloadOutlined />} onClick={yukle} className="!text-[11px] !h-7" />
         </div>
       </div>
-      <div className="!bg-white !rounded-sm !flex-1 !min-h-0">
+      <div className="!bg-white !rounded-sm !flex-1 !min-h-0 !overflow-hidden">
       <Table
         rowKey="id"
         loading={loading}
         dataSource={list}
         pagination={false}
         size="small"
+        scroll={{ y: 'calc(100vh - 160px)' }}
         expandable={{
           expandedRowRender: (r) => {
             // GÜNCELLEDİ: "alan: eski → yeni" listesi
