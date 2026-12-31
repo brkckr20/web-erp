@@ -1578,6 +1578,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
           .filter((a) => a.metin),
       }
       let savedId: number | null = null
+      let savedSiparisNo = form.siparisNo || ''
       if (aktifId) {
         await siparisApi.update(aktifId, { ...payload, guncelleyen: kayitYapan || null })
         savedId = aktifId
@@ -1585,6 +1586,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       } else {
         const created = await siparisApi.create({ ...payload, kayitYapan: kayitYapan || null })
         savedId = created.id
+        savedSiparisNo = created?.siparisNo || savedSiparisNo
         setKayitliId(created.id)
         if (created?.siparisNo && created.siparisNo !== payload.siparisNo) {
           setForm((prev) => ({ ...prev, siparisNo: created.siparisNo }))
@@ -1612,8 +1614,10 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       }
       setYuklenenImza(siparisYapiImzasi(rows, renkBedenCache))
       temizle()
+      return savedId ? { id: savedId, siparisNo: savedSiparisNo } : null
     } catch {
       message.error('Kayıt sırasında hata oluştu')
+      return null
     } finally {
       setSaving(false)
     }
@@ -2156,7 +2160,6 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       key: 'onay-islemleri',
       label: 'Onaylama İşlemleri',
       icon: <CheckCircleOutlined />,
-      disabled: !aktifId,
       children: [
         {
           key: 'siparis-durum:bekliyor',
@@ -2192,6 +2195,12 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
     { key: 'model-renkleri', label: 'Model Renkleri', disabled: !selectedModel?.malzemeId },
   ]
 
+  const renkBedenMenuItems: MenuProps['items'] = [
+    ...(modelRenkMenuItems ?? []),
+    { type: 'divider' },
+    ...(tedarikMenuItems ?? []),
+  ]
+
   const modelSatirMenuItems: MenuProps['items'] = [
     { key: 'model-karti', label: 'Model Kartı', disabled: !modelSagTikRow?.modelKod || !onModelKartAc },
     { type: 'divider' },
@@ -2212,13 +2221,15 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       return
     }
     if (key.startsWith('siparis-durum:')) {
-      if (!aktifId) {
-        message.warning('Önce siparişi kaydedin')
-        return
+      let hedefId = aktifId
+      if (!hedefId) {
+        const kaydedilen = await kaydet(false)
+        if (!kaydedilen) return
+        hedefId = kaydedilen.id
       }
       const kod = key.slice('siparis-durum:'.length) as SiparisDurum
       try {
-        await siparisApi.setDurum(aktifId, kod)
+        await siparisApi.setDurum(hedefId, kod)
         setDurum(kod)
         message.success(`Sipariş durumu "${SIPARIS_DURUM_ETIKET[kod]}" olarak güncellendi`)
       } catch {
@@ -2227,11 +2238,13 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
       return
     }
     if (!key.startsWith('tedarik-')) return
+    const tip = key.replace('tedarik-', '') as 'kumas' | 'iplik' | 'aksesuar'
     if (!aktifId) {
-      message.warning('Önce siparişi kaydedin')
+      const kaydedilen = await kaydet(false)
+      if (!kaydedilen) return
+      onTedarik?.(tip, kaydedilen.id, kaydedilen.siparisNo)
       return
     }
-    const tip = key.replace('tedarik-', '') as 'kumas' | 'iplik' | 'aksesuar'
     onTedarik?.(tip, aktifId, form.siparisNo || '')
   }
 
@@ -2548,7 +2561,7 @@ const renkBedenBarkodColDefs = useMemo<ColDef<RenkBedenRow>[]>(() => {
                     </div>
                     {selectedModel ? (
                       <Dropdown
-                        menu={{ items: modelRenkMenuItems, onClick: handleTedarikMenuClick }}
+                        menu={{ items: renkBedenMenuItems, onClick: handleTedarikMenuClick }}
                         trigger={['contextMenu']}
                       >
                         <div
